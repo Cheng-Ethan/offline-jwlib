@@ -1,5 +1,6 @@
 async function openBook(id){
   const epoch=tabEpoch;
+  const previousBookId=currentBook&&currentBook.id;
   const readerWasOpen=$('reader').style.display==='block';
   if(readerWasOpen&&!readerHistoryRestoring)pushReaderHistory(historyTab());
   readerReturnSection=null;
@@ -7,7 +8,6 @@ async function openBook(id){
   const origin=readerWasOpen?(readerSessionTab||readerOriginSection||primarySection):primarySection;
   readerOriginSection=origin||null;
   readerSessionTab=origin||'home';
-  if(currentBook&&currentBook.id!==id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
   closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   currentBook=await loadBook(id);if(!currentBook||epoch!==tabEpoch)return;
@@ -24,10 +24,12 @@ async function openBook(id){
   const lastMatch=String(currentBook.lastDocId||'').match(/^bible-(\d+)-(\d+)$/);
   if(lastMatch){await openBibleChapterReader(id,Number(lastMatch[1]),Number(lastMatch[2]),0,primarySection);return;}
   currentIndex=Math.max(0,currentBook.docs.findIndex(d=>normId(d.id)===normId(currentBook.lastDocId)));
-  $('home').style.display='none';$('reader').style.display='block';const ok=await showDoc();if(!ok||epoch!==tabEpoch)return;buildToc();
+  const ok=await showDoc();if(!ok||epoch!==tabEpoch)return;buildToc();
+  if(previousBookId&&String(previousBookId)!==String(id))clearUrls(previousBookId);
 }
 async function openDocInBook(book,docId,anchor='',returnSection=null){
   const epoch=tabEpoch;
+  const previousBookId=currentBook&&currentBook.id;
   const readerWasOpen=$('reader').style.display==='block';
   // A link followed inside the reader belongs to the tab that is currently
   // reading, even if primarySection was changed by an earlier navigation.
@@ -37,7 +39,6 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   readerReturnTarget=null;
   readerOriginSection=origin;
   readerSessionTab=origin;
-  if(book&&currentBook&&currentBook.id!==book.id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
   closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   if(!book||book.id===undefined)return false;
@@ -47,7 +48,9 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   if(epoch!==tabEpoch)return false;
   currentBook=book;currentIndex=currentBook.docs.findIndex(d=>normId(d.id)===normId(docId));
   if(currentIndex<0)return false;
-  $('home').style.display='none';$('reader').style.display='block';const ok=await showDoc(anchor);if(!ok||epoch!==tabEpoch)return false;buildToc();return true;
+  const ok=await showDoc(anchor);if(!ok||epoch!==tabEpoch)return false;buildToc();
+  if(previousBookId&&String(previousBookId)!==String(currentBook.id))clearUrls(previousBookId);
+  return true;
 }
 let readerLangCache={key:'',at:0,list:[]};
 async function readerSiblingEditions(book){
@@ -254,12 +257,13 @@ async function restoreSectionView(tab){
   // that was being read in the other tab.
   readerSessionTab=tab;readerOriginSection=tab;
   readerHistoryRestoring=true;
+  document.body.classList.add('reader-restoring');
   try{
     if(m){ok=await openBibleChapterReader(v.bookId,Number(m[1]),Number(m[2]),0,tab)===true;}
     else{const book=(currentBook&&String(currentBook.id)===String(v.bookId))?currentBook:await loadBook(v.bookId);if(!book||epoch!==tabEpoch)return false;ok=await openDocInBook(book,v.docId,'',tab);}
   }finally{
     // A newer tab restore owns these globals now; do not clear them under it.
-    if(seq===sectionRestoreSeq){pendingReaderView=null;readerHistoryRestoring=false}
+    if(seq===sectionRestoreSeq){pendingReaderView=null;readerHistoryRestoring=false;document.body.classList.remove('reader-restoring')}
   }
   if(!ok||epoch!==tabEpoch||seq!==sectionRestoreSeq)return false;
   restoreReaderPosition(v,tab);
@@ -881,9 +885,7 @@ async function showDoc(anchor=''){
   // about to restore from, losing the paragraph the user was reading.
   const pendingView=pendingReaderView?{...pendingReaderView}:null;
   if(pendingView){readerRestoreActive=true;readerActiveView={...pendingView}}
-  setReaderHeading(d);$('article').innerHTML='';
-  const kind=readerKind(currentBook);$('article').className='reader-kind-'+kind;$('article').dataset.publicationKind=kind;
-  document.body.classList.toggle('daily-reader',kind==='daily');
+  const kind=readerKind(currentBook);
   let html=d.html;
   if(!html&&d.cipher){
     try{html=await ensureDocHtml(currentBook,d)}catch(e){logDiag('warn','解密文档失败',{bookId:currentBook.id,docId:d.id,message:e&&e.message||String(e)})}
@@ -901,6 +903,14 @@ async function showDoc(anchor=''){
   const hasHeading=!!content.querySelector('h1,h2,.documentTitle,.title');
   if(!hasHeading&&!d.bibleChapter&&(d.titleRich||d.title)){const head=document.createElement('header');head.className='reader-generated-heading';const h=document.createElement('h1');h.innerHTML=cleanInlineHtml(d.titleRich||safeText(d.title));head.appendChild(h);if(d.subtitleRich||d.subtitle){const sub=document.createElement('p');sub.className='reader-generated-subtitle';sub.innerHTML=cleanInlineHtml(d.subtitleRich||safeText(d.subtitle));head.appendChild(sub)}content.insertBefore(head,content.firstChild)}
   if(epoch!==tabEpoch)return false;
+  // Build the new page off-DOM, then swap it in one step. Keeping the previous
+  // article visible until the replacement is ready avoids a blank reader or a
+  // flash of the section page when switching tabs.
+  setReaderHeading(d);
+  $('article').className='reader-kind-'+kind;
+  $('article').dataset.publicationKind=kind;
+  document.body.classList.toggle('daily-reader',kind==='daily');
+  $('article').innerHTML='';
   $('article').appendChild(content);
   applyPublicationStyles(content,clean.styles);
   applyPublicationDesignClasses(content);
@@ -908,6 +918,10 @@ async function showDoc(anchor=''){
   applyFootnoteMarkers(content);
   applyPinyinDom($('article'));
   updateReaderLanguageButton();
+  $('home').style.display='none';$('reader').style.display='block';
+  // The reader must have layout before scrollTop can be applied; do it before
+  // the browser paints so a restored tab never flashes its top.
+  if(pendingView){try{$('readerBody').scrollTop=Math.max(0,Number(pendingView.scrollTop||0))}catch(e){}}
   await applyHighlightsForDoc(currentBook.id,d.id);
   await applyVerseNotesForDoc(currentBook.id,d.id);
   await applyBlockNotesForDoc(currentBook.id,d.id);
@@ -1059,8 +1073,9 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   readerReturnSection=section;
   bibleMode=false;setBibleToolbar(false);
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  $('home').style.display='none';$('reader').style.display='block';showReaderNav(section);
+  showReaderNav(section);
   const ok=await showDoc();if(!ok||epoch!==tabEpoch)return false;buildToc();
+  if(sourceBook&&String(sourceBook.id)!==String(bookId))clearUrls(sourceBook.id);
   if(verse){try{const target=$('article').querySelector(`[id^="v${bookNum}-${chapter}-${verse}-"]`);if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))}catch(e){}}
   bibleMode=true;setBibleToolbar(true);
   return true;
@@ -3063,7 +3078,7 @@ $('article').addEventListener('click',e=>{
 });
 $('article').addEventListener('click',async e=>{const mark=e.target.closest&&e.target.closest('.hl-note-mark');if(mark){const hlId=mark.dataset.hlId,noteId=mark.dataset.noteId;if(!hlId&&!noteId)return;e.preventDefault();e.stopPropagation();if(noteId)await openVerseNote(noteId);else await openHighlightNote(hlId);return}const span=e.target.closest&&e.target.closest('.hl');if(!span)return;e.preventDefault();e.stopPropagation();await showHighlightActions(span,span.dataset.hlId);},true);
 ['touchstart','wheel','pointerdown'].forEach(ev=>$('readerBody').addEventListener(ev,()=>{readerRestoreToken++;readerRestoreActive=false},{passive:true}));
-$('readerBody').addEventListener('scroll',()=>{if($('reader').style.display!=='block')return;if(!currentBook||currentIndex<0)return;if(readerRestoreActive)return;const tab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;if(tab&&sectionViews[tab]){sectionViews[tab].scrollTop=Number($('readerBody').scrollTop||0);sectionViews[tab].pid='';sectionViews[tab].anchorOffset=0;sectionViews[tab].blockIndex=-1;scheduleReaderCacheSave()}if(bibleMode)return;const now=Date.now();if(now-historyWriteAt<1200)return;historyWriteAt=now;const d=currentBook.docs[currentIndex];if(d)recordHistory(currentBook,d,$('readerBody').scrollTop).catch(()=>{})},{passive:true});
+$('readerBody').addEventListener('scroll',()=>{if($('reader').style.display!=='block')return;if(!currentBook||currentIndex<0)return;if(readerRestoreActive||readerHistoryRestoring||pendingReaderView)return;const tab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;if(tab&&sectionViews[tab]){sectionViews[tab].scrollTop=Number($('readerBody').scrollTop||0);sectionViews[tab].pid='';sectionViews[tab].anchorOffset=0;sectionViews[tab].blockIndex=-1;scheduleReaderCacheSave()}if(bibleMode)return;const now=Date.now();if(now-historyWriteAt<1200)return;historyWriteAt=now;const d=currentBook.docs[currentIndex];if(d)recordHistory(currentBook,d,$('readerBody').scrollTop).catch(()=>{})},{passive:true});
 const handleLinkPanelClick=async e=>{const fn=e.target.closest&&e.target.closest('.fn[data-fnid]');if(fn){e.preventDefault();e.stopPropagation();await showFootnote(fn);return}await handleLinkedContentClick(e,{inPopover:true})};
 $('linkPopoverBody').addEventListener('click',handleLinkPanelClick);
 const _readerSidePanelBody=$('readerSidePanelBody');if(_readerSidePanelBody)_readerSidePanelBody.addEventListener('click',handleLinkPanelClick);
