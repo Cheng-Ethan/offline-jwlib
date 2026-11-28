@@ -38,6 +38,7 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 - Choose a search scope (current publication, current category, selected publications or all publications). Results are grouped by publication, five per group by default with the rest expandable; recent searches and "return to results" are supported.
 - Internal links: `jwpub://p/` (publication), `jwpub://b/` (Bible) and `jwpub://c/` (commentary) resolve locally; unresolved links explain the reason and **never go online**.
 - External links show a "will not open online" notice.
+- Images: tap an image in the article to view it full screen. The overlay re-fits when the device rotates and supports pinch zoom, drag panning and double-tap zoom; on desktop you can also use the wheel and the zoom out / fit / zoom in buttons. Close with the top-right button, Esc, or a tap on the dark area outside the picture.
 - Remote images/CSS are stripped when sanitising article HTML.
 - Tabs are independent: each bottom tab keeps its own article, back history and paragraph-level reading position. Reopening the HTML file or importing publications resumes each tab where it was.
 

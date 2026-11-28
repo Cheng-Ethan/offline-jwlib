@@ -26,7 +26,7 @@ src/index.template.html
 | `00-core-db.js` | 全局状态、版本常量、i18n、诊断 API、加密解密、HTML 清洗、IndexedDB 打开与书籍持久化/迁移 |
 | `01-importer-security.js` | ZIP 魔数校验、损坏 ZIP 重建、JWPUB/SQLite 解析、文档解码与导入容错 |
 | `02-publication-catalog.js` | 分类规则、卡片渲染、栏目首页、自定义分类、笔记编辑器 |
-| `03-reader-links.js` | 阅读器、搜索、高亮、脚注/串珠、`jwpub://` 链接路由 |
+| `03-reader-links.js` | 阅读器、搜索、高亮、脚注/串珠、`jwpub://` 链接路由、全屏图片查看器 |
 | `04-navigation-history.js` | 导入对话框、导航、返回栈、侧栏、翻页、事件绑定、语言包输入 |
 | `05-backup-startup.js` | 备份/恢复、Blob 打包、启动流程、设置与关于 |
 

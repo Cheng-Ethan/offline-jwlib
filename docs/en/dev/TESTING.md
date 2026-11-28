@@ -62,6 +62,7 @@ Prepare at least:
 8. switching tabs resumes the same paragraph, and reload/reopen/import preserves position and history;
 9. link-preview titles navigate to the target article and back returns to the source publication;
 10. pencil note markers, active block highlight, and one merged outline per highlighted line.
+11. article images open full screen; pinch, drag, double-tap, wheel and button zoom; portrait/landscape rotation re-fits; closing keeps the reading position; small icons do not open.
 
 ### Data
 

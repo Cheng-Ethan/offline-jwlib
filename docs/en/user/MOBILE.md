@@ -81,6 +81,7 @@ Some Android browsers restrict local data for `file://` or treat each file as a 
 - Prefer smaller JWPUB files; for very large ones, import in desktop Chrome first, then back up and restore to the phone.
 - Export a full backup before every upgrade and keep the old app project.
 - Images and complex layouts depend most on real-device verification; record device, app version and publication sample when reporting issues.
+- Tap an image to open it full screen, pinch to zoom, drag with one finger and double-tap to zoom or reset; a portrait/landscape change re-fits the picture automatically.
 - The app never goes online; blocked external links are expected behaviour.
 
 If it will not open or data disappears, check the [FAQ](FAQ.md), then the [mobile test matrix](../dev/TESTING.md).

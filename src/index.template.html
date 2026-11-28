@@ -107,6 +107,19 @@
       <div class="reader-search-results" id="readerSearchResults"></div>
     </div>
   </section>
+<section class="image-viewer" id="imageViewer" role="dialog" aria-modal="true" aria-label="查看图片" data-i18n-aria-label="查看图片" aria-hidden="true">
+  <button type="button" class="image-viewer-close" id="imageViewerClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="image-viewer-stage" id="imageViewerStage"><img id="imageViewerImg" alt="" draggable="false"></div>
+  <div class="image-viewer-bar">
+    <div class="image-viewer-caption" id="imageViewerCaption"></div>
+    <div class="image-viewer-tools">
+      <button type="button" class="image-viewer-tool" id="imageViewerZoomOut" aria-label="缩小" data-i18n-aria-label="缩小"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+      <button type="button" class="image-viewer-tool" id="imageViewerFit" aria-label="适应屏幕" data-i18n-aria-label="适应屏幕"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5"/><path d="M15 4h5v5"/><path d="M9 20H4v-5"/><path d="M15 20h5v-5"/></svg></button>
+      <button type="button" class="image-viewer-tool" id="imageViewerZoomIn" aria-label="放大" data-i18n-aria-label="放大"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+  </div>
+  <div class="image-viewer-hint" id="imageViewerHint" aria-hidden="true" data-i18n="双指缩放 · 拖动移动 · 双击放大">双指缩放 · 拖动移动 · 双击放大</div>
+</section>
 <section class="link-popover" id="linkPopover" role="dialog" aria-modal="false" aria-label="链接内容" data-i18n-aria-label="链接内容">
   <div class="link-popover-head">
     <div class="link-popover-title" id="linkPopoverTitle">链接内容</div>

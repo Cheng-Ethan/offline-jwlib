@@ -1,9 +1,13 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.1.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.2.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
 
-## 未发布
+## 2.2.0（2026-11-28）
+- 新增图片查看器：阅读文章时点按正文图片即可全屏查看；全屏画面跟随设备旋转重新适应屏幕，支持双指缩放、拖动移动、双击放大/还原，桌面端还可用滚轮和「缩小 / 适应屏幕 / 放大」按钮。
+- 图注会取图片的替代文字或所在图片说明；视频/音频占位图同样可以放大。图片被包在可用的内部链接里时仍按链接处理，不会误触全屏。
+- 图片查看器不改变已保存的阅读位置，关闭后回到原段落；小图标（小于 40px）不会触发全屏。
+- 文档：同步用户指南、移动端说明与测试清单的双语条目。
 - 修复：启用应用锁失败或选择“暂不启用”后不再静默继续；主页显示“应用锁未启用，数据仍为明文”横幅，并提供启用入口。
 - 修复：没有原始包、旧格式原始包或原始包丢失的出版物不再阻止启用；这些书保持明文、可正常阅读，主页黄色 `!` 显示数量，点开可逐本重新导入，导入后自动加密并从列表移除。
 - 修复：加密改为可续执行。先写锁元数据再逐条加密；中途失败、刷新或被系统回收，下次解锁时自动补齐未加密的记录，不需要回滚，也不会出现“要密码但书读不出”。
@@ -125,8 +129,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.1.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.2.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.2.0** — full-screen image viewer: tap an image in an article to open it; the overlay re-fits after device rotation and supports pinch zoom, drag panning, double-tap zoom, wheel zoom and zoom/fit buttons. Captions come from the image's alt text or figure caption, images wrapped in working internal links keep their link behaviour, and small icons are ignored.
 - **2.1.0** — optional app lock with PBKDF2/AES-GCM password protection, a one-time recovery code, background auto-lock, encrypted source packages, user-data fields and portable `.olvault` backups. Books without an encryptable original package stay readable in plaintext, are listed behind a warning badge, and are encrypted once re-imported. Encryption is resumable after an interruption; changing the password or recovery code requires the current password.
 - **2.0.1** — security hardening for rich titles and highlight colours, a restrictive network CSP, source-package-first restore ordering, build checks via `npm test`, and removal of the extra `title` from file sharing.
 - **2.0.0** — optional exact original-package retention with byte-identical JWPUB sharing and identity-checked re-import; source-first reading from the original SQLite for articles, Bible text/ranges/search, daily text, extracts, commentaries and images; scoped and grouped search; backup v2 including original packages, system state and localStorage; reader menu icons, swipe chapter icons and reordered actions.

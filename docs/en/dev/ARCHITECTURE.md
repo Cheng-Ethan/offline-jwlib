@@ -26,7 +26,7 @@ src/index.template.html
 | `00-core-db.js` | Global state, version constants, i18n, diagnostics, crypto, HTML sanitising, IndexedDB open, book persistence/migration |
 | `01-importer-security.js` | ZIP magic checks, damaged-ZIP repair, JWPUB/SQLite parsing, document decoding and import tolerance |
 | `02-publication-catalog.js` | Category rules, cards, section home pages, custom categories, note editor |
-| `03-reader-links.js` | Reader, search, highlights, footnotes/concordance, `jwpub://` link routing |
+| `03-reader-links.js` | Reader, search, highlights, footnotes/concordance, `jwpub://` link routing, full-screen image viewer |
 | `04-navigation-history.js` | Import dialog, navigation, back stack, sidebar, page turning, event wiring, language-pack input |
 | `05-backup-startup.js` | Backup/restore, Blob packing, startup, About dialog |
 

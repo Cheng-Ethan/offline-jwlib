@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.1.0';
+const APP_VERSION='2.2.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -377,6 +377,12 @@ Object.assign(I18N.en,{
 });
 Object.assign(I18N.ja,{
  '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
+});
+Object.assign(I18N.en,{
+ '查看图片':'View image','缩小':'Zoom out','放大':'Zoom in','适应屏幕':'Fit to screen','双指缩放 · 拖动移动 · 双击放大':'Pinch to zoom · Drag to move · Double-tap to zoom'
+});
+Object.assign(I18N.ja,{
+ '查看图片':'画像を表示','缩小':'縮小','放大':'拡大','适应屏幕':'画面に合わせる','双指缩放 · 拖动移动 · 双击放大':'ピンチで拡大縮小・ドラッグで移動・ダブルタップで拡大'
 });
 function t(s){
   if(uiLang==='zh')return s;
