@@ -1489,12 +1489,15 @@ let noteEditorState=null;
 let sectionViews={};
 let sectionPageHistory={home:[],bible:[],library:[],meetings:[],study:[]};
 const READER_CACHE_ID='readerPanelCache';
+// Bumped when a saved per-tab view can no longer be trusted. Older records are
+// ignored once; books, notes and history are untouched.
+const READER_CACHE_SCHEMA=2;
 let readerCacheTimer=null,readerCacheLoaded=false,readerCacheTab='home';
 const LOCK_META_KEY='offlineLibraryLock';
 const LOCK_SKIP_KEY='offlineLibraryLockSkipped';
 const LOCK_ATTENTION_KEY='offlineLibraryLockAttention';
 let vaultKey=null,vaultRawKey=null,lockHiddenAt=0,importBusy=false;
-function readerCachePayload(){return {id:READER_CACHE_ID,views:sectionViews,history:sectionPageHistory,tab:primarySection,updatedAt:Date.now()}}
+function readerCachePayload(){return {id:READER_CACHE_ID,schema:READER_CACHE_SCHEMA,views:sectionViews,history:sectionPageHistory,tab:primarySection,updatedAt:Date.now()}}
 function scheduleReaderCacheSave(){
   if(!readerCacheLoaded||readerCacheTimer)return;
   readerCacheTimer=setTimeout(()=>{readerCacheTimer=null;saveReaderCache().catch(()=>{})},500);
@@ -1503,7 +1506,7 @@ async function saveReaderCache(){if(!idb)return;try{await saveOne('system',reade
 async function loadReaderCache(){
   try{
     const rec=await getOne('system',READER_CACHE_ID);
-    if(rec){
+    if(rec&&Number(rec.schema)===READER_CACHE_SCHEMA){
       if(rec.views&&typeof rec.views==='object'&&!Array.isArray(rec.views)){
         for(const [tab,view] of Object.entries(rec.views))if(view&&view.bookId&&view.docId)sectionViews[tab]=view;
       }
