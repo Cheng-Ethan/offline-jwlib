@@ -372,6 +372,12 @@ Object.assign(I18N.en,{
 Object.assign(I18N.ja,{
  '应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。':'アプリロック有効中は元のパッケージを保存する「完全インポート」を選択してください。簡易インポートは使用できません。'
 });
+Object.assign(I18N.en,{
+ '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'The original package cannot be removed while the app lock is on; it is the encrypted source of the data.'
+});
+Object.assign(I18N.ja,{
+ '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
+});
 function t(s){
   if(uiLang==='zh')return s;
   const pack=I18N[uiLang];

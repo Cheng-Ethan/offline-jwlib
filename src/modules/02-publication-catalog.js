@@ -185,7 +185,7 @@ function openShareMenu(book,anchor){
   const add=(label,fn,icon)=>{const b=document.createElement('button');b.className='book-action';b.innerHTML=svgIcon(icon||'right',18)+'<span></span>';b.lastChild.textContent=label;b.onclick=e=>{e.stopPropagation();closeBookActions();fn()};menu.appendChild(b)};
   if(book.hasSource){
     add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
-    add(t('删除原始包（释放空间）'),()=>removeBookSource(book),'trash');
+    if(!lockEnabled())add(t('删除原始包（释放空间）'),()=>removeBookSource(book),'trash');
   }else if(book.derived){
     const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
     add(t('补充原始包…'),()=>supplementBookSource(book),'upload');
@@ -215,6 +215,7 @@ function supplementBookSource(book){
   input.click();
 }
 async function removeBookSource(book){
+  if(lockEnabled()){say(t('删除原始包（释放空间）'),t('应用锁启用期间不能删除原始包；原始包是加密的数据来源。'));return}
   if(!(await askConfirm(t('删除原始包（释放空间）'),t('删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？'))))return;
   await deleteBookSource(book.id);
   const meta=await getBookMeta(book.id);
