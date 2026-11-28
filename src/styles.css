@@ -758,3 +758,34 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 
 /* Keep the previous article quietly visible while a tab restore loads its saved page. */
 body.reader-restoring #readerBody{pointer-events:none}
+
+/* Answer fields: one note-like box for every publication. The wrapper keeps
+   the same gap above and below, and every textarea starts two lines tall
+   instead of collapsing to a single 38px row. */
+.publication-content .gen-field{margin:.4em 0 1em}
+.publication-content p + .gen-field{margin-top:0}
+#article .publication-content .gen-field{margin:.4em 0 1em}
+#article .publication-content p + .gen-field{margin-top:0}
+.publication-content .gen-field textarea,
+#article .publication-content .gen-field textarea,
+.link-popover-body .publication-content .gen-field textarea,
+#readerSidePanelBody .publication-content .gen-field textarea{
+  display:block;width:100%!important;max-width:100%!important;
+  min-height:calc(2 * 1.5em + 1.1em + 2px);height:auto;margin:0;
+  padding:.55em .7em;border:1px solid var(--line);border-radius:var(--radius-sm);
+  background:var(--surface-2);color:var(--ink);font:inherit;line-height:1.5;
+  resize:none;outline:none
+}
+.publication-content .gen-field textarea:focus,
+#article .publication-content .gen-field textarea:focus,
+.link-popover-body .publication-content .gen-field textarea:focus,
+#readerSidePanelBody .publication-content .gen-field textarea:focus{
+  border-color:#b9d3dd;background:#fff;box-shadow:0 0 0 2px #e4f0f4
+}
+.publication-content .gen-field input[type="text"],
+#article .publication-content .gen-field input[type="text"],
+.link-popover-body .publication-content .gen-field input[type="text"],
+#readerSidePanelBody .publication-content .gen-field input[type="text"]{
+  min-height:0;height:auto;margin:0;padding:.3em .45em;border:0;
+  border-bottom:1px solid var(--line);border-radius:0;background:transparent
+}

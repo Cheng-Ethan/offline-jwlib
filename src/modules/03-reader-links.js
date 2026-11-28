@@ -2019,9 +2019,12 @@ async function setupAnswerFields(bookId,docId){
       const border=(parseFloat(cs.borderTopWidth)||0)+(parseFloat(cs.borderBottomWidth)||0);
       const line=(parseFloat(cs.lineHeight)||0)||(parseFloat(cs.fontSize)||16)*1.4;
       const pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
-      const oneLine=Math.ceil(line+pad+border);
-      el.style.height=Math.max(oneLine,Math.ceil(Number(el.scrollHeight||0)+border))+'px';
-      el.style.minHeight=oneLine+'px';
+      // Answer fields share a two-line note-like box; other publication
+      // textareas keep one line until typed into.
+      const lines=el.closest&&el.closest('.gen-field')?2:1;
+      const base=Math.ceil(line*lines+pad+border);
+      el.style.height=Math.max(base,Math.ceil(Number(el.scrollHeight||0)+border))+'px';
+      el.style.minHeight=base+'px';
       el.style.overflowY='hidden';
     };
     grow();requestAnimationFrame(grow);setTimeout(grow,300);
