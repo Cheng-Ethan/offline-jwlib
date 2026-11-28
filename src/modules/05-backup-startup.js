@@ -1,4 +1,4 @@
-async function fromB64(s){
+async function streamFromB64(s){
  const bin=atob(s),u=new Uint8Array(bin.length);
  for(let i=0;i<bin.length;i++){
   u[i]=bin.charCodeAt(i);
@@ -78,7 +78,7 @@ async function writePackedValue(v,sink,onBytes,state){
 async function unpackValue(v){
   if(Array.isArray(v)){const out=[];for(const x of v)out.push(await unpackValue(x));return out}
   if(v&&typeof v==='object'){
-   if(v.__offlineType){const u=await fromB64(v.data||'');if(v.__offlineType==='Blob')return new Blob([u],{type:v.mime||'application/octet-stream'});if(v.__offlineType==='ArrayBuffer')return u.buffer;const C=window[v.__offlineType];if(typeof C==='function'&&C.BYTES_PER_ELEMENT)return new C(u.buffer);return u;}
+   if(v.__offlineType){const u=await streamFromB64(v.data||'');if(v.__offlineType==='Blob')return new Blob([u],{type:v.mime||'application/octet-stream'});if(v.__offlineType==='ArrayBuffer')return u.buffer;const C=window[v.__offlineType];if(typeof C==='function'&&C.BYTES_PER_ELEMENT)return new C(u.buffer);return u;}
    const o={};for(const [k,x] of Object.entries(v))o[k]=await unpackValue(x);return o;
   }
   return v;
@@ -595,8 +595,16 @@ function bindLockUI(){
     const secret=usingRecovery?rc.value:pw.value;
     try{
       if(usingRecovery)await unlockVaultWithRecovery(secret);else await unlockVaultWithPassword(secret);
+    }catch(e){
+      if(err)err.textContent=t('密码或恢复码不正确');
+      return;
+    }
+    try{
       await enterAppFromLock();
-    }catch(e){if(err)err.textContent=t('密码或恢复码不正确')}
+    }catch(e){
+      // The password was correct; show the real failure instead of blaming it.
+      if(err)err.textContent=e.message||String(e);
+    }
   };
   if(recovery)recovery.onclick=()=>{
     const pw=$('lockPassword'),rc=$('lockRecovery'),hint=$('lockHint');
