@@ -91,8 +91,8 @@ function categoryPath(b){
   else p=classifyPublication(b);
   return p.map(x=>LEGACY_CATEGORY_MAP[x]||String(x));
 }
-function estimateBookSize(b){if(Number(b.estimatedSize))return Number(b.estimatedSize);let n=0;for(const d of b.docs||[])n+=(d.html||'').length*2;for(const a of b.assets||[])n+=Number(a.blob?.size||0);for(const v of b.bibleData?.verseRows||[])n+=Number(v.content?.byteLength||v.content?.length||0);return n}
-function bookMatches(b,q){return !q||[b.title,b.displayTitle,b.shortTitle,b.symbol,b.publicationType,...(b.categories||[]),...(b.attributes||[]),...categoryPath(b),...categoryPath(b).map(catLabel)].join(' ').toLowerCase().includes(q)}
+function estimateBookSize(b){if(Number(b.estimatedSize))return Number(b.estimatedSize);let n=0;for(const d of b.docs||[])n+=(d.html||'').length*2;for(const a of b.assets||[])n+=Number(a.blob?.size||0);const verseRows=Array.isArray(b.bibleData?.verseRows)?b.bibleData.verseRows:[];for(const v of verseRows)n+=Number(v.content?.byteLength||v.content?.length||0);return n}
+function bookMatches(b,q){if(!q)return true;const cats=Array.isArray(b.categories)?b.categories:[];const attrs=Array.isArray(b.attributes)?b.attributes:[];return [b.title,b.displayTitle,b.shortTitle,b.symbol,b.publicationType,...cats,...attrs,...categoryPath(b),...categoryPath(b).map(catLabel)].join(' ').toLowerCase().includes(q)}
 function categoryCounts(books,prefix){const m=new Map();for(const b of books){const p=categoryPath(b);if(p.length<=prefix.length||!prefix.every((x,i)=>p[i]===x))continue;const key=p[prefix.length];m.set(key,(m.get(key)||0)+1)}return m}
 function clearLibraryLists(){ $('categories').innerHTML='';$('books').innerHTML=''; }
 function addCategoryCard(name,count,prefix){const meta=CATEGORY_META[name]||{icon:'folder',desc:'按此分类浏览'};const el=document.createElement('button');el.className='category-card';el.innerHTML=`<span class="category-icon">${svgIcon(meta.icon,22)}</span><span><strong>${safeText(catLabel(name))}</strong><small>${count} ${t('本')} · ${safeText(t(meta.desc))}</small></span>`;el.onclick=()=>{categoryTrail=[...prefix,name];renderBooks()};$('categories').appendChild(el)}
@@ -402,7 +402,9 @@ function activateTab(tab,reset,opts={}){
   if(prev===tab&&!reset&&!readerOpen&&!opts.forceRender){
     if(tab==='home'&&dailyHomeDirty)return renderSection();
     if(!opts.skipRestore&&!hadOpenEditor&&sectionViews[tab])return restoreSectionView(tab).then(ok=>{if(epoch!==tabEpoch)return;return ok?undefined:renderSection().then(()=>{if(epoch===tabEpoch)window.scrollTo(0,navScroll[tab]||0)})});
-    return hadOpenEditor?renderSection():Promise.resolve();
+    // A section with no saved article must still render. Returning here left a
+    // stale home page on screen when the active tab matched primarySection.
+    return renderSection();
   }
   if(prev!==tab&&!readerOpen)navScroll[prev]=window.scrollY||document.documentElement.scrollTop||0;
   if(reset)resetSectionState(tab);
@@ -438,6 +440,12 @@ function activateTab(tab,reset,opts={}){
 function setPrimaryNav(tab,opts){return activateTab(tab,false,opts||{})}
 function onNavTap(tab){
   const now=Date.now();
+  const readerOpen=$('reader').style.display==='block';
+  const readerTab=readerSessionTab||readerNavSection;
+  // Tapping the tab you are already reading used to do nothing. If that article
+  // is blank or broken the user had no way back to the section page, so a tap
+  // on the active tab now returns to the section (double tap still resets it).
+  if(readerOpen&&readerTab===tab){activateTab(tab,true);return}
   if(navTapTab===tab&&now-navTapAt<320){navTapTab=null;navTapAt=0;activateTab(tab,true);return}
   navTapTab=tab;navTapAt=now;
   // Enter immediately. Waiting to distinguish a double tap made a single tap
@@ -586,9 +594,20 @@ async function renderMoreDashboard(books){
 }
 
 let renderQueue=Promise.resolve();
+function showSectionError(e){
+  try{
+    const dash=$('sectionDashboard');if(!dash)return;
+    dash.innerHTML='';dash.style.display='block';
+    const panel=sectionPanel(t('栏目加载失败'),'');
+    const p=document.createElement('p');p.className='section-empty';p.textContent=String(e&&e.message||e||'');
+    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=t('重试');retry.onclick=()=>renderSection();
+    panel.append(p,retry);dash.appendChild(panel);
+    $('libraryTitle').textContent=t('栏目加载失败');
+  }catch(err){}
+}
 function renderSection(filter){
   const next=()=>doRenderSection(filter);
-  renderQueue=renderQueue.then(next,next).catch(e=>console.error('render section failed',e));
+  renderQueue=renderQueue.then(next,next).catch(e=>{console.error('render section failed',e);showSectionError(e)});
   return renderQueue;
 }
 async function doRenderSection(filter){
@@ -613,6 +632,8 @@ async function doRenderSection(filter){
   return renderLibrary(books,q);
 }
 async function renderLibrary(books,q){
+  books=books.filter(b=>{try{categoryPath(b);estimateBookSize(b);return true}catch(e){logDiag('warn','跳过无法分类的出版物',{id:b&&b.id,message:e&&e.message||String(e)});return false}});
+  const addCards=list=>list.forEach(b=>{try{addBookCard(b)}catch(e){logDiag('warn','跳过无法显示的出版物',{id:b&&b.id,message:e&&e.message||String(e)})}});
   const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display='';
   $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';$('importToolbar').style.display='none';renderContentLangBar();
   document.querySelectorAll('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===libraryTab));
@@ -622,16 +643,16 @@ async function renderLibrary(books,q){
   clearLibraryLists();$('breadcrumbs').innerHTML='';$('breadcrumbs').style.display='none';
   if(libraryTab==='favorites')visible=visible.filter(b=>b.favorite);
   if(libraryTab==='favorites'){
-    $('listHeading').textContent=t('我的收藏');visible.forEach(addBookCard);
+    $('listHeading').textContent=t('我的收藏');addCards(visible);
   }else if(q){
-    $('listHeading').textContent=t('搜索结果');visible.forEach(addBookCard);
+    $('listHeading').textContent=t('搜索结果');addCards(visible);
   }else{
     const trail=categoryTrail.slice();
     if(trail.length){$('breadcrumbs').style.display='flex';const all=document.createElement('button');all.textContent=t('全部类别');all.onclick=()=>{categoryTrail=[];renderSection()};$('breadcrumbs').appendChild(all);trail.forEach((name,i)=>{const sep=document.createElement('span');sep.textContent='›';$('breadcrumbs').appendChild(sep);const btn=document.createElement('button');btn.textContent=catLabel(name);btn.onclick=()=>{categoryTrail=trail.slice(0,i+1);renderSection()};$('breadcrumbs').appendChild(btn)});}
     const counts=categoryCounts(visible,trail);const order=['bible','books','magazines','brochures','meetings','reference','daily','songs','other','uncategorized'];const names=[...counts.keys()].sort((a,b)=>{const ai=order.indexOf(a),bi=order.indexOf(b);return (ai<0?999:ai)-(bi<0?999:bi)||String(catLabel(a)).localeCompare(String(catLabel(b)),uiLocale())});
     names.forEach(name=>addCategoryCard(name,counts.get(name),trail));
     const direct=visible.filter(b=>{const p=categoryPath(b);return p.length===trail.length&&trail.every((x,i)=>p[i]===x)});
-    direct.forEach(addBookCard);
+    addCards(direct);
     $('listHeading').textContent=trail.length?catLabel(trail[trail.length-1]):t('按类别浏览');
   }
   const totalShown=$('books').children.length+$('categories').children.length;

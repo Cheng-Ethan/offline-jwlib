@@ -262,6 +262,11 @@ async function restoreSectionView(tab){
     if(seq===sectionRestoreSeq){pendingReaderView=null;readerHistoryRestoring=false}
   }
   if(!ok||epoch!==tabEpoch||seq!==sectionRestoreSeq)return false;
+  // A saved view can point at a book whose body is no longer readable (deleted
+  // source, damaged record). Show that tab's section page instead of a blank
+  // reader that looks frozen.
+  const content=$('article')&&$('article').querySelector('.publication-content');
+  if(!content||!content.textContent.trim()||content.querySelector('.reader-empty-body'))return false;
   restoreReaderPosition(v,tab);
   return true;
 }

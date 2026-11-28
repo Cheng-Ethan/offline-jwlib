@@ -767,8 +767,13 @@ async function bootApp(){
     else if(sectionViews.home)await activateTab('home',false,{});
     appBooted=true;
     updateLockIndicators(true);
+    // Never block the first screen with the app-lock setup. A new project or a
+    // cleared store starts with no lock; an auto-opened modal made the whole
+    // library look frozen. Use the non-blocking banner instead; the modal opens
+    // only when the user taps its "启用" button.
     if(!lockEnabled()&&!lockSkipped()){
-      setTimeout(()=>{if(!lockEnabled()&&!lockSkipped())showLockSetup(true)},400);
+      setLockAttention(true);
+      updateLockIndicators(true);
     }
   }catch(e){say('本地存储不可用','当前浏览器或容器未允许本地存储，无法保存图书：'+e.message)}
 }
