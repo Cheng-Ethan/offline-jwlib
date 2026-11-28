@@ -1841,6 +1841,9 @@ async function publicationLinkResolvable(href){
 }
 async function openPublicationReference(href,anchorEl,opts={}){
   const pub=parsePublicationLink(href);if(!pub)return false;
+  if(lockEnabled()&&currentBook&&/^index$/i.test(String(currentBook.publicationType||''))){
+    if(await tryIndexExtract(currentBook,href,anchorEl))return true;
+  }
   const anchorPid=Number(anchorEl&&anchorEl.closest&&anchorEl.closest('[data-pid]')?.getAttribute('data-pid')||0);
   const currentDoc=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
   const currentDocId=currentDoc?currentDoc.id:0;
@@ -2523,9 +2526,14 @@ function digBodyFromSlice(slice,bookId,sourceLabel){
     const block=a.closest('div')||a.closest('p');
     let caption='';
     if(block&&block.nextElementSibling)caption=String(block.nextElementSibling.textContent||'').replace(/\s+/g,' ').trim();
-    refs.push({href,inner:a.innerHTML,titleText:digPlain(a.textContent),caption});
+    // Reference titles are publication titles, not reading text. Drop ruby
+    // annotations here so some rows do not suddenly show pinyin while others
+    // do not, independently of the reader's pinyin setting.
+    const clone=a.cloneNode(true);
+    clone.querySelectorAll('rt,rp').forEach(n=>n.remove());
+    refs.push({href,inner:clone.innerHTML,titleText:digPlain(clone.textContent),caption});
   }
-  let out=`<p class="dig-source-line">${safeText(sourceLabel||'')}</p>`;
+  let out='';
   if(!refs.length)out+=`<p class="xref-empty">${t('这一节没有可显示的参考资料。')}</p>`;
   refs.forEach(r=>{
     const attrs=`href="${digEscapeAttr(r.href)}" data-dig-book="${digEscapeAttr(bookId)}" data-dig-link="${digEscapeAttr(r.href)}" data-dig-title="${digEscapeAttr(r.titleText)}" data-dig-caption="${digEscapeAttr(r.caption)}"`;
@@ -2543,19 +2551,19 @@ async function showBibleVerseDig(ctx){
   const book=await findIndexBook();
   if(!book){say(t('挖掘宝石'),t('还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。'));return}
   const aux=await getBookAux(book.id,book.gen)||{};
-  const title=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.verseNum}`;
+  const title=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.verseNum} · ${t('《检索手册》· 经文索引')}`;
   let body='';
   const entry=aux.verseIndex&&aux.verseIndex[ctx.key];
   if(entry&&entry.length>=3){
     try{
       const doc=await getBookDoc(book.id,entry[0]);
       const html=doc?await ensureDocHtml({...book,...aux},doc):'';
-      if(html)body=digBodyFromSlice(sliceIndexEntry(html,Number(entry[1]),Number(entry[2])),book.id,t('《检索手册》· 经文索引'));
+      if(html)body=digBodyFromSlice(sliceIndexEntry(html,Number(entry[1]),Number(entry[2])),book.id);
     }catch(e){logDiag('warn','读取检索手册条目失败',{bookId:book.id,message:e&&e.message||String(e)})}
   }
   if(!body&&Array.isArray(aux.commentaries)){
     const legacy=aux.commentaries.find(c=>c&&c.kind==='verse'&&digRefFromLabel(c.label)===ctx.key);
-    if(legacy&&legacy.html)body=digBodyFromSlice(legacy.html,book.id,t('《检索手册》· 经文索引'));
+    if(legacy&&legacy.html)body=digBodyFromSlice(legacy.html,book.id);
   }
   if(!body){
     await showLinkPopover(title,`<p class="xref-empty">${t('这一节在《检索手册》中没有相关条目。')}</p>`,book,ctx.el);
@@ -2593,7 +2601,23 @@ async function openDigReference(a){
   const pub=parsePublicationLink(link);
   const targets=pub&&pub.targets&&pub.targets.length?pub.targets:(pub?[pub]:[]);
   for(const target of targets){
-    try{const hits=await findDocsByMeps(Number(target.docId));if(hits&&hits.length){await routeJwpubLink(link,a,{inPopover:true});return true}}catch(e){}
+    try{
+      const hits=await findDocsByMeps(Number(target.docId));
+      if(!hits||!hits.length)continue;
+      let openable=null;
+      for(const hit of hits){
+        const doc=await getBookDoc(hit.bookId,hit.docId);
+        // Source-first books have no parsed body; opening them from here would
+        // load a multi-hundred-MB SQLite file and can crash the tab (and drop
+        // the lock screen). Use the packaged excerpt instead.
+        if(doc&&(doc.html||doc.cipher)){openable={hit,doc};break}
+      }
+      if(openable){
+        const full=await loadBook(openable.hit.bookId);
+        const doc=full&&full.docs&&full.docs.find(d=>String(d.id)===String(openable.doc.id));
+        if(full&&doc){await openDocInPopover(full,doc,a,target.paragraph?`p${target.paragraph}`:'');return true}
+      }
+    }catch(e){}
   }
   if(book&&await showIndexExtract(book,link,title,caption,a))return true;
   say(t('参考摘录'),`${caption?caption+'\n\n':''}${t('本地没有保存这条参考摘录的正文。')}`);

@@ -90,6 +90,7 @@ Additional scope:
 - While the app lock is on, index publications can only use **Full import** (keep the original package); the lean mode is rejected because it does not meet the lock's encryption requirement.
 - `importBusy` prevents a background lock from interrupting an import; if the lock timeout really elapsed, the screen locks after the import finishes.
 - `stripAssets()` skips `extract/` packs and `stripBookDocHtml()` skips cipher documents, so a full index import keeps the verse index, cipher documents and excerpt packs intact and the gem lookup still works.
+- Gem reference titles are shown without ruby pinyin. If a target book is source-first (only the sealed original package), the gem popover shows the packaged excerpt instead of opening the target book's source database from a popover.
 - Known gaps: titles, table of contents, reading positions and annotation timestamps remain plaintext; the AES-GCM AAD binds only the store (user data) or record ID (sources), so ciphertexts inside one store are theoretically swappable — an integrity, not confidentiality, issue. Index cipher documents and `extract/` packs also use the publication key rather than the app lock DEK; the app lock encrypts the original JWPUB.
 
 ### 4.1d Index publications (Research Guide)
