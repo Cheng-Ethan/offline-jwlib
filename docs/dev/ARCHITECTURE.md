@@ -144,6 +144,7 @@ applyI18n()
 - 浮窗内的离线警告使用 `#modal`，层级高于链接浮窗；关闭警告不会触发浮窗的 outside-click 关闭。
 - 笔记边栏铅笔标记、选中经文/段落的整块高亮由 CSS 实现；点击已上色文字时 `showHighlightOutline()` 按视觉行合并为一个绝对定位圆角框。
 - 阅读器搜索范围由 `readerSearchScope` 控制：`publication` / `category` / `selected` / `all`。`searchScopeMetas()` 按 `categoryPath()` 和 `BOOK_CATEGORIES` 顺序排序后逐本遍历；`renderReaderSearchHits()` 按 `groupKey` 分组，每组默认显示 5 条，其余折叠。所选出版物 ID 保存在 `localStorage` 的 `offlineLibrarySearchSelectedBooks`。
+- 正文版式：官方 JWPUB 只带类名、不带样式表，`applyPublicationDesignClasses()` 在渲染时按实际出现的 `du-*` 类生成一次间距/字号/颜色/边框/宽度/浮动规则并缓存；`src/styles.css` 再补充附栏、末尾问答、研读问题、缩进、诗歌、脚注组和折叠条目。出版物自带的 `<style>` 由 `applyPublicationStyles()` 用 `@scope` 限制在所属文章/面板内；不支持 `@scope` 的旧内核会放弃这段自定义样式，而不是让它影响整个应用。
 
 `cleanHtml()`（`00-core-db.js`）是正文进入 DOM 前的主要清洗器：
 

@@ -1,7 +1,14 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.2.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.3.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
+
+## 2.3.0（2026-11-28）
+- 新增出版物版式层：附栏/方框、文章末尾的“你会怎样回答？”、段前研读问题、缩进、诗歌、脚注组、图片旁排和《检索手册》的折叠条目现在都有明确的背景、边框、标题和间距。
+- 按需解析 `du-*` 设计类：间距、字号、字重、颜色、背景、边框、宽度、浮动、对齐等由类名生成一次并缓存；《守望台》《聚会手册》的彩色分区、来源行和题头不再退化成普通段落。
+- 出版物自带的 `<style>` 改为用 `@scope` 限制在所属文章/面板内，避免自定义 PUB 的样式影响应用界面；不支持 `@scope` 的旧内核会放弃这段自定义样式。
+- 版式沿用本应用的蓝绿/米白主题，不照搬官方配色；现有书无需重新导入即可生效。
+- 文档：同步用户指南、架构说明与测试清单的双语条目。
 
 ## 2.2.0（2026-11-28）
 - 新增图片查看器：阅读文章时点按正文图片即可全屏查看；全屏画面跟随设备旋转重新适应屏幕，支持双指缩放、拖动移动、双击放大/还原，桌面端还可用滚轮和「缩小 / 适应屏幕 / 放大」按钮。
@@ -129,8 +136,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.2.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.3.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.3.0** — publication layout layer: boxes, the end-of-article review box, study questions, indents, songs, footnote groups, floating pictures and Research Guide collapsible entries get their own background, border, heading and spacing. `du-*` design classes (spacing, font size/weight, colour, background, border, width, float, alignment) are resolved on demand and cached, restoring the Watchtower/Meeting Workbook section colours and source lines. A publication's own `<style>` is now scoped with `@scope` to its own article/panel instead of reaching the whole app. The look uses this app's blue-green/paper theme, and existing books need no re-import.
 - **2.2.0** — full-screen image viewer: tap an image in an article to open it; the overlay re-fits after device rotation and supports pinch zoom, drag panning, double-tap zoom, wheel zoom and zoom/fit buttons. Captions come from the image's alt text or figure caption, images wrapped in working internal links keep their link behaviour, and small icons are ignored.
 - **2.1.0** — optional app lock with PBKDF2/AES-GCM password protection, a one-time recovery code, background auto-lock, encrypted source packages, user-data fields and portable `.olvault` backups. Books without an encryptable original package stay readable in plaintext, are listed behind a warning badge, and are encrypted once re-imported. Encryption is resumable after an interruption; changing the password or recovery code requires the current password.
 - **2.0.1** — security hardening for rich titles and highlight colours, a restrictive network CSP, source-package-first restore ordering, build checks via `npm test`, and removal of the extra `title` from file sharing.

@@ -141,6 +141,7 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 - Offline warnings inside a popover use `#modal`, layered above the link popover; dismissing a warning does not trigger the popover's outside-click close.
 - Gutter pencil markers and the active verse/paragraph block highlight are CSS-only. `showHighlightOutline()` merges the active highlight into one absolutely positioned rounded box per visual line.
 - Reader search scope is controlled by `readerSearchScope`: `publication` / `category` / `selected` / `all`. `searchScopeMetas()` orders publications by `categoryPath()` and `BOOK_CATEGORIES` before walking them; `renderReaderSearchHits()` groups by `groupKey`, shows five hits per group and collapses the rest. Selected publication IDs live in `localStorage` under `offlineLibrarySearchSelectedBooks`.
+- Publication layout: official JWPUBs carry class names but no stylesheet. `applyPublicationDesignClasses()` generates one spacing/font/colour/border/width/float rule per `du-*` class actually used and caches it for the session, while `src/styles.css` supplies boxes, the end-of-article review box, study questions, indents, songs, footnote groups and collapsible entries. A publication's own `<style>` is passed through `applyPublicationStyles()` and wrapped in `@scope`, so it reaches only its own article/panel; older engines without `@scope` drop that custom CSS instead of letting it restyle the whole app.
 
 `cleanHtml()` (`00-core-db.js`) sanitises article HTML before insertion:
 

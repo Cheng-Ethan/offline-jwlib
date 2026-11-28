@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="offline-library-version" content="2.2.0">
+<meta name="offline-library-version" content="2.3.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -100,9 +100,9 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 
 /* Publication-type reading templates preserve the source HTML while applying a readable shell. */
 #article.reader-kind-bible{--reading-accent:#587a91}#article.reader-kind-bible .publication-content{font-family:var(--font-serif);max-width:760px;margin:auto}#article.reader-kind-bible .publication-content h1{text-align:center;margin:1.2em 0 .8em}#article.reader-kind-bible .publication-content p{line-height:1.95}#article.reader-kind-bible .publication-content .verseNum,#article.reader-kind-bible .publication-content sup{color:var(--reading-accent);font-weight:700}
-#article.reader-kind-magazine .publication-content{max-width:820px;margin:auto}#article.reader-kind-magazine .publication-content header{margin-bottom:1.4em}#article.reader-kind-magazine .publication-content h1{font-size:1.55em;line-height:1.28;margin:.55em 0}#article.reader-kind-magazine .publication-content .contextTtl{color:var(--green);font-size:.88em;font-weight:650}#article.reader-kind-magazine .publication-content figure{margin:1em auto;text-align:center}#article.reader-kind-magazine .publication-content figcaption{font-size:.85em;color:var(--muted)}
+#article.reader-kind-magazine .publication-content{max-width:820px;margin:auto}#article.reader-kind-magazine .publication-content header{margin-bottom:1.4em}#article.reader-kind-magazine .publication-content h1{font-size:1.55em;line-height:1.28;margin:.55em 0}#article.reader-kind-magazine .publication-content figure{margin:1em auto;text-align:center}#article.reader-kind-magazine .publication-content figcaption{font-size:.85em;color:var(--muted)}
 #article.reader-kind-book .publication-content{max-width:760px;margin:auto}#article.reader-kind-book .publication-content h1{font-size:1.65em;margin:1.2em 0 .8em}#article.reader-kind-book .publication-content h2{margin:1.5em 0 .65em}
-#article.reader-kind-meeting .publication-content{max-width:820px;margin:auto;font-family:var(--font-ui)}#article.reader-kind-meeting .publication-content h1,#article.reader-kind-meeting .publication-content h2{color:#365d73}#article.reader-kind-meeting .publication-content .question,#article.reader-kind-meeting .publication-content .blockQuestion{background:#f3f7f9;border-left:3px solid #7898a9;padding:10px 13px;border-radius:var(--radius-sm)}
+#article.reader-kind-meeting .publication-content{max-width:820px;margin:auto;font-family:var(--font-ui)}#article.reader-kind-meeting .publication-content .question,#article.reader-kind-meeting .publication-content .blockQuestion{background:#f3f7f9;border-left:3px solid #7898a9;padding:10px 13px;border-radius:var(--radius-sm)}
 #article.reader-kind-daily .publication-content{max-width:760px;margin:auto}#article.reader-kind-daily .publication-content h1{text-align:center}#article.reader-kind-brochure .publication-content{max-width:800px;margin:auto}
 
 /* Desktop browser: persistent navigation + TOC + reading pane. */
@@ -678,6 +678,92 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .image-viewer-hint{position:absolute;z-index:2;left:50%;bottom:calc(74px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100vw - 32px);padding:7px 14px;border-radius:var(--radius-pill);background:rgba(255,255,255,.16);color:#fff;font-size:var(--text-xs);line-height:1.35;white-space:nowrap;pointer-events:none;transition:opacity .3s}
 .image-viewer-hint.hide{opacity:0}
 @media(pointer:coarse){.image-viewer-tool{width:44px;height:44px}}
+
+/* ---------- Publication content: boxes, questions and layout classes ---------- */
+/* JWPUB documents name their boxes, questions and spacing with classes, but
+   the official stylesheet is not part of the file. These rules supply the
+   hierarchy with this app's own palette; `du-*` classes are rendered on demand
+   by applyPublicationDesignClasses(). */
+.publication-content{container-type:inline-size;container-name:publication}
+.publication-content .pageNum,.publication-content .parNum,.publication-content .tt{display:none!important}
+.publication-content .dc-screenReaderText{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.publication-content .dc-bleedToArticleEdge{margin-inline:-14px;padding-inline:14px;border-radius:var(--radius-sm)}
+.publication-content .dc-paddingToContentEdge{padding-inline:14px}
+.publication-content .contextTtl,.publication-content .featureTtl{font-size:.85em;line-height:1.4;letter-spacing:.02em;color:var(--green);margin-bottom:.35em}
+.publication-content .themeScrp{font-style:italic;color:var(--muted);border-inline-start:3px solid var(--line);padding-inline-start:.75em}
+.publication-content .pubRefs{font-size:.9em;color:var(--muted)}
+.publication-content .imgCredit{font-size:.75em;color:var(--muted)}
+.publication-content figure{margin:1.2em 0}
+.publication-content figcaption,.publication-content .figcaption{font-size:.85em;line-height:1.55;color:var(--muted)}
+.publication-content figcaption p{margin:.25em 0 0}
+.publication-content hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
+.publication-content .se{color:var(--muted)}
+
+/* Boxes and the end-of-article review box. */
+.publication-content :is(.boxSupplement,.blockTeach){margin:1.5em 0;border-radius:var(--radius-md);overflow:hidden}
+.publication-content .boxSupplement{background:var(--surface-3);border-top:4px solid var(--green)}
+.publication-content .boxSupplement.rule{background:var(--paper);border:1px solid var(--line)}
+.publication-content .blockTeach{background:var(--surface-2);border:1px solid var(--line)}
+.publication-content :is(.boxSupplement,.blockTeach)>aside{margin:0;padding:0;border:0;background:none}
+.publication-content :is(.boxSupplement,.blockTeach) .boxTtl{padding:.7em 1em .3em;margin:0;border:0;background:none;font-weight:700}
+.publication-content .blockTeach .boxTtl{border-top:3px solid var(--green);background:var(--green2)}
+.publication-content :is(.boxSupplement,.blockTeach) .boxTtl> *{margin:0}
+.publication-content :is(.boxSupplement,.blockTeach) .boxTtl :is(h1,h2,h3,h4){margin:0;font-size:1.08em;line-height:1.4}
+.publication-content :is(.boxSupplement,.blockTeach) .boxContent{padding:.7em 1em .5em}
+.publication-content :is(.boxSupplement,.blockTeach) .boxContent> :first-child{margin-top:0}
+.publication-content :is(.boxSupplement,.blockTeach) .boxContent> :last-child{margin-bottom:0}
+.publication-content .boxTtl.emphasized{background:var(--green2)}
+.publication-content .boxSupplement.rule .boxTtl{border-bottom:1px solid var(--line);padding-bottom:.6em;margin-bottom:.2em}
+
+/* Study questions above paragraphs and the small print. */
+.publication-content .qu{font-size:.9em;line-height:1.6;color:var(--muted);margin:.15em 0 .5em}
+.publication-content .groupFootnote{margin-top:2em;padding-top:.9em;border-top:1px solid var(--line);font-size:.82em;line-height:1.6;color:var(--muted)}
+.publication-content .fn-symbol{font-weight:700;margin-inline-end:.35em}
+
+/* Indents used by index entries, schedules, songs and letters. */
+.publication-content .s5{margin-inline-start:2.2em}
+.publication-content .s6{margin-inline-start:4.4em}
+.publication-content :is(.si,.sa){margin-inline-start:2.8em}
+.publication-content .sk{margin-inline-start:1.7em}
+.publication-content .sj{margin-inline-start:40%}
+.publication-content :is(.sl,.sp,.sz){margin-top:0;margin-bottom:.35em}
+.publication-content .sl{padding-inline-start:1.6em;text-indent:-1.6em}
+.publication-content .sp{margin-inline-start:1.6em}
+.publication-content .sz{margin-inline-start:3.2em}
+.publication-content ol.source,.publication-content ul.noMarker{list-style:none;margin-inline-start:0;padding-inline-start:0}
+.publication-content .txtSrcBullet{display:inline-block;min-width:1.6em;text-indent:0}
+
+/* Collapsible sections used by the Research Guide. */
+.publication-content details{margin:.35em 0}
+.publication-content summary{display:flex;align-items:center;gap:.35em;padding:.55em 0;font-weight:700;color:var(--ink);cursor:pointer;list-style:none}
+.publication-content summary::-webkit-details-marker{display:none}
+.publication-content summary::before{content:'';flex:none;width:.5em;height:.5em;margin-inline-end:.15em;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+.publication-content details[open]>summary::before{transform:rotate(45deg)}
+
+/* Pictures beside the text. */
+.publication-content :is(div,figure):is(.east_right,.east_left,.west_left,.west_right){margin:.3em 0 1em}
+@container publication (min-width:30rem){
+  .publication-content :is(div,figure):is(.east_right,.east_left){float:right;width:40%;margin-inline-start:1.2em}
+  .publication-content :is(div,figure):is(.west_left,.west_right){float:left;width:40%;margin-inline-end:1.2em}
+  .publication-content :is(div,figure).half{width:48%}
+  .publication-content :is(div,figure).quarter{width:25%}
+  .publication-content :is(div,figure).eighth{width:15%}
+}
+
+/* Section icons from the meeting workbook and study editions. */
+.publication-content .dc-icon--music{--pub-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V6l10-2v12'/%3E%3Ccircle cx='6.5' cy='18' r='2.5'/%3E%3Ccircle cx='16.5' cy='16' r='2.5'/%3E%3C/svg%3E")}
+.publication-content .dc-icon--gem{--pub-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M7 3.5h10l4.5 6.5L12 20.5 2.5 10Z'/%3E%3Cpath d='M2.5 10h19M7 3.5l2.5 6.5L12 20.5l2.5-10.5L17 3.5'/%3E%3C/svg%3E")}
+.publication-content .dc-icon--bible{--pub-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5c2.8-.8 5.1-.2 8 1.4v13c-2.9-1.6-5.2-2.2-8-1.4z'/%3E%3Cpath d='M20 5.5c-2.8-.8-5.1-.2-8 1.4v13c2.9-1.6 5.2-2.2 8-1.4z'/%3E%3C/svg%3E")}
+.publication-content .dc-icon--wheat{--pub-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21V8'/%3E%3Cpath d='M12 8c0-2 1-3 3-3 0 2-1 3-3 3zM12 8c0-2-1-3-3-3 0 2 1 3 3 3zM12 13c0-2 1-3 3-3 0 2-1 3-3 3zM12 13c0-2-1-3-3-3 0 2 1 3 3 3zM12 18c0-2 1-3 3-3 0 2-1 3-3 3zM12 18c0-2-1-3-3-3 0 2 1 3 3 3z'/%3E%3C/svg%3E")}
+.publication-content .dc-icon--sheep{--pub-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9a3 3 0 0 1 3-3 3 3 0 0 1 5 0 3 3 0 0 1 2 5 3 3 0 0 1-4 3H9a3 3 0 0 1-2-5z'/%3E%3Cpath d='M9 17v2M15 17v2'/%3E%3C/svg%3E")}
+.publication-content [class*="dc-icon-bgColor--"]{display:flex;align-items:center;gap:.6em;margin:1.5em 0 .55em}
+.publication-content [class*="dc-icon-bgColor--"]::before{content:'';flex:none;width:1.9em;height:1.9em;border-radius:50%;background-color:var(--pub-badge,var(--green));background-image:var(--pub-glyph,none);background-position:center;background-size:58%;background-repeat:no-repeat}
+.publication-content [class*="dc-icon-bgColor--"]>h2,.publication-content [class*="dc-icon-bgColor--"]>h3{margin:0}
+.publication-content .dc-icon-bgColor--teal-600{--pub-badge:var(--green)}
+.publication-content .dc-icon-bgColor--gold-600{--pub-badge:var(--gold)}
+.publication-content .dc-icon-bgColor--red-600,.publication-content .dc-icon-bgColor--maroon-600{--pub-badge:var(--danger)}
+.publication-content .dc-icon-bgColor--gray-600{--pub-badge:var(--muted)}
+.publication-content :is(.dc-icon--music,.dc-icon--gem,.dc-icon--bible):not([class*="dc-icon-bgColor--"])::before{content:'';display:inline-block;width:1em;height:1em;margin-inline-end:.4em;vertical-align:-.12em;background:currentColor;-webkit-mask:var(--pub-glyph) center/contain no-repeat;mask:var(--pub-glyph) center/contain no-repeat}
 </style>
 </head>
 <body>
@@ -1360,7 +1446,7 @@ else if (typeof exports === 'object'){
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.2.0';
+const APP_VERSION='2.3.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -5834,8 +5920,9 @@ async function showLinkPopover(title,rawHtml,book,anchorEl,anchor='',opts={}){
   if(!body)return null;
   setLinkPanelTitle(title,opts&&opts.onTitleClick,!!(opts&&opts.titleDisabled));
   body.innerHTML='';body.scrollTop=0;
-  if(clean.styles){const style=document.createElement('style');style.textContent=clean.styles;body.appendChild(style);}
   const content=document.createElement('div');content.className='publication-content publication-content-'+readerKind(book);content.innerHTML=clean.body||('<p>'+t('没有可显示的内容。')+'</p>');body.appendChild(content);
+  applyPublicationStyles(content,clean.styles);
+  applyPublicationDesignClasses(content);
   applyFootnoteMarkers(content);
   applyPinyinDom(body);
   if(docked)document.body.classList.add('reader-panel-open');
@@ -5947,6 +6034,138 @@ function setReaderHeading(d){
   }else box.appendChild(docEl);
   box.title=[pub,doc].filter(Boolean).join(' · ');
 }
+// Publications name paragraph and box layout with `du-*` classes but do not
+// ship the stylesheet that defines them. Generate one scoped rule per class
+// actually used, and keep it for the rest of the session.
+const publicationDesignSeen=new Set();
+let publicationDesignSheet=null;
+const PUBLICATION_FONT_SIZES={baseMinus2:'0.8em',baseMinus1:'0.9em',base:'1em',basePlus1:'1.125em',basePlus2:'1.3em',basePlus3:'1.5em'};
+const PUBLICATION_FRACTIONS={full:'100%',oneHalf:'50%',oneThird:'33.3333%',twoThirds:'66.6667%',oneQuarter:'25%',threeQuarters:'75%',oneFifth:'20%',twoFifths:'40%',threeFifths:'60%',fourFifths:'80%',oneSixth:'16.6667%',oneEighth:'12.5%',sevenEighths:'87.5%'};
+const PUBLICATION_SIDES={top:['top'],bottom:['bottom'],left:['left'],right:['right'],inlineStart:['inline-start'],inlineEnd:['inline-end'],vertical:['top','bottom'],horizontal:['inline-start','inline-end']};
+// Hue only; saturation and lightness are tuned to the app's muted palette.
+const PUBLICATION_HUES={gray:210,coolGray:212,warmGray:30,red:355,maroon:350,coral:8,orange:24,amber:38,gold:42,yellow:48,brown:26,lime:78,green:140,sage:100,jade:160,mint:156,teal:184,turquoise:190,cyan:192,blue:208,indigo:226,purple:266};
+function publicationDesignStyle(){
+  if(publicationDesignSheet&&publicationDesignSheet.isConnected)return publicationDesignSheet;
+  publicationDesignSheet=document.createElement('style');
+  publicationDesignSheet.id='publicationDesignClasses';
+  document.head.appendChild(publicationDesignSheet);
+  return publicationDesignSheet;
+}
+function publicationSpace(value){
+  if(value==='none'||value==='0')return '0';
+  if(value==='auto')return 'auto';
+  const negative=value.startsWith('negative-');
+  const n=Number(negative?value.slice(9):value);
+  if(!Number.isFinite(n))return null;
+  return (negative?-n:n)*0.25+'em';
+}
+function publicationColor(value,background){
+  const named=background
+    ?{white:'#fff',black:'#000',bgSecondary:'var(--surface-3)'}
+    :{white:'#fff',black:'var(--ink)',textDefault:'var(--ink)',textSubdued:'var(--muted)'};
+  if(named[value])return named[value];
+  if(value==='borderDefault'||value==='borderSubdued')return 'var(--line)';
+  const m=/^([a-zA-Z]+)-(\d+)$/.exec(value);
+  if(!m||PUBLICATION_HUES[m[1]]===undefined)return null;
+  const lightness={50:96,100:92,200:85,300:76,400:65,500:54,600:44,700:36,800:29,900:23}[Number(m[2])];
+  if(lightness===undefined)return null;
+  const lowSat=/gray/i.test(m[1]);
+  const saturation=lowSat?Math.min(16,background?12:14):(background?(Number(m[2])<=200?24:32):(Number(m[2])<=300?26:32));
+  return `hsl(${PUBLICATION_HUES[m[1]]} ${saturation}% ${lightness}%)`;
+}
+function publicationDeclarations(prop,side,value){
+  const sides=side?(PUBLICATION_SIDES[side]||[]):[''];
+  if(!sides.length)return '';
+  const set=(base,v)=>sides.map(s=>base+(s?'-'+s:'')+':'+v).join(';');
+  switch(prop){
+    case 'margin':case 'padding':{const v=publicationSpace(value);return v===null?'':set(prop,v)}
+    case 'fontSize':return PUBLICATION_FONT_SIZES[value]?`font-size:${PUBLICATION_FONT_SIZES[value]}`:'';
+    case 'fontWeight':return value==='bold'?'font-weight:700':value==='normal'?'font-weight:400':'';
+    case 'letterSpacing':{const n=Number(value);return Number.isFinite(n)?`letter-spacing:${n*0.0125}em`:''}
+    case 'textAlign':return /^(center|start|end|left|right)$/.test(value)?`text-align:${value}`:'';
+    case 'listStyleType':{const t={none:'none',disc:'disc',circle:'circle',lowerAlpha:'lower-alpha',upperAlpha:'upper-alpha'}[value];return t?`list-style-type:${t}`:''}
+    case 'color':case 'bgColor':case 'borderColor':{
+      const color=publicationColor(value,prop==='bgColor');
+      if(!color)return '';
+      if(prop==='color')return `color:${color}`;
+      if(prop==='bgColor')return `background-color:${color}`;
+      return sides.map(s=>`border${s?'-'+s:''}-color:${color}`).join(';');
+    }
+    case 'borderStyle':return /^(solid|dashed|dotted|none)$/.test(value)?sides.map(s=>`border${s?'-'+s:''}-style:${value}`).join(';'):'';
+    case 'borderWidth':{const n=Number(value);return Number.isFinite(n)?sides.map(s=>`border${s?'-'+s:''}-width:${n}px`).join(';'):''}
+    case 'borderRadius':return value==='circle'?'border-radius:50%':'';
+    case 'width':return PUBLICATION_FRACTIONS[value]?`width:${PUBLICATION_FRACTIONS[value]}`:'';
+    case 'float':return value==='inlineStart'?'float:left;margin-right:1em':value==='inlineEnd'?'float:right;margin-left:1em':'';
+    case 'clear':return value==='both'?'clear:both':value==='inlineEnd'?'clear:right':'';
+    case 'display':return value==='none'?'display:none':'';
+    default:return '';
+  }
+}
+function publicationDesignRule(cls){
+  if(cls.length>80||!/^du-[A-Za-z0-9-]+$/.test(cls))return '';
+  if(cls==='du-clearfix')return '.publication-content .du-clearfix.du-clearfix,.publication-content.du-clearfix.du-clearfix{display:flow-root}';
+  const [head,value]=cls.slice(3).split('--');
+  if(!value)return '';
+  const parts=head.split('-');
+  const prop=parts.shift();
+  let children=false,side=null,breakpoint=null;
+  for(const part of parts){
+    if(part==='children')children=true;
+    else if(part==='desktopOnly'||part==='mobileOnly')breakpoint=part;
+    else if(PUBLICATION_SIDES[part]&&!side)side=part;
+    else return '';
+  }
+  const declarations=publicationDeclarations(prop,side,value);
+  if(!declarations)return '';
+  const base='.'+cls+'.'+cls+(children?' > *':'');
+  const selector='.publication-content '+base+',.publication-content'+base;
+  const rule=selector+'{'+declarations+'}';
+  if(!breakpoint)return rule;
+  return '@container publication ('+(breakpoint==='desktopOnly'?'min-width:36rem':'max-width:35.99rem')+'){'+rule+'}';
+}
+function applyPublicationDesignClasses(root){
+  if(!root)return;
+  if(publicationDesignSeen.size>2000)return;
+  const rules=[];
+  const scan=el=>{
+    if(!el||!el.classList)return;
+    el.classList.forEach(cls=>{
+      if(publicationDesignSeen.has(cls))return;
+      publicationDesignSeen.add(cls);
+      const rule=publicationDesignRule(cls);
+      if(rule)rules.push(rule);
+    });
+  };
+  scan(root);
+  if(root.querySelectorAll)root.querySelectorAll('[class]').forEach(scan);
+  if(!rules.length)return;
+  publicationDesignStyle().textContent+=rules.join('\n')+'\n';
+}
+let publicationSheetSeq=0,publicationScopeSupported=null;
+function supportsPublicationScope(){
+  if(publicationScopeSupported!==null)return publicationScopeSupported;
+  try{
+    const probe=document.createElement('style');
+    probe.textContent='@scope (.publication-scope-probe){.publication-scope-probe{color:red}}';
+    document.head.appendChild(probe);
+    publicationScopeSupported=!!(probe.sheet&&probe.sheet.cssRules&&probe.sheet.cssRules.length);
+    probe.remove();
+  }catch(e){publicationScopeSupported=false}
+  return publicationScopeSupported;
+}
+// A publication's own <style> is untrusted and unscoped: run it only inside
+// its article/panel. Older engines without @scope keep the base reader style
+// instead of letting a publication restyle the whole app.
+function applyPublicationStyles(content,css){
+  const text=String(css||'').trim();
+  if(!content||!text||!supportsPublicationScope())return;
+  const scope='publication-sheet-'+(++publicationSheetSeq);
+  content.classList.add(scope);
+  const style=document.createElement('style');
+  style.textContent='@scope (.'+scope+') {\n'+text+'\n}';
+  content.parentNode.insertBefore(style,content);
+}
+try{if(window.__offlineLibrary){window.__offlineLibrary.publicationDesignDebug=applyPublicationDesignClasses;window.__offlineLibrary.publicationStylesDebug=applyPublicationStyles}}catch(e){}
 // Full-screen image viewer. A tap on an article image opens it; the overlay
 // is viewport-sized, so rotating the device simply re-fits the picture. Pinch
 // zoom, drag panning, double-tap zoom and the +/−/fit buttons all share one
@@ -6205,12 +6424,14 @@ async function showDoc(anchor=''){
   }
   if(!html)html=`<p class="reader-empty-body">${t('这篇正文没有保存在本机。请重新导入原始 PUB，或在设置中开启“从原始包读取正文”。')}</p>`;
   const map=await docAssetMap(currentBook,html);if(epoch!==tabEpoch)return false;
-  const clean=cleanHtml(html,map),style=document.createElement('style');style.textContent=clean.styles||'';$('article').appendChild(style);
+  const clean=cleanHtml(html,map);
   const content=document.createElement('div');content.className='publication-content publication-content-'+kind;content.innerHTML=clean.body;
   const hasHeading=!!content.querySelector('h1,h2,.documentTitle,.title');
   if(!hasHeading&&!d.bibleChapter&&(d.titleRich||d.title)){const head=document.createElement('header');head.className='reader-generated-heading';const h=document.createElement('h1');h.innerHTML=cleanInlineHtml(d.titleRich||safeText(d.title));head.appendChild(h);if(d.subtitleRich||d.subtitle){const sub=document.createElement('p');sub.className='reader-generated-subtitle';sub.innerHTML=cleanInlineHtml(d.subtitleRich||safeText(d.subtitle));head.appendChild(sub)}content.insertBefore(head,content.firstChild)}
   if(epoch!==tabEpoch)return false;
   $('article').appendChild(content);
+  applyPublicationStyles(content,clean.styles);
+  applyPublicationDesignClasses(content);
   applyBibleCrossRefMarkers(content,currentBook);
   applyFootnoteMarkers(content);
   applyPinyinDom($('article'));

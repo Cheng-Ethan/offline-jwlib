@@ -39,6 +39,7 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 - Internal links: `jwpub://p/` (publication), `jwpub://b/` (Bible) and `jwpub://c/` (commentary) resolve locally; unresolved links explain the reason and **never go online**.
 - External links show a "will not open online" notice.
 - Images: tap an image in the article to view it full screen. The overlay re-fits when the device rotates and supports pinch zoom, drag panning and double-tap zoom; on desktop you can also use the wheel and the zoom out / fit / zoom in buttons. Close with the top-right button, Esc, or a tap on the dark area outside the picture.
+- Layout: boxes, the end-of-article “How would you answer?” review box, study questions above paragraphs, indents and the Research Guide's collapsible entries display with their own background, border and heading. Meeting Workbook section colours and spacing are restored too. The reader supplies this layout from the class names in the publication, so existing books need no re-import.
 - Remote images/CSS are stripped when sanitising article HTML.
 - Tabs are independent: each bottom tab keeps its own article, back history and paragraph-level reading position. Reopening the HTML file or importing publications resumes each tab where it was.
 

@@ -63,6 +63,7 @@ Prepare at least:
 9. link-preview titles navigate to the target article and back returns to the source publication;
 10. pencil note markers, active block highlight, and one merged outline per highlighted line.
 11. article images open full screen; pinch, drag, double-tap, wheel and button zoom; portrait/landscape rotation re-fits; closing keeps the reading position; small icons do not open.
+12. boxes, the end-of-article review box, `p.qu` study questions, `details` entries and `du-*` spacing/colour/border/width render as expected; a publication's own `<style>` does not affect anything outside its article.
 
 ### Data
 
