@@ -2120,11 +2120,15 @@ async function openUserRecord(store,rec){
 }
 async function getAllUser(store){
   const rows=await reqP(tx(store).getAll());
-  return Promise.all(rows.map(r=>openUserRecord(store,r)));
+  const out=[];
+  for(const row of rows){try{out.push(await openUserRecord(store,row))}catch(e){logDiag('warn','跳过无法读取的用户记录',{store,id:row&&row.id,message:e&&e.message||String(e)})}}
+  return out;
 }
 async function getAllUserIndex(store,index,key){
   const rows=await reqP(tx(store).index(index).getAll(key));
-  return Promise.all(rows.map(r=>openUserRecord(store,r)));
+  const out=[];
+  for(const row of rows){try{out.push(await openUserRecord(store,row))}catch(e){logDiag('warn','跳过无法读取的用户记录',{store,id:row&&row.id,message:e&&e.message||String(e)})}}
+  return out;
 }
 async function getOne(store,key){return openUserRecord(store,await reqP(tx(store).get(key)))}
 async function saveOne(store,v){const sealed=await sealUserRecord(store,v);return reqP(tx(store,'readwrite').put(sealed))}
@@ -2540,7 +2544,14 @@ async function allBooks(){
   // open it instead of it silently disappearing from the library.
   const map=new Map(metas.map(m=>[m.id,m]));
   try{const legacy=await reqP(tx('books').getAll());for(const b of legacy)if(!map.has(b.id))map.set(b.id,b)}catch(e){}
-  return Promise.all([...map.values()].map(m=>openUserRecord('bookMeta',m)));
+  // One damaged book must not take down every section. Skip the unreadable
+  // record, keep the rest, and leave a diagnostic entry.
+  const books=[];
+  for(const meta of map.values()){
+    try{books.push(await openUserRecord('bookMeta',meta))}
+    catch(e){logDiag('warn','跳过无法读取的出版物元数据',{id:meta&&meta.id,message:e&&e.message||String(e)})}
+  }
+  return books;
 }
 async function saveBookMeta(meta){
   if(!meta||meta.id===undefined)return;
