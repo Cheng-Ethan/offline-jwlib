@@ -521,7 +521,10 @@ async function showDoc(anchor=''){
   const kind=readerKind(currentBook);$('article').className='reader-kind-'+kind;$('article').dataset.publicationKind=kind;
   document.body.classList.toggle('daily-reader',kind==='daily');
   let html=d.html;
-  if(currentBook&&!d.bibleChapter&&(sourceReadEnabled()||sourceFirstEnabled()||!html)){
+  if(!html&&d.cipher){
+    try{html=await ensureDocHtml(currentBook,d)}catch(e){logDiag('warn','解密文档失败',{bookId:currentBook.id,docId:d.id,message:e&&e.message||String(e)})}
+  }
+  if(!html&&currentBook&&!d.bibleChapter&&(sourceReadEnabled()||sourceFirstEnabled()||!html)){
     try{
       const fromSource=d.datedText?await sourceDatedTextHtml(currentBook.id,d.datedTextId):await sourceDocHtml(currentBook.id,d.id);
       if(fromSource)html=fromSource;
@@ -1199,9 +1202,8 @@ async function publicationSearchRecord(meta){
   const docs=[];
   for(const d of book.docs||[]){
     let html=String(d&&d.html||'');
-    if(!html&&sourceFirstEnabled()&&!d.datedText){
-      try{html=await sourceDocHtml(meta.id,d.id)}catch(e){}
-    }
+    if(!html&&d.cipher)html=await decryptBookCipher(book,d.cipher);
+    else if(!html)html=await ensureDocHtml(book,d);
     const blocks=[];
       const doc=new DOMParser().parseFromString(html,'text/html');
       doc.querySelectorAll('rt,rp,script,style').forEach(n=>n.remove());
@@ -1877,6 +1879,7 @@ async function openPublicationReference(href,anchorEl,opts={}){
       return true;
     }
   }
+  if(await tryIndexExtract(currentBook,href,anchorEl))return true;
   say('本地没有这条链接的正文',`出版物链接标识：${pub.prefix||''}:${pub.docId}\n目标段落：${pub.paragraph||'未指定'}\n已检查当前导入出版物的正文、圣经书卷文档和 Extract 摘录数据，但没有找到对应内容。没有尝试打开外部网页。`);
   return true;
 }
@@ -2257,7 +2260,9 @@ async function publicationLinkPreview(href){
     const hits=await findDocsByMeps(target.docId);if(!hits.length)continue;
     const hit=await preferredPublicationHit(hits);if(!hit)continue;
     const doc=await getBookDoc(hit.bookId,hit.docId);if(!doc)continue;
-    const docHtml=await ensureDocHtml({id:hit.bookId},doc);
+    const docMeta=await getBookMeta(hit.bookId)||{};
+    const docAux=await getBookAux(hit.bookId,docMeta.gen)||{};
+    const docHtml=await ensureDocHtml({...docMeta,...docAux},doc);
     const html=publicationPreviewHtml(docHtml,target.paragraph);
     if(html)return {label:doc.title||'',html,text:plainTextFromHtml(html).slice(0,500)};
   }
@@ -2493,6 +2498,112 @@ async function showBibleVerseRefs(el){
     const box=body.querySelector('[data-verse-ref="'+fill.idx+'"]');if(box){box.innerHTML=out||`<p class="xref-empty">${t('没有找到相关经文。')}</p>`;applyPinyinDom(box)}
   }
 }
+function digRefFromLabel(label){
+  const m=/jwpub:\/\/b\/[^/]+\/(\d+):(\d+):(\d+)/i.exec(String(label||''));
+  return m?`${Number(m[1])}:${Number(m[2])}:${Number(m[3])}`:'';
+}
+function digEscapeAttr(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function digPlain(v){return String(v??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()}
+function sliceIndexEntry(html,begin,end){
+  const b=html.indexOf(`data-pid="${begin}"`);
+  if(b<0)return '';
+  const start=html.indexOf('</p>',b);
+  if(start<0)return '';
+  const e=end>begin?html.indexOf(`data-pid="${end}"`):-1;
+  const stop=e>start?html.lastIndexOf('<p',e):html.length;
+  return html.slice(start+4,stop>start+4?stop:html.length);
+}
+function digBodyFromSlice(slice,bookId,sourceLabel){
+  const wrap=document.createElement('div');
+  wrap.innerHTML=slice;
+  const refs=[];
+  for(const a of wrap.querySelectorAll('a[href^="jwpub://p/"]')){
+    const href=String(a.getAttribute('href')||'');
+    if(!href)continue;
+    const block=a.closest('div')||a.closest('p');
+    let caption='';
+    if(block&&block.nextElementSibling)caption=String(block.nextElementSibling.textContent||'').replace(/\s+/g,' ').trim();
+    refs.push({href,inner:a.innerHTML,titleText:digPlain(a.textContent),caption});
+  }
+  let out=`<p class="dig-source-line">${safeText(sourceLabel||'')}</p>`;
+  if(!refs.length)out+=`<p class="xref-empty">${t('这一节没有可显示的参考资料。')}</p>`;
+  refs.forEach(r=>{
+    const attrs=`href="${digEscapeAttr(r.href)}" data-dig-book="${digEscapeAttr(bookId)}" data-dig-link="${digEscapeAttr(r.href)}" data-dig-title="${digEscapeAttr(r.titleText)}" data-dig-caption="${digEscapeAttr(r.caption)}"`;
+    out+=`<div class="dig-ref"><a ${attrs}>${r.inner}</a>${r.caption?`<div class="dig-caption">${safeText(r.caption)}</div>`:''}</div>`;
+  });
+  return out;
+}
+async function findIndexBook(){
+  const books=await allBooks();
+  const lang=Number(currentBook&&currentBook.lang)||0;
+  return books.filter(b=>Number(b.verseIndexCount)>0||/^index$/i.test(String(b.publicationType||'')))
+    .sort((a,b)=>(Number(b.lang===lang)-Number(a.lang===lang))||(Number(b.year||0)-Number(a.year||0))||(Number(b.importedAt||0)-Number(a.importedAt||0)))[0]||null;
+}
+async function showBibleVerseDig(ctx){
+  const book=await findIndexBook();
+  if(!book){say(t('挖掘宝石'),t('还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。'));return}
+  const aux=await getBookAux(book.id,book.gen)||{};
+  const title=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.verseNum}`;
+  let body='';
+  const entry=aux.verseIndex&&aux.verseIndex[ctx.key];
+  if(entry&&entry.length>=3){
+    try{
+      const doc=await getBookDoc(book.id,entry[0]);
+      const html=doc?await ensureDocHtml({...book,...aux},doc):'';
+      if(html)body=digBodyFromSlice(sliceIndexEntry(html,Number(entry[1]),Number(entry[2])),book.id,t('《检索手册》· 经文索引'));
+    }catch(e){logDiag('warn','读取检索手册条目失败',{bookId:book.id,message:e&&e.message||String(e)})}
+  }
+  if(!body&&Array.isArray(aux.commentaries)){
+    const legacy=aux.commentaries.find(c=>c&&c.kind==='verse'&&digRefFromLabel(c.label)===ctx.key);
+    if(legacy&&legacy.html)body=digBodyFromSlice(legacy.html,book.id,t('《检索手册》· 经文索引'));
+  }
+  if(!body){
+    await showLinkPopover(title,`<p class="xref-empty">${t('这一节在《检索手册》中没有相关条目。')}</p>`,book,ctx.el);
+    return;
+  }
+  const titleAction=entry?async()=>{closeLinkPopover();await openDocInBook(book,entry[0],'#p'+Number(entry[1]),readerSessionTab||readerOriginSection||primarySection||'bible')}:null;
+  await showLinkPopover(title,body,book,ctx.el,'',{onTitleClick:titleAction});
+}
+async function showIndexExtract(book,link,title,caption,anchorEl){
+  if(!book||!link)return false;
+  const aux=(book.extractIndex&&book.contentKey)?book:(await getBookAux(book.id,book.gen)||{});
+  const key=String(link||'').replace(/^jwpub:\/\//i,'').split('$p/')[0];
+  const loc=aux.extractIndex&&aux.extractIndex[key];
+  if(!loc||!Array.isArray(loc))return false;
+  const pack=await getBookAsset(book.id,book.gen,`extract/${String(loc[0]).padStart(4,'0')}`);
+  if(!pack||!pack.blob)return false;
+  let cipher=null;
+  try{cipher=new Uint8Array(await pack.blob.slice(Number(loc[1]),Number(loc[1])+Number(loc[2])).arrayBuffer())}catch(e){return false}
+  const ki=bookContentKey({...book,...aux});
+  if(!ki||!cipher)return false;
+  let html='';
+  try{html=(await decryptContentAny(cipher,ki)).html||''}catch(e){return false}
+  if(!html)return false;
+  const label=String(title||caption||t('参考摘录'));
+  await showLinkPopover(label,`${caption?`<p class="dig-source-line">${safeText(caption)}</p>`:''}${html}`,book,anchorEl);
+  return true;
+}
+async function openDigReference(a){
+  if(!a)return false;
+  const bookId=String(a.dataset.digBook||'');
+  const link=String(a.dataset.digLink||'');
+  const title=String(a.dataset.digTitle||'');
+  const caption=String(a.dataset.digCaption||'');
+  const book=bookId?(await allBooks()).find(b=>String(b.id)===bookId):null;
+  const pub=parsePublicationLink(link);
+  const targets=pub&&pub.targets&&pub.targets.length?pub.targets:(pub?[pub]:[]);
+  for(const target of targets){
+    try{const hits=await findDocsByMeps(Number(target.docId));if(hits&&hits.length){await routeJwpubLink(link,a,{inPopover:true});return true}}catch(e){}
+  }
+  if(book&&await showIndexExtract(book,link,title,caption,a))return true;
+  say(t('参考摘录'),`${caption?caption+'\n\n':''}${t('本地没有保存这条参考摘录的正文。')}`);
+  return false;
+}
+async function tryIndexExtract(book,href,anchorEl){
+  if(!book||!/^index$/i.test(String(book.publicationType||'')))return false;
+  const first=String(href||'').replace(/^jwpub:\/\/p\//i,'p/').split('$p/')[0];
+  return showIndexExtract(book,first,'',linkLabelText(anchorEl,t('参考摘录')),anchorEl);
+}
 async function doVerseAction(act){
   const ctx=verseActionState;if(!ctx)return;hideVerseActions();
   if(act==='xref'){
@@ -2516,6 +2627,7 @@ async function handleLinkedContentClick(e,opts={}){
   const a=e.target.closest('a');if(!a)return;
   hideVerseActions();
   if(!opts.inPopover&&linkPanelOpen())closeLinkPopover();
+  if(a.dataset.digLink){e.preventDefault();e.stopPropagation();await openDigReference(a);return;}
   if(a.dataset.jwlink){e.preventDefault();e.stopPropagation();await routeJwpubLink(a.dataset.jwlink,a,opts);return;}
   if(a.dataset.externalLink){e.preventDefault();say('离线链接不可用','这是一个外部网页链接，当前离线阅读器不会尝试联网打开。');return;}
 }
@@ -2592,6 +2704,9 @@ $('contextActions').querySelectorAll('[data-context-act]').forEach(btn=>btn.oncl
   const state=contextActionState;if(!state)return;
   const act=btn.getAttribute('data-context-act');
   if(act==='color'){const bar=$('contextActions');if(bar){const open=bar.classList.toggle('colors-open');btn.setAttribute('aria-expanded',open?'true':'false');if(contextToolbarRect)placeSelectionToolbar(bar,contextToolbarRect)}return}
+  if(act==='dig'&&state.kind==='verse'){
+    const ctx=state.ctx;hideContextActions();await showBibleVerseDig(ctx);return;
+  }
   if(act==='info'&&state.kind==='verse'){
     const ctx=state.ctx;hideContextActions();await showBibleVerseRefs(ctx.el);return;
   }

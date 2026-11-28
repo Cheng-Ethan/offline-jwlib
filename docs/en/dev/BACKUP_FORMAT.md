@@ -52,7 +52,7 @@ Top-level structure (streamed by `backupLibrary()`):
 }
 ```
 
-Each `book` comes from `loadBook(id, { assets: true })`, including metadata, documents, assets and the import report.
+Each `book` comes from `loadBook(id, { assets: true, skipExtractAssets: true })`, including metadata, documents, assets and the import report. For index publications (the Research Guide), the `extract/` excerpt packs are excluded by default: text and the verse index still restore, and excerpt bodies can be restored by re-importing the original PUB.
 
 `system` stores non-derived system records (mainly `readerPanelCache`: per-section current article, back history and paragraph position); derived records such as `canonicalAnchorsV1` and migration flags are omitted and rebuilt after restore. `localStorage` stores every `offlineLibrary*` key: UI language, content language, pronunciation, sidebar/TOC state, language packs, search history/selected books, Bible order, source retention and source-first settings. Restore writes them back and applies them immediately.
 

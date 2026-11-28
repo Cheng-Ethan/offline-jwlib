@@ -504,6 +504,7 @@ body.daily-reader .bottom-tools{display:none!important}
 .context-actions .ctx-action{display:none;width:38px;height:38px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:#40545e;place-items:center;line-height:1}
 .context-actions .ctx-action:active{background:#edf3f5}
 .context-actions .ctx-action svg{display:block}
+.context-actions.mode-verse [data-context-act="dig"],
 .context-actions.mode-verse [data-context-act="info"],
 .context-actions.mode-verse [data-context-act="note"],
 .context-actions.mode-verse [data-context-act="copy"],
@@ -646,6 +647,16 @@ body.daily-reader .bottom-tools{display:none!important}
 .lock-plain-item .btn{padding:6px 10px;font-size:12px}
 .lock-row{display:flex;gap:8px;align-items:center;margin-top:10px}
 .lock-full{width:100%;margin-top:10px}
+
+
+/* “挖掘宝石”：检索手册经文索引 */
+#choiceText{white-space:pre-line;line-height:1.6}
+.dig-source-line{color:var(--muted);font-size:.82em;margin:0 0 .5em}
+.dig-ref{margin:.45em 0}
+.dig-ref>a{font-weight:600;text-decoration:none}
+.dig-ref>a:hover{text-decoration:underline}
+.dig-caption{color:var(--muted);font-size:.82em;line-height:1.45;margin-top:.1em}
+#choiceModal{z-index:200020}
 </style>
 </head>
 <body>
@@ -778,6 +789,7 @@ body.daily-reader .bottom-tools{display:none!important}
     <button type="button" class="ctx-color" data-context-color="#bcd9f2" style="background:var(--hl-blue)" aria-label="蓝色高亮" data-i18n-aria-label="蓝色高亮"></button>
     <button type="button" class="ctx-color" data-context-color="#f4b6b6" style="background:#f4b6b6" aria-label="红色高亮" data-i18n-aria-label="红色高亮"></button>
   </span>
+  <button type="button" class="ctx-action" data-context-act="dig" data-i18n-title="挖掘宝石" title="挖掘宝石" aria-label="挖掘宝石" data-i18n-aria-label="挖掘宝石"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10l4.5 6.5L12 20.5 2.5 10Z"/><path d="M2.5 10h19M7 3.5l2.5 6.5L12 20.5l2.5-10.5L17 3.5" opacity=".45"/></svg></button>
   <button type="button" class="ctx-action" data-context-act="info" data-i18n-title="经文信息" title="经文信息" aria-label="经文信息" data-i18n-aria-label="经文信息"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 5c3.1-1 5.9-.1 8.6 1.7v13.4c-2.7-1.8-5.5-2.7-8.6-1.7Z"/><path d="M20.6 5c-3.1-1-5.9-.1-8.6 1.7v13.4c2.7-1.8 5.5-2.7 8.6-1.7Z"/></svg></button>
   <button type="button" class="ctx-action" data-context-act="note" data-i18n-title="笔记" title="笔记" aria-label="笔记" data-i18n-aria-label="笔记"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h14v10.6l-4.9 4.9H5Z"/><path d="M14.1 20v-4.9H19"/><path d="M12 7.6v5M9.5 10.1h5"/></svg></button>
   <button type="button" class="ctx-action" data-context-act="copy" data-i18n-title="复制" title="复制" aria-label="复制" data-i18n-aria-label="复制"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.6" y="3.5" width="11.4" height="13.4" rx="2"/><rect x="4" y="7.1" width="11.4" height="13.4" rx="2" fill="#fff"/></svg></button>
@@ -805,6 +817,7 @@ body.daily-reader .bottom-tools{display:none!important}
   <div class="annotations-list" id="historyList"></div>
 </section>
 
+<div class="modal" id="choiceModal" role="dialog" aria-modal="true" aria-labelledby="choiceTitle"><div class="modalbox"><h2 id="choiceTitle"></h2><div id="choiceText" class="status" role="status" aria-live="polite"></div><div class="modal-actions" id="choiceActions"></div></div></div>
 <div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="modalbox"><h2 id="confirmTitle"></h2><div id="confirmText" class="status" role="status" aria-live="polite"></div><div class="modal-actions"><button class="btn ghost" id="confirmCancel"></button><button class="btn" id="confirmOk"></button></div></div></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modalbox"><button class="iconbtn modal-close" id="modalClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="modalTitle" data-i18n="提示">提示</h2><div id="modalText" class="status" role="status" aria-live="polite"></div><div class="toolbar"><button class="btn" id="modalOk" data-i18n="知道了">知道了</button></div></div></div>
 
@@ -1330,7 +1343,7 @@ let readerCacheTimer=null,readerCacheLoaded=false,readerCacheTab='home';
 const LOCK_META_KEY='offlineLibraryLock';
 const LOCK_SKIP_KEY='offlineLibraryLockSkipped';
 const LOCK_ATTENTION_KEY='offlineLibraryLockAttention';
-let vaultKey=null,vaultRawKey=null,lockHiddenAt=0;
+let vaultKey=null,vaultRawKey=null,lockHiddenAt=0,importBusy=false;
 function readerCachePayload(){return {id:READER_CACHE_ID,views:sectionViews,history:sectionPageHistory,tab:primarySection,updatedAt:Date.now()}}
 function scheduleReaderCacheSave(){
   if(!readerCacheLoaded||readerCacheTimer)return;
@@ -1357,6 +1370,9 @@ async function loadReaderCache(){
 }
 const bookLoadCache=new Map();
 const BOOK_LOAD_CACHE_MAX=3;
+// Parsed books are cached by total estimated size, not only by count, so
+// opening three large reference works cannot pin hundreds of megabytes.
+const BOOK_LOAD_CACHE_BYTES=64*1024*1024;
 
 const UI_LANGS={
  zh:{name:'中文',locale:'zh-CN',button:'中'},
@@ -1442,6 +1458,12 @@ ja:{
  '已导入的文件显示为勾选；未导入的文件请点击勾选后导入。':'インポート済みはチェック済みです。未インポートのファイルにチェックを入れてください。','所选文件都已导入。':'選択したファイルはすべてインポート済みです。','请在列表中勾选需要导入的 PUB。':'インポートするPUBにチェックを入れてください。'
 }
 };
+Object.assign(I18N.en,{
+ '挖掘宝石':'Dig for gems','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'The Research Guide is not imported yet. Import it to dig for references on this verse.','这一节在《检索手册》中没有相关条目。':'The Research Guide has no entry for this verse.','这一节没有可显示的参考资料。':'No references to show for this verse.','《检索手册》· 经文索引':'Research Guide · Scripture Index','参考摘录':'Reference excerpt','本地没有保存这条参考摘录的正文。':'This reference excerpt is not stored on this device.','《检索手册》导入方式':'Import Research Guide','精简导入':'Lean import','完整导入':'Full import','离线重建':'Offline rebuild','补充原始包…':'Add original package…','删除原始包（释放空间）':'Remove original package (free space)','已补充原始包，现在可以导出分享。':'Original package added. Export and sharing are now available.','原始包已删除，现在不能导出分享。':'Original package removed. Export and sharing are no longer available.','保留原始包？':'Keep the original package?','保留':'Keep','不保留':'Do not keep','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'Read, browse by topic, and use the gem lookup; the original JWPUB is not kept, so it cannot be exported for sharing.','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。':'Keep the original JWPUB in addition to the lean data; it can be exported for sharing at any time but uses the same amount of extra space.','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'Original packages are kept for sharing; publications over 50MB ask first. You can turn this off in settings.','无法导出这本《检索手册》':'This Research Guide cannot be exported','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'This Research Guide is an offline rebuild and the original JWPUB was not kept. The app does not rebuild JWPUBs because JW Library validates file hashes and database structure. To share, select the official original file to add it.'
+});
+Object.assign(I18N.ja,{
+ '挖掘宝石':'宝石を掘る','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'『調査マニュアル』が未インポートです。インポートすると、この節の参考資料をここで調べられます。','这一节在《检索手册》中没有相关条目。':'この節には『調査マニュアル』の項目がありません。','这一节没有可显示的参考资料。':'この節に表示できる参考資料はありません。','《检索手册》· 经文索引':'調査マニュアル · 聖句索引','参考摘录':'参考抜粋','本地没有保存这条参考摘录的正文。':'この参考抜粋の本文は端末に保存されていません。','《检索手册》导入方式':'『調査マニュアル』のインポート方法','精简导入':'簡易インポート','完整导入':'完全インポート','离线重建':'オフライン再構築','补充原始包…':'元のパッケージを追加…','删除原始包（释放空间）':'元のパッケージを削除（容量を解放）','已补充原始包，现在可以导出分享。':'元のパッケージを追加しました。書き出しと共有が可能です。','原始包已删除，现在不能导出分享。':'元のパッケージを削除しました。書き出しと共有はできません。','保留原始包？':'元のパッケージを保存しますか？','保留':'保存','不保留':'保存しない','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'読書・主題別の閲覧・宝石検索ができます。元の JWPUB は保存しないため、共有用に書き出せません。','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用ファイル大小相同的空间。':'簡易データに加えて元の JWPUB を保存します。いつでも書き出して共有できますが、同じ容量を追加で使用します。','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'共有用に元のパッケージを保存します。50MB を超える出版物は先に確認します。設定でオフにできます。','无法导出这本《检索手册》':'この『調査マニュアル』は書き出せません','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'この『調査マニュアル』はオフライン再構築版で、元の JWPUB は保存されていません。JW Library はファイルハッシュとデータベース構造を検証するため、本アプリは JWPUB を再構築しません。共有するには公式の元ファイルを選んで追加してください。'
+});
 Object.assign(I18N.en,{
  '批量导入完成':'Import complete','成功':'Success','失败':'Failed','跳过':'Skipped','无':'None','刷新':'Refresh','复制诊断':'Copy diagnostics','下载诊断':'Download diagnostics','清理旧版冗余':'Clean old data','清理完成':'Cleanup complete','清理失败':'Cleanup failed','复制失败':'Copy failed','导出失败':'Export failed','已复制':'Copied','还没有笔记。阅读文章时可以添加笔记。':'No notes yet. You can add notes while reading.','打开阅读':'Open','查看目录':'Contents','提示':'Notice','更多':'More','马上打开':'Open now'
 });
@@ -1662,6 +1684,18 @@ function svgIcon(name,size){
   const n=Number(size)||24;
   return '<svg viewBox="0 0 24 24" width="'+n+'" height="'+n+'" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(UI_ICONS[name]||UI_ICONS.help)+'</svg>';
 }
+Object.assign(I18N.en,{
+ '文件约':'File size:','保留原始 JWPUB 以便以后导出分享，会额外占用约':'Keep the original JWPUB for later export and sharing? It uses about','这不是同一本出版物，无法补充原始包。':'This is not the same publication; the original package cannot be added.','补充原始包失败':'Could not add the original package','删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？':'After removal this publication can no longer be exported for sharing; reading and lookup still work. Remove it?','补充原始包':'Add original package','正在读取出版物信息…':'Reading publication information…'
+});
+Object.assign(I18N.ja,{
+ '文件约':'ファイルサイズ：','保留原始 JWPUB 以便以后导出分享，会额外占用约':'後で書き出して共有するため元の JWPUB を保存します。追加で約','这不是同一本出版物，无法补充原始包。':'同じ出版物ではないため、元のパッケージを追加できません。','补充原始包失败':'元のパッケージを追加できませんでした','删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？':'削除するとこの出版物は書き出して共有できなくなります。読書と検索は引き続き利用できます。削除しますか？','补充原始包':'元のパッケージを追加','正在读取出版物信息…':'出版物情報を読み取っています…'
+});
+Object.assign(I18N.en,{
+ '应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。':'The app lock is on; choose Full import to keep the original package. Lean import is unavailable while the lock is on.'
+});
+Object.assign(I18N.ja,{
+ '应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。':'アプリロック有効中は元のパッケージを保存する「完全インポート」を選択してください。簡易インポートは使用できません。'
+});
 function t(s){
   if(uiLang==='zh')return s;
   const pack=I18N[uiLang];
@@ -1741,6 +1775,27 @@ function askConfirm(title,message,okLabel){
     $('confirmCancel').onclick=()=>close(false);
     m.onclick=e=>{if(e.target===m)close(false)};
     setTimeout(()=>focusSafely($('confirmCancel')),0);
+  });
+}
+// Blocking multi-choice dialog. The import path uses it so a large-file
+// decision cannot scroll past as a transient status message.
+function askChoice(title,message,options){
+  return new Promise(resolve=>{
+    const m=$('choiceModal');if(!m){resolve(options&&options[0]?options[0].value:null);return}
+    const returnFocus=document.activeElement;
+    $('choiceTitle').textContent=t(title);
+    $('choiceText').textContent=String(message||'');
+    const box=$('choiceActions');box.innerHTML='';
+    m.style.display='flex';
+    const close=v=>{m.style.display='none';m.onclick=null;box.innerHTML='';restoreFocus(returnFocus);resolve(v)};
+    (options||[]).forEach(opt=>{
+      const b=document.createElement('button');
+      b.type='button';b.className='btn'+(opt.ghost?' ghost':'');
+      b.textContent=t(opt.label);b.onclick=()=>close(opt.value);
+      box.appendChild(b);
+    });
+    m.onclick=e=>{if(e.target===m)close(null)};
+    setTimeout(()=>{const first=box.querySelector('button');if(first)focusSafely(first)},0);
   });
 }
 function showReaderNav(section){
@@ -2336,6 +2391,48 @@ async function getBookAux(id,gen){
   const {id:_id,gen:_g,...rest}=a;
   return rest;
 }
+// Cipher-first books (large index publications) keep Document.Content and
+// Extract.Content encrypted in IndexedDB and decrypt only what is being read.
+function bookContentKey(book){
+  const ck=book&&book.contentKey;
+  if(!ck||!ck.keyHex||!ck.ivHex)return null;
+  return {key:bytesHex(ck.keyHex),iv:bytesHex(ck.ivHex)};
+}
+async function decryptBookCipher(book,blob){
+  const ki=bookContentKey(book);
+  if(!ki||!blob)return '';
+  try{return (await decryptContentAny(bytes(blob),ki)).html||''}catch(e){return ''}
+}
+async function getBookAsset(bookId,gen,name){
+  try{return await reqP(tx('bookAssets').get(`${bookId}:${gen}:${String(name)}`))}catch(e){return null}
+}
+async function putBookAssetRaw(bookId,gen,name,blob){
+  const rec={key:`${bookId}:${gen}:${String(name)}`,bookId,gen,name:String(name),blob};
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookAssets','readwrite');
+    t.objectStore('bookAssets').put(rec);
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('保存参考摘录事务被中止'));
+  });
+}
+async function deleteBookAssetsByGen(bookId,gen){
+  try{
+    let removed=0;
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite');
+      const idx=t.objectStore('bookAssets').index('byBook');
+      const req=idx.openCursor(IDBKeyRange.only(bookId));
+      req.onsuccess=e=>{
+        const c=e.target.result;
+        if(!c){res();return}
+        if(c.value&&c.value.gen===gen){t.objectStore('bookAssets').delete(c.primaryKey);removed++}
+        c.continue();
+      };
+      req.onerror=()=>rej(req.error);
+      t.onabort=()=>rej(t.error||new Error('清理参考摘录事务被中止'));
+    });
+    return removed;
+  }catch(e){return 0}
+}
 // Optional original-package storage. This keeps the original SQLite and the
 // inner files so a JWPUB can be rebuilt without re-parsing or re-encrypting.
 // It is off by default; the setting is read in the import path.
@@ -2442,6 +2539,10 @@ function setSourceFirst(on){try{localStorage.setItem('offlineLibrarySourceFirst'
 async function ensureDocHtml(book,doc){
   if(!book||!doc)return '';
   if(doc.html)return doc.html;
+  if(doc.cipher){
+    const html=await decryptBookCipher(book,doc.cipher);
+    if(html){doc.html=html;return html}
+  }
   if(doc.bibleChapter)return '';
   if(doc.datedText){
     try{const html=await sourceDatedTextHtml(book.id,doc.datedTextId);if(html){doc.html=html;return html}}catch(e){}
@@ -2627,13 +2728,26 @@ async function stripBibleContent(bookId){
   return changed;
 }
 async function stripAssets(bookId){
-  let recs=[];try{recs=await reqP(tx('bookAssets').index('byBook').getAll(bookId))}catch(e){return 0}
-  if(!recs.length)return 0;
-  const t=idb.transaction('bookAssets','readwrite'),store=t.objectStore('bookAssets');
-  for(const rec of recs)store.delete(rec.key);
-  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理资源事务被中止'))});
-  bookLoadCache.delete(String(bookId));
-  return recs.length;
+  let removed=0;
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite');
+      const idx=t.objectStore('bookAssets').index('byBook');
+      const req=idx.openCursor(IDBKeyRange.only(bookId));
+      req.onsuccess=e=>{
+        const c=e.target.result;
+        if(!c){res();return}
+        // Extract packs are the on-demand bodies of index publications; the
+        // image cleanup action must not silently remove them.
+        if(!String(c.value&&c.value.name||'').startsWith('extract/')){t.objectStore('bookAssets').delete(c.primaryKey);removed++}
+        c.continue();
+      };
+      req.onerror=()=>rej(req.error);
+      t.onabort=()=>rej(t.error||new Error('清理资源事务被中止'));
+    });
+  }catch(e){return 0}
+  if(removed)bookLoadCache.delete(String(bookId));
+  return removed;
 }
 async function stripAllSourceBooks(){
   // Only books whose original package is (or will be) encrypted can lose their
@@ -2865,10 +2979,11 @@ function normalizeDailyBook(book){
   return book;
 }
 function buildBookMeta(book,gen,docs,assets){
-  const {docs:_d,assets:_a,rawDatabase:_r,bibleData:_b,extracts:_e,commentaries:_c,datedTexts:_dt,...rest}=book;
+  const {docs:_d,assets:_a,rawDatabase:_r,bibleData:_b,extracts:_e,commentaries:_c,datedTexts:_dt,verseIndex:_vi,extractIndex:_xi,contentKey:_ck,...rest}=book;
   let estimatedSize=0;
-  if(docs)for(const d of docs)estimatedSize+=String(d.html||'').length*2;
+  if(docs)for(const d of docs)estimatedSize+=String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0);
   if(assets)for(const a of assets)estimatedSize+=Number(a.blob&&a.blob.size||0);
+  if(book.extractBytes)estimatedSize+=Number(book.extractBytes||0);
   if(book.bibleData&&Array.isArray(book.bibleData.verseRows))for(const v of book.bibleData.verseRows)estimatedSize+=Number(v.content&&(v.content.byteLength||v.content.length)||0);
   if(book.bibleData&&Array.isArray(book.bibleData.chapterRows))for(const c of book.bibleData.chapterRows)estimatedSize+=Number(c.content&&(c.content.byteLength||c.content.length)||0);
   const dailyDocs=isDailyTextPublication(book)?(docs||[]).filter(d=>d&&d.datedText).map(d=>({id:d.id,title:d.title,dateOffset:Number(d.dateOffset),lastDateOffset:Number(d.lastDateOffset??d.dateOffset),datedText:true})):[];
@@ -2876,7 +2991,9 @@ function buildBookMeta(book,gen,docs,assets){
   const commentaryIds=(book.commentaries||[]).map(c=>c.id);
   const extractsMissingHtml=(book.extracts||[]).filter(e=>!e.html).length;
   const bibleVersions=book.bibleData&&Array.isArray(book.bibleData.versionCodes)?book.bibleData.versionCodes:[];
-  return {...rest,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions};
+  const verseIndexCount=Number(book.verseIndexCount||(book.verseIndex?Object.keys(book.verseIndex).length:0))||0;
+  const extractCount=Number(book.extractCount||(book.extractIndex?Object.keys(book.extractIndex).length:0))||0;
+  return {...rest,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
 }
 async function persistBook(book){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
@@ -2885,8 +3002,8 @@ async function persistBook(book){
   const gen=book.gen||book.importedAt||Date.now();
   const docs=Array.isArray(book.docs)?book.docs:null;
   const assets=Array.isArray(book.assets)?book.assets:null;
-  const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book);
-  const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[]};
+  const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book)||('verseIndex'in book)||('extractIndex'in book)||('contentKey'in book);
+  const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[],verseIndex:book.verseIndex??null,extractIndex:book.extractIndex??null,contentKey:book.contentKey??null};
   const meta=buildBookMeta(book,gen,docs,assets);
   // Re-importing a publication must not silently reset the user's manual
   // category, favorite flag or usage counters.
@@ -2938,16 +3055,41 @@ async function loadBook(id,opts={}){
     .map(({key,bookId,gen,ord,...d})=>d);
   let assets=[];
   if(opts.assets){
-    const assetsRaw=await reqP(tx('bookAssets').index('byBook').getAll(id));
-    assets=assetsRaw.filter(a=>gen===undefined||a.gen===undefined||a.gen===gen).map(a=>({name:a.name,blob:a.blob}));
+    if(opts.skipExtractAssets){
+      await new Promise((res,rej)=>{
+        const t=idb.transaction('bookAssets','readonly');
+        const idx=t.objectStore('bookAssets').index('byBook');
+        const req=idx.openCursor(IDBKeyRange.only(id));
+        req.onsuccess=e=>{
+          const c=e.target.result;
+          if(!c){res();return}
+          const a=c.value;
+          if((gen===undefined||a.gen===undefined||a.gen===gen)&&!String(a.name||'').startsWith('extract/'))assets.push({name:a.name,blob:a.blob});
+          c.continue();
+        };
+        req.onerror=()=>rej(req.error);
+      });
+    }else{
+      const assetsRaw=await reqP(tx('bookAssets').index('byBook').getAll(id));
+      assets=assetsRaw.filter(a=>gen===undefined||a.gen===undefined||a.gen===gen).map(a=>({name:a.name,blob:a.blob}));
+    }
   }
   const aux=await getBookAux(id,gen)||{};
   const book=normalizeDailyBook({...meta,docs,assets,...aux});
-  // Cache ordinary publications. Bible aux data can be very large, so Bibles
-  // are only reused while they are the current book.
+  // Cache ordinary publications by a size budget. Bible/cipher content is a
+  // single book's working set; three large reference works must not pin
+  // hundreds of megabytes at once.
   if(!opts.assets&&!book.hasBible&&!book.bibleData){
-    bookLoadCache.set(cacheKey,{gen:book.gen,book});
-    while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX)bookLoadCache.delete(bookLoadCache.keys().next().value);
+    const docBytes=(book.docs||[]).reduce((n,d)=>n+String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0),0);
+    const auxBytes=(book.extracts||[]).length*1500+(book.commentaries||[]).length*1500+Number(book.verseIndexCount||0)*45+Number(book.extractCount||0)*50;
+    const cacheBytes=docBytes+auxBytes;
+    bookLoadCache.set(cacheKey,{gen:book.gen,book,bytes:cacheBytes});
+    let total=0;for(const e of bookLoadCache.values())total+=Number(e.bytes||0);
+    while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX||(total>BOOK_LOAD_CACHE_BYTES&&bookLoadCache.size>1)){
+      const [oldKey,old]=bookLoadCache.entries().next().value;
+      if(oldKey===cacheKey&&bookLoadCache.size===1)break;
+      bookLoadCache.delete(oldKey);total-=Number(old&&old.bytes||0);
+    }
   }
   return book;
 }
@@ -3402,6 +3544,43 @@ async function readJwpubIdentity(file){
     };
   }finally{try{db.close()}catch(e){}}
 }
+// Read only the first ZIP entry (manifest.json) so a 150MB JWPUB can be
+// identified for the keep-original prompt without loading the database.
+async function readJwpubManifestIdentity(file){
+  try{
+    if(!file||typeof file.slice!=='function')return null;
+    const headSize=Math.min(Number(file.size||0)||0,2*1024*1024);
+    if(!headSize)return null;
+    const head=new Uint8Array(await file.slice(0,headSize).arrayBuffer());
+    if(head.length<30||head[0]!==0x50||head[1]!==0x4b||head[2]!==0x03||head[3]!==0x04)return null;
+    const dv=new DataView(head.buffer,head.byteOffset,head.byteLength);
+    const method=dv.getUint16(8,true),csize=dv.getUint32(18,true);
+    const nlen=dv.getUint16(26,true),elen=dv.getUint16(28,true);
+    const start=30+nlen+elen;
+    const entryName=new TextDecoder('utf-8').decode(head.subarray(30,30+nlen));
+    if(entryName!=='manifest.json'||!csize||start+csize>head.length)return null;
+    let bytes=head.subarray(start,start+csize);
+    const pk=(typeof pako!=='undefined'?pako:(window.pako||null));
+    if(method===8)bytes=pk?pk.inflateRaw(bytes):null;
+    else if(method!==0)return null;
+    if(!bytes)return null;
+    const manifest=JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    const mp=manifest.publication||{};
+    const pub={lang:Number(mp.language??mp.languageIndex??0),symbol:String(mp.symbol||mp.uniqueSymbol||'unknown'),year:Number(mp.year||0),issue:Number(mp.issueNumber||0)};
+    return {
+      id:idFor(pub),
+      title:String(mp.title||manifest.name||file.name||''),
+      displayTitle:String(mp.displayTitle||mp.title||manifest.name||file.name||''),
+      symbol:pub.symbol,
+      year:pub.year,
+      issue:pub.issue,
+      lang:pub.lang,
+      publicationType:String(mp.publicationType||''),
+      uniqueEnglishSymbol:String(mp.uniqueEnglishSymbol||mp.englishSymbol||''),
+      fileName:(file&&file.name)||''
+    };
+  }catch(e){return null}
+}
 async function parseJwpub(file,onProgress,opts){
   const captureSource=!!(opts&&opts.captureSource);
   if(!window.JSZip)throw new Error('内置 PUB 压缩包组件未能加载，请重新打开完整的单文件 HTML。');
@@ -3460,10 +3639,13 @@ async function parseJwpub(file,onProgress,opts){
     firstDatedTextDateOffset:Number(pick(p,['FirstDatedTextDateOffset'],0)),
     manifestRaw:manifest
   };
+  const isIndexPublication=/^index$/i.test(String(pub.publicationType||''))||/^rsg$/i.test(String(pub.uniqueEnglishSymbol||''));
+  const importGen=Date.now();
   const ki=await keyIv(pub);
+  const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
   const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[]};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
-  onProgress('正在解密正文…');
+  onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
   const docRows=rows(db,'Document');
   const totalDocRows=docRows.length;
   const documentMetadataRows=rows(db,'DocumentMetadata');
@@ -3473,19 +3655,28 @@ async function parseJwpub(file,onProgress,opts){
   // Keep the reference/link metadata from EVERY publication, even when it is not
   // itself a Bible publication. A normal publication can contain jwpub://b/ links
   // and BibleCitation rows without carrying the BibleVerse text table.
-  const hyperlinkRows=rows(db,'Hyperlink');
+  // Index publications are imported as a compact on-demand form; their large
+  // Hyperlink/BibleCitation/Extract tables are not needed at read time.
+  const hyperlinkRows=isIndexPublication?[]:rows(db,'Hyperlink');
   const hyperlinkById=new Map(hyperlinkRows.map(h=>[String(pick(h,['HyperlinkId'],'')),String(pick(h,['Link'],''))]));
-  const refPublicationRows=rows(db,'RefPublication');
+  const refPublicationRows=isIndexPublication?[]:rows(db,'RefPublication');
   const refPublicationById=new Map(refPublicationRows.map(r=>[String(pick(r,['RefPublicationId'],'')),r]));
-  const citationRows=rows(db,'BibleCitation');
-  const bibleVerseRows=rows(db,'BibleVerse');
-  const bibleChapterRows=rows(db,'BibleChapter');
+  const citationRows=isIndexPublication?[]:rows(db,'BibleCitation');
+  const bibleVerseRows=isIndexPublication?[]:rows(db,'BibleVerse');
+  const bibleChapterRows=isIndexPublication?[]:rows(db,'BibleChapter');
   // Read packaged extracts as well as full documents.
-  const extractRows=rows(db,'Extract');
-  const documentExtractRows=rows(db,'DocumentExtract');
-  const paragraphCommentaryRows=rows(db,'ParagraphCommentary');
-  const verseCommentaryRows=rows(db,'VerseCommentary');
-  const datedTextRows=rows(db,'DatedText');
+  const extractRows=isIndexPublication?[]:rows(db,'Extract');
+  const documentExtractRows=isIndexPublication?[]:rows(db,'DocumentExtract');
+  const paragraphCommentaryRows=isIndexPublication?[]:rows(db,'ParagraphCommentary');
+  const verseCommentaryRows=isIndexPublication?[]:rows(db,'VerseCommentary');
+  const datedTextRows=isIndexPublication?[]:rows(db,'DatedText');
+  let verseIndexRows=[];
+  if(isIndexPublication){
+    try{
+      const stmt=db.prepare('SELECT VerseCommentaryId, Label, CommentaryMepsDocumentId, BeginParagraphOrdinal FROM VerseCommentary');
+      try{while(stmt.step())verseIndexRows.push(stmt.getAsObject())}finally{stmt.free()}
+    }catch(e){verseIndexRows=rows(db,'VerseCommentary').map(r=>({VerseCommentaryId:pick(r,['VerseCommentaryId'],0),Label:pick(r,['Label'],''),CommentaryMepsDocumentId:pick(r,['CommentaryMepsDocumentId'],0),BeginParagraphOrdinal:pick(r,['BeginParagraphOrdinal'],0)}))}
+  }
   const dbTableNames=(()=>{try{const q=db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");return q.length?q[0].values.map(r=>String(r[0])):[]}catch(e){return []}})();
   const bibleLinkRows=hyperlinkRows.filter(h=>/^jwpub:\/\/b\//i.test(String(pick(h,['Link'],''))));
   const databaseInfo={
@@ -3502,6 +3693,85 @@ async function parseJwpub(file,onProgress,opts){
     datedTextRows:datedTextRows.length,
     bibleLinkExamples:bibleLinkRows.slice(0,5).map(h=>String(pick(h,['Link'],'')))
   };
+  // Index publications: keep only a compact verse index and the encrypted
+  // reference excerpts. The database is not rebuilt; each excerpt is stored
+  // once in a 4MB pack and decrypted only when the user opens it.
+  let verseIndex=null,extractIndex=null,extractPacks=0,extractBytes=0;
+  if(isIndexPublication){
+    const docByMeps=new Map(),docParagraphs=new Map();
+    for(const r of docRows){
+      const meps=Number(pick(r,['MepsDocumentId'],0));
+      if(!meps)continue;
+      const docId=Number(pick(r,['DocumentId'],0));
+      docByMeps.set(meps,docId);
+      docParagraphs.set(docId,Number(pick(r,['ParagraphCount'],0))||0);
+    }
+    const byDoc=new Map();
+    for(const row of verseIndexRows){
+      const m=/jwpub:\/\/b\/[^/]+\/(\d+):(\d+):(\d+)/i.exec(String(pick(row,['Label'],'')));
+      if(!m)continue;
+      const docId=docByMeps.get(Number(pick(row,['CommentaryMepsDocumentId'],0)));
+      const begin=Number(pick(row,['BeginParagraphOrdinal'],0));
+      if(!docId||!begin)continue;
+      const key=`${Number(m[1])}:${Number(m[2])}:${Number(m[3])}`;
+      if(!byDoc.has(docId))byDoc.set(docId,[]);
+      byDoc.get(docId).push({key,begin});
+    }
+    verseIndex={};
+    for(const [docId,list] of byDoc){
+      list.sort((a,b)=>a.begin-b.begin);
+      const pc=Number(docParagraphs.get(docId)||0)||Number(list[list.length-1].begin)+2;
+      for(let i=0;i<list.length;i++){
+        const next=i+1<list.length?list[i+1].begin:pc+1;
+        verseIndex[list[i].key]=[docId,list[i].begin,next>list[i].begin?next:list[i].begin+1];
+      }
+    }
+    // Pack the compressed+encrypted Extract.Content streams. We never decrypt
+    // 55k excerpts during import; the reader decrypts one on click.
+    const packSize=4*1024*1024,bookId=idFor(pub);
+    let packNo=0,used=0,buf=new Uint8Array(packSize),processed=0;
+    const flushPack=async()=>{
+      if(!used)return;
+      const blob=new Blob([buf.subarray(0,used)]);
+      await putBookAssetRaw(bookId,importGen,`extract/${String(packNo).padStart(4,'0')}`,blob);
+      packNo++;used=0;buf=new Uint8Array(packSize);
+    };
+    extractIndex={};
+    try{
+      const stmt=db.prepare('SELECT ExtractId, Link, Content FROM Extract');
+      try{
+        while(stmt.step()){
+          const row=stmt.getAsObject();
+          const link=String(pick(row,['Link'],'')||'').trim();
+          const blob=bytes(pick(row,['Content'],null));
+          if(!link||!blob||!blob.length)continue;
+          if(blob.length>packSize){
+            await flushPack();
+            await putBookAssetRaw(bookId,importGen,`extract/${String(packNo).padStart(4,'0')}`,new Blob([blob]));
+            extractIndex[link]=[packNo,0,blob.length];packNo++;extractBytes+=blob.length;continue;
+          }
+          if(used+blob.length>packSize)await flushPack();
+          buf.set(blob,used);extractIndex[link]=[packNo,used,blob.length];used+=blob.length;extractBytes+=blob.length;
+          processed++;
+          if(processed%2000===0)onProgress(`正在整理参考摘录… ${processed}`);
+        }
+      }finally{stmt.free()}
+      await flushPack();
+    }catch(e){
+      if(/no such table/i.test(String(e&&e.message||e))){
+        importReport.warnings.push('这本索引出版物没有 Extract 表，参考摘录正文将不可用。');
+      }else{
+        try{await deleteBookAssetsByGen(bookId,importGen)}catch(_e){}
+        throw e;
+      }
+    }
+    extractPacks=packNo;
+    importReport.verseIndexRows=Object.keys(verseIndex).length;
+    importReport.extractPacks=extractPacks;
+    importReport.extractBytes=extractBytes;
+  }
+  databaseInfo.verseIndexRows=verseIndex?Object.keys(verseIndex).length:0;
+  databaseInfo.extractPacks=extractPacks;
   // DocumentExtract associates a source document with an Extract record.
   // Extract.Content is encrypted like Document.Content and can be rendered offline.
   const extractJoin=new Map();
@@ -3661,11 +3931,14 @@ async function parseJwpub(file,onProgress,opts){
     if(!blob){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
     if(blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);continue}
     try{
-      const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
-      const html=decoded.html;
-      docs.push({id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[],rawHtml:html});
+      const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
+      if(isIndexPublication){docs.push({...meta,cipher:blob});}
+      else{
+        const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
+        docs.push({...meta,rawHtml:decoded.html});
+      }
     }catch(e){importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)}
-    if(i%5===0)onProgress(`正在解密正文… ${i+1}/${docRows.length}`);
+    if(i%5===0)onProgress(isIndexPublication?`正在整理文档… ${i+1}/${docRows.length}`:`正在解密正文… ${i+1}/${docRows.length}`);
   }
   if(!docs.length&&!bibleData)throw new Error(`没有成功解密任何正文，也没有识别到圣经经文表。\n已读取 Document ${docRows.length} 条，失败 ${importReport.failedDocs} 条。\n请确认此 PUB 版本是否受支持，并把这条信息反馈。`);
   const attemptedDocs=docRows.length-Number(importReport.emptyDocs||0);
@@ -3827,7 +4100,7 @@ async function parseJwpub(file,onProgress,opts){
     logDiag('info','PUB 解析完成',{id:idFor(pub),docs:docs.length,assets:assets.length,ms:importReport.ms,modes:importReport.decodeModes});
   }
   pub.bibleData=bibleData;pub.databaseInfo=databaseInfo;pub.categoryPath=classifyPublication(pub);
-  const result={...pub,id:idFor(pub),manifestName:manifest.name||file.name,originalFilename:file.name,commentaries,datedTexts,docs:docs.map(d=>{const {rawHtml,...meta}=d;return {...meta,html:rawHtml??d.html}}),toc,assets,bibleData,extracts,databaseInfo,importReport,importedAt:Date.now(),lastDocId:docs[0].id};
+  const result={...pub,id:idFor(pub),gen:importGen,manifestName:manifest.name||file.name,originalFilename:file.name,commentaries,datedTexts,docs:docs.map(d=>{const {rawHtml,...meta}=d;return {...meta,html:rawHtml??d.html??''}}),toc,assets,bibleData,extracts,databaseInfo,importReport,importedAt:importGen,lastDocId:docs[0]?docs[0].id:0,isIndex:isIndexPublication,verseIndex,extractIndex,contentKey:isIndexPublication?contentKey:null,verseIndexCount:verseIndex?Object.keys(verseIndex).length:0,extractCount:extractIndex?Object.keys(extractIndex).length:0,extractBytes,extractPacks};
   if(captureSource){
     const sourceFile=file instanceof Blob?file:null;
     const sourceBytes=file instanceof Uint8Array?file:(file instanceof ArrayBuffer?new Uint8Array(file):null);
@@ -4035,10 +4308,44 @@ function openShareMenu(book,anchor){
   closeBookActions();
   const menu=document.createElement('div');menu.id='bookActionMenu';menu.className='book-action-menu';
   const add=(label,fn,icon)=>{const b=document.createElement('button');b.className='book-action';b.innerHTML=svgIcon(icon||'right',18)+'<span></span>';b.lastChild.textContent=label;b.onclick=e=>{e.stopPropagation();closeBookActions();fn()};menu.appendChild(b)};
-  if(book.hasSource)add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
-  else add(t('重新导入以启用分享…'),()=>promptReimportForShare(book),'upload');
+  if(book.hasSource){
+    add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
+    add(t('删除原始包（释放空间）'),()=>removeBookSource(book),'trash');
+  }else if(book.derived){
+    const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
+    add(t('补充原始包…'),()=>supplementBookSource(book),'upload');
+  }else add(t('重新导入以启用分享…'),()=>promptReimportForShare(book),'upload');
   add(t('返回'),()=>openBookActions(book,anchor),'left');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
+}
+function supplementBookSource(book){
+  const input=document.createElement('input');
+  input.type='file';input.accept='.jwpub,.pub,application/zip';input.style.display='none';
+  document.body.appendChild(input);
+  input.onchange=async()=>{
+    const f=input.files&&input.files[0];if(!f){input.remove();return}
+    try{
+      say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
+      let info=await readJwpubManifestIdentity(f);
+      if(!info)info=await readJwpubIdentity(f);
+      if(!info||String(info.id)!==String(book.id)||(Number(info.year||0)&&Number(book.year||0)&&Number(info.year)!==Number(book.year)))throw new Error(t('这不是同一本出版物，无法补充原始包。'));
+      await saveBookSource(book.id,{file:f,name:f.name,size:f.size});
+      const meta=await getBookMeta(book.id);
+      if(meta){meta.derived=false;await saveBookMeta(meta)}
+      say(t('补充原始包'),t('已补充原始包，现在可以导出分享。'));
+      try{renderSection()}catch(e){}
+    }catch(err){say(t('补充原始包失败'),err.message||String(err))}
+    finally{input.remove()}
+  };
+  input.click();
+}
+async function removeBookSource(book){
+  if(!(await askConfirm(t('删除原始包（释放空间）'),t('删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？'))))return;
+  await deleteBookSource(book.id);
+  const meta=await getBookMeta(book.id);
+  if(meta){meta.hasSource=false;meta.derived=/^index$/i.test(String(meta.publicationType||''));await saveBookMeta(meta)}
+  say(t('删除原始包（释放空间）'),t('原始包已删除，现在不能导出分享。'));
+  try{renderSection()}catch(e){}
 }
 function openExportMenu(book,anchor){
   closeBookActions();
@@ -4057,7 +4364,8 @@ function updatePublication(book){
     const f=input.files&&input.files[0];if(!f){input.remove();return}
     try{
       say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
-      const info=await readJwpubIdentity(f);
+      let info=await readJwpubManifestIdentity(f);
+      if(!info)info=await readJwpubIdentity(f);
       const targetTitle=String(book.displayTitle||book.title||'');
       const fileTitle=String(info.displayTitle||info.title||info.fileName||'');
       const currentFile=String(book.originalFilename||book.sourceName||book.manifestName||'');
@@ -4116,7 +4424,7 @@ function makeBookCard(b){
   const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);
   const block=document.createElement('div');block.className='book-title-block';
   const h=document.createElement('h3');h.textContent=b.displayTitle||b.title||t('未命名出版物');
-  const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'));
+  const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
   block.append(h,file);main.append(cover,block);
   const more=document.createElement('button');more.className='book-more';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));
   more.onclick=e=>{e.stopPropagation();openBookActions(b,more)};
@@ -4343,7 +4651,7 @@ function sectionPanel(title,desc,opts={}){
   if(desc)box.appendChild(p);
   $('sectionDashboard').appendChild(box);return box;
 }
-function sectionBookCard(book,subtitle='',targetDocId=null){const card=document.createElement('div');card.className='section-book-card';card.style.position='relative';const title=document.createElement('h3');title.textContent=book.displayTitle||book.title;title.style.paddingRight='44px';const meta=document.createElement('p');meta.className='sub';meta.textContent=subtitle||`${langLabel(book.lang)} · ${book.year||''}${book.year?' · ':''}${Number(book.docCount??(book.docs||[]).length)} ${t('文档')} · ${sourceFileName(book.originalFilename||book.manifestName||t('原始文件未知'))}`;const actions=document.createElement('div');actions.className='section-card-actions';const open=document.createElement('button');open.className='btn';open.textContent=t('打开阅读');open.onclick=()=>targetDocId!==null?openDocInBook(book,targetDocId):openBook(book.id);actions.appendChild(open);if(Number(book.docCount??(book.docs||[]).length)>1){const toc=document.createElement('button');toc.className='btn secondary';toc.textContent=t('查看目录');toc.onclick=()=>{openBook(book.id).then(()=>{if(window.innerWidth<1100)$('drawer').style.display='block'})};actions.appendChild(toc)}const more=document.createElement('button');more.className='book-more';more.style.position='absolute';more.style.top='8px';more.style.right='8px';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));more.onclick=e=>{e.stopPropagation();openBookActions(book,more)};card.append(title,meta,actions,more);return card}
+function sectionBookCard(book,subtitle='',targetDocId=null){const card=document.createElement('div');card.className='section-book-card';card.style.position='relative';const title=document.createElement('h3');title.textContent=book.displayTitle||book.title;title.style.paddingRight='44px';const meta=document.createElement('p');meta.className='sub';const baseSubtitle=subtitle||`${langLabel(book.lang)} · ${book.year||''}${book.year?' · ':''}${Number(book.docCount??(book.docs||[]).length)} ${t('文档')} · ${sourceFileName(book.originalFilename||book.manifestName||t('原始文件未知'))}`;meta.textContent=baseSubtitle+(book.derived&&!book.hasSource?' · '+t('离线重建'):'');const actions=document.createElement('div');actions.className='section-card-actions';const open=document.createElement('button');open.className='btn';open.textContent=t('打开阅读');open.onclick=()=>targetDocId!==null?openDocInBook(book,targetDocId):openBook(book.id);actions.appendChild(open);if(Number(book.docCount??(book.docs||[]).length)>1){const toc=document.createElement('button');toc.className='btn secondary';toc.textContent=t('查看目录');toc.onclick=()=>{openBook(book.id).then(()=>{if(window.innerWidth<1100)$('drawer').style.display='block'})};actions.appendChild(toc)}const more=document.createElement('button');more.className='book-more';more.style.position='absolute';more.style.top='8px';more.style.right='8px';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));more.onclick=e=>{e.stopPropagation();openBookActions(book,more)};card.append(title,meta,actions,more);return card}
 function fmtMb(n){const v=Number(n||0);if(v>=1048576)return (v/1048576).toFixed(1)+'MB';if(v>=1024)return (v/1024).toFixed(1)+'KB';return v+'B'}
 async function copyText(text){
   if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);return}
@@ -5608,7 +5916,10 @@ async function showDoc(anchor=''){
   const kind=readerKind(currentBook);$('article').className='reader-kind-'+kind;$('article').dataset.publicationKind=kind;
   document.body.classList.toggle('daily-reader',kind==='daily');
   let html=d.html;
-  if(currentBook&&!d.bibleChapter&&(sourceReadEnabled()||sourceFirstEnabled()||!html)){
+  if(!html&&d.cipher){
+    try{html=await ensureDocHtml(currentBook,d)}catch(e){logDiag('warn','解密文档失败',{bookId:currentBook.id,docId:d.id,message:e&&e.message||String(e)})}
+  }
+  if(!html&&currentBook&&!d.bibleChapter&&(sourceReadEnabled()||sourceFirstEnabled()||!html)){
     try{
       const fromSource=d.datedText?await sourceDatedTextHtml(currentBook.id,d.datedTextId):await sourceDocHtml(currentBook.id,d.id);
       if(fromSource)html=fromSource;
@@ -6286,9 +6597,8 @@ async function publicationSearchRecord(meta){
   const docs=[];
   for(const d of book.docs||[]){
     let html=String(d&&d.html||'');
-    if(!html&&sourceFirstEnabled()&&!d.datedText){
-      try{html=await sourceDocHtml(meta.id,d.id)}catch(e){}
-    }
+    if(!html&&d.cipher)html=await decryptBookCipher(book,d.cipher);
+    else if(!html)html=await ensureDocHtml(book,d);
     const blocks=[];
       const doc=new DOMParser().parseFromString(html,'text/html');
       doc.querySelectorAll('rt,rp,script,style').forEach(n=>n.remove());
@@ -6964,6 +7274,7 @@ async function openPublicationReference(href,anchorEl,opts={}){
       return true;
     }
   }
+  if(await tryIndexExtract(currentBook,href,anchorEl))return true;
   say('本地没有这条链接的正文',`出版物链接标识：${pub.prefix||''}:${pub.docId}\n目标段落：${pub.paragraph||'未指定'}\n已检查当前导入出版物的正文、圣经书卷文档和 Extract 摘录数据，但没有找到对应内容。没有尝试打开外部网页。`);
   return true;
 }
@@ -7344,7 +7655,9 @@ async function publicationLinkPreview(href){
     const hits=await findDocsByMeps(target.docId);if(!hits.length)continue;
     const hit=await preferredPublicationHit(hits);if(!hit)continue;
     const doc=await getBookDoc(hit.bookId,hit.docId);if(!doc)continue;
-    const docHtml=await ensureDocHtml({id:hit.bookId},doc);
+    const docMeta=await getBookMeta(hit.bookId)||{};
+    const docAux=await getBookAux(hit.bookId,docMeta.gen)||{};
+    const docHtml=await ensureDocHtml({...docMeta,...docAux},doc);
     const html=publicationPreviewHtml(docHtml,target.paragraph);
     if(html)return {label:doc.title||'',html,text:plainTextFromHtml(html).slice(0,500)};
   }
@@ -7580,6 +7893,112 @@ async function showBibleVerseRefs(el){
     const box=body.querySelector('[data-verse-ref="'+fill.idx+'"]');if(box){box.innerHTML=out||`<p class="xref-empty">${t('没有找到相关经文。')}</p>`;applyPinyinDom(box)}
   }
 }
+function digRefFromLabel(label){
+  const m=/jwpub:\/\/b\/[^/]+\/(\d+):(\d+):(\d+)/i.exec(String(label||''));
+  return m?`${Number(m[1])}:${Number(m[2])}:${Number(m[3])}`:'';
+}
+function digEscapeAttr(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function digPlain(v){return String(v??'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()}
+function sliceIndexEntry(html,begin,end){
+  const b=html.indexOf(`data-pid="${begin}"`);
+  if(b<0)return '';
+  const start=html.indexOf('</p>',b);
+  if(start<0)return '';
+  const e=end>begin?html.indexOf(`data-pid="${end}"`):-1;
+  const stop=e>start?html.lastIndexOf('<p',e):html.length;
+  return html.slice(start+4,stop>start+4?stop:html.length);
+}
+function digBodyFromSlice(slice,bookId,sourceLabel){
+  const wrap=document.createElement('div');
+  wrap.innerHTML=slice;
+  const refs=[];
+  for(const a of wrap.querySelectorAll('a[href^="jwpub://p/"]')){
+    const href=String(a.getAttribute('href')||'');
+    if(!href)continue;
+    const block=a.closest('div')||a.closest('p');
+    let caption='';
+    if(block&&block.nextElementSibling)caption=String(block.nextElementSibling.textContent||'').replace(/\s+/g,' ').trim();
+    refs.push({href,inner:a.innerHTML,titleText:digPlain(a.textContent),caption});
+  }
+  let out=`<p class="dig-source-line">${safeText(sourceLabel||'')}</p>`;
+  if(!refs.length)out+=`<p class="xref-empty">${t('这一节没有可显示的参考资料。')}</p>`;
+  refs.forEach(r=>{
+    const attrs=`href="${digEscapeAttr(r.href)}" data-dig-book="${digEscapeAttr(bookId)}" data-dig-link="${digEscapeAttr(r.href)}" data-dig-title="${digEscapeAttr(r.titleText)}" data-dig-caption="${digEscapeAttr(r.caption)}"`;
+    out+=`<div class="dig-ref"><a ${attrs}>${r.inner}</a>${r.caption?`<div class="dig-caption">${safeText(r.caption)}</div>`:''}</div>`;
+  });
+  return out;
+}
+async function findIndexBook(){
+  const books=await allBooks();
+  const lang=Number(currentBook&&currentBook.lang)||0;
+  return books.filter(b=>Number(b.verseIndexCount)>0||/^index$/i.test(String(b.publicationType||'')))
+    .sort((a,b)=>(Number(b.lang===lang)-Number(a.lang===lang))||(Number(b.year||0)-Number(a.year||0))||(Number(b.importedAt||0)-Number(a.importedAt||0)))[0]||null;
+}
+async function showBibleVerseDig(ctx){
+  const book=await findIndexBook();
+  if(!book){say(t('挖掘宝石'),t('还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。'));return}
+  const aux=await getBookAux(book.id,book.gen)||{};
+  const title=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.verseNum}`;
+  let body='';
+  const entry=aux.verseIndex&&aux.verseIndex[ctx.key];
+  if(entry&&entry.length>=3){
+    try{
+      const doc=await getBookDoc(book.id,entry[0]);
+      const html=doc?await ensureDocHtml({...book,...aux},doc):'';
+      if(html)body=digBodyFromSlice(sliceIndexEntry(html,Number(entry[1]),Number(entry[2])),book.id,t('《检索手册》· 经文索引'));
+    }catch(e){logDiag('warn','读取检索手册条目失败',{bookId:book.id,message:e&&e.message||String(e)})}
+  }
+  if(!body&&Array.isArray(aux.commentaries)){
+    const legacy=aux.commentaries.find(c=>c&&c.kind==='verse'&&digRefFromLabel(c.label)===ctx.key);
+    if(legacy&&legacy.html)body=digBodyFromSlice(legacy.html,book.id,t('《检索手册》· 经文索引'));
+  }
+  if(!body){
+    await showLinkPopover(title,`<p class="xref-empty">${t('这一节在《检索手册》中没有相关条目。')}</p>`,book,ctx.el);
+    return;
+  }
+  const titleAction=entry?async()=>{closeLinkPopover();await openDocInBook(book,entry[0],'#p'+Number(entry[1]),readerSessionTab||readerOriginSection||primarySection||'bible')}:null;
+  await showLinkPopover(title,body,book,ctx.el,'',{onTitleClick:titleAction});
+}
+async function showIndexExtract(book,link,title,caption,anchorEl){
+  if(!book||!link)return false;
+  const aux=(book.extractIndex&&book.contentKey)?book:(await getBookAux(book.id,book.gen)||{});
+  const key=String(link||'').replace(/^jwpub:\/\//i,'').split('$p/')[0];
+  const loc=aux.extractIndex&&aux.extractIndex[key];
+  if(!loc||!Array.isArray(loc))return false;
+  const pack=await getBookAsset(book.id,book.gen,`extract/${String(loc[0]).padStart(4,'0')}`);
+  if(!pack||!pack.blob)return false;
+  let cipher=null;
+  try{cipher=new Uint8Array(await pack.blob.slice(Number(loc[1]),Number(loc[1])+Number(loc[2])).arrayBuffer())}catch(e){return false}
+  const ki=bookContentKey({...book,...aux});
+  if(!ki||!cipher)return false;
+  let html='';
+  try{html=(await decryptContentAny(cipher,ki)).html||''}catch(e){return false}
+  if(!html)return false;
+  const label=String(title||caption||t('参考摘录'));
+  await showLinkPopover(label,`${caption?`<p class="dig-source-line">${safeText(caption)}</p>`:''}${html}`,book,anchorEl);
+  return true;
+}
+async function openDigReference(a){
+  if(!a)return false;
+  const bookId=String(a.dataset.digBook||'');
+  const link=String(a.dataset.digLink||'');
+  const title=String(a.dataset.digTitle||'');
+  const caption=String(a.dataset.digCaption||'');
+  const book=bookId?(await allBooks()).find(b=>String(b.id)===bookId):null;
+  const pub=parsePublicationLink(link);
+  const targets=pub&&pub.targets&&pub.targets.length?pub.targets:(pub?[pub]:[]);
+  for(const target of targets){
+    try{const hits=await findDocsByMeps(Number(target.docId));if(hits&&hits.length){await routeJwpubLink(link,a,{inPopover:true});return true}}catch(e){}
+  }
+  if(book&&await showIndexExtract(book,link,title,caption,a))return true;
+  say(t('参考摘录'),`${caption?caption+'\n\n':''}${t('本地没有保存这条参考摘录的正文。')}`);
+  return false;
+}
+async function tryIndexExtract(book,href,anchorEl){
+  if(!book||!/^index$/i.test(String(book.publicationType||'')))return false;
+  const first=String(href||'').replace(/^jwpub:\/\/p\//i,'p/').split('$p/')[0];
+  return showIndexExtract(book,first,'',linkLabelText(anchorEl,t('参考摘录')),anchorEl);
+}
 async function doVerseAction(act){
   const ctx=verseActionState;if(!ctx)return;hideVerseActions();
   if(act==='xref'){
@@ -7603,6 +8022,7 @@ async function handleLinkedContentClick(e,opts={}){
   const a=e.target.closest('a');if(!a)return;
   hideVerseActions();
   if(!opts.inPopover&&linkPanelOpen())closeLinkPopover();
+  if(a.dataset.digLink){e.preventDefault();e.stopPropagation();await openDigReference(a);return;}
   if(a.dataset.jwlink){e.preventDefault();e.stopPropagation();await routeJwpubLink(a.dataset.jwlink,a,opts);return;}
   if(a.dataset.externalLink){e.preventDefault();say('离线链接不可用','这是一个外部网页链接，当前离线阅读器不会尝试联网打开。');return;}
 }
@@ -7679,6 +8099,9 @@ $('contextActions').querySelectorAll('[data-context-act]').forEach(btn=>btn.oncl
   const state=contextActionState;if(!state)return;
   const act=btn.getAttribute('data-context-act');
   if(act==='color'){const bar=$('contextActions');if(bar){const open=bar.classList.toggle('colors-open');btn.setAttribute('aria-expanded',open?'true':'false');if(contextToolbarRect)placeSelectionToolbar(bar,contextToolbarRect)}return}
+  if(act==='dig'&&state.kind==='verse'){
+    const ctx=state.ctx;hideContextActions();await showBibleVerseDig(ctx);return;
+  }
   if(act==='info'&&state.kind==='verse'){
     const ctx=state.ctx;hideContextActions();await showBibleVerseRefs(ctx.el);return;
   }
@@ -7806,16 +8229,43 @@ const _contentLangBtn=$('contentLangBtn');if(_contentLangBtn)_contentLangBtn.onc
 $('importBtn').onclick=()=>$('fileInput').click();
 $('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files)};
 let importStagingFiles=[];
+const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
+ importBusy=true;
  say(t('正在导入'),`0 / ${files.length}`);
  for(let i=0;i<files.length;i++){
   const f=files[i];let b=null;try{$('importBtn').textContent=`${t('正在导入')} ${i+1}/${files.length}…`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
-   b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSourceEnabled()});
+   let ident=null;try{ident=await readJwpubManifestIdentity(f)}catch(e){}
+   let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
+   const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
+   const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
+   let keepSource=keepSourceEnabled(),derived=false;
+   const askIndexChoice=async()=>{
+     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+   };
+   if(isIndex&&big){
+     const choice=await askIndexChoice();
+     if(!choice||choice==='cancel'){skipped.push(`${(ident&&ident.displayTitle)||f.name}（${f.name}）`);continue}
+     keepSource=choice==='full';derived=!keepSource;
+   }else if(big&&keepSource&&!isIndex){
+     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
+     if(choice!=='keep')keepSource=false;
+   }else if(isIndex){derived=!keepSource}
+   b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource});
    b.originalFilename=f.name;
+   isIndex=!!b.isIndex;
+   if(isIndex&&big&&!ident){
+     const choice=await askIndexChoice();
+     if(!choice||choice==='cancel'){await deleteBookAssetsByGen(b.id,b.gen);skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue}
+     keepSource=choice==='full';derived=!keepSource;
+   }
+   if(isIndex)b.derived=derived;
    const old=await getBookMeta(b.id)||await reqP(tx('books').get(b.id));
    if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${b.displayTitle||b.title}》已经导入。是否用这个文件覆盖正文和图片？笔记、标签、划线、书签和阅读历史会保留。`))){
-     skipped.push(`${b.displayTitle||b.title}（${f.name}）`);continue;
+     if(b.isIndex)await deleteBookAssetsByGen(b.id,b.gen);
+     skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
    try{await saveBook(b)}catch(saveErr){
@@ -7824,20 +8274,26 @@ async function importFiles(files,opts={}){
      else throw saveErr;
    }
    let sourceSaved=false;
-   if(b.source&&keepSourceEnabled()){
+   if(keepSource&&b.source){
      try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
      catch(srcErr){logDiag('warn','保存原始包失败',{id:b.id,message:srcErr.message||String(srcErr)})}
    }
+   if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
    if(lockEnabled()&&!sourceSaved){
-     // Never delete a book that already existed: a failed re-import must not
-     // destroy the copy the user had before.
+     // The app lock relies on the sealed original package. A new book without
+     // it would only have plaintext/derived data, so cancel it cleanly.
      if(old){logDiag('warn','应用锁启用时原始包保存失败，保留本次导入的正文',{id:b.id});say(t('应用锁'),t('原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。'))}
      else{
        try{await deleteBookRecord(b.id)}catch(cleanupErr){}
        throw new Error(t('应用锁已启用，但原始包保存失败，已取消导入。'));
      }
    }
-   if(sourceFirstEnabled()&&sourceSaved){
+   if(isIndex){
+     const meta=await getBookMeta(b.id);
+     if(meta&&!!meta.derived!==!sourceSaved){meta.derived=!sourceSaved;await saveBookMeta(meta)}
+     b.derived=!sourceSaved;
+   }
+   if(sourceFirstEnabled()&&sourceSaved&&!b.isIndex){
      try{const n=await stripBookDocHtml(b.id);logDiag('info','按原始包为主清理正文',{id:b.id,docs:n})}
      catch(stripErr){logDiag('warn','清理解析正文失败',{id:b.id,message:stripErr.message||String(stripErr)})}
      try{const n=await stripBookAuxHtml(b.id);logDiag('info','按原始包为主清理辅助正文',{id:b.id,parts:n})}
@@ -7848,14 +8304,20 @@ async function importFiles(files,opts={}){
      catch(stripErr){logDiag('warn','清理图片资源失败',{id:b.id,message:stripErr.message||String(stripErr)})}
    }
    if(sourceSaved)closeSourceDbs();
-   ok.push(`${b.displayTitle||b.title}（${f.name}）`);logDiag('info','导入成功',{file:f.name,id:b.id,docs:b.docs?.length,assets:b.assets?.length,report:b.importReport});
-  }catch(err){console.error(err);bad.push(`${f.name}：${err.message||String(err)}`);logDiag('error','导入失败',{file:f.name,message:err.message||String(err),stack:err&&err.stack})}
+   ok.push(`${b.displayTitle||b.title}（${f.name}）${b.isIndex&&b.derived?`（${t('离线重建')}）`:''}`);logDiag('info','导入成功',{file:f.name,id:b.id,docs:b.docs?.length,assets:b.assets?.length,report:b.importReport});
+  }catch(err){console.error(err);if(b&&b.isIndex){try{await deleteBookAssetsByGen(b.id,b.gen)}catch(e){}}bad.push(`${f.name}：${err.message||String(err)}`);logDiag('error','导入失败',{file:f.name,message:err.message||String(err),stack:err&&err.stack})}
   finally{b=null;}
   await new Promise(r=>setTimeout(r,1000));
  }
+ importBusy=false;
  $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}`);
+ if(lockEnabled()&&vaultKey&&lockHiddenAt){
+   const mins=Number((lockMeta()||{}).timeout||5);
+   if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
+   lockHiddenAt=0;
+ }
 }
 async function openImportDialog(files){
  importStagingFiles=files;
@@ -7872,7 +8334,7 @@ async function openImportDialog(files){
   body.append(name,status);row.append(cb,body);list.appendChild(row);
  });
  let newCount=0;files.forEach(f=>{if(!existing.has(f.name))newCount++});
- $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会保留原始包以便以后分享，可在设置中关闭。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
+ $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }
@@ -8294,7 +8756,7 @@ async function backupLibrary(){
     for(let i=0;i<metas.length;i++){
       const m=metas[i];
       paint(`正在读取：${m.title||m.id}（${i+1}/${metas.length}）`,true);
-      const full=await loadBook(m.id,{assets:true});
+      const full=await loadBook(m.id,{assets:true,skipExtractAssets:true});
       if(!full)continue;
       try{const src=await getBookSource(m.id);if(src){full.__source=src;sourceCount++}}catch(e){}
       const label=`正在打包：${full.title||m.id}（${i+1}/${metas.length}）${full.__source?'，含原始包':''}`;
@@ -8575,7 +9037,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
-  '2.1.0 · 应用锁/恢复码/加密备份',
+  '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
   '2.0.1 · 安全加固/恢复顺序/构建检查/分享修复',
   '2.0 · 原始包分享/重新导入/备份 v2/搜索范围分组/source-first',
   '1.0 · 统一阅读器题头/栏目位置恢复/相关链接浮窗/笔记标记/每日经文分页',
@@ -8622,7 +9084,7 @@ function showLockScreen(message=''){
 }
 function hideLockScreen(){const screen=$('lockScreen');if(screen){screen.hidden=true;screen.style.display='none'}}
 function lockNow(){
-  if(!lockEnabled())return;
+  if(!lockEnabled()||importBusy)return;
   clearVaultKey();
   try{closeSourceDbs()}catch(e){}
   try{document.getElementById('vaultPanel')?.remove();document.getElementById('exportPanel')?.remove()}catch(e){}
@@ -8860,8 +9322,8 @@ window.addEventListener('pagehide',()=>{saveReaderCache().catch(()=>{});closeSou
 window.addEventListener('pageshow',()=>{
   if(lockEnabled()&&vaultKey&&lockHiddenAt){
     const mins=Number((lockMeta()||{}).timeout||5);
-    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
-    lockHiddenAt=0;
+    if(!importBusy&&Date.now()-lockHiddenAt>=mins*60000)lockNow();
+    if(!importBusy)lockHiddenAt=0;
   }
 });
 document.addEventListener('visibilitychange',()=>{
@@ -8872,8 +9334,8 @@ document.addEventListener('visibilitychange',()=>{
   }
   if(lockEnabled()&&vaultKey&&lockHiddenAt){
     const mins=Number((lockMeta()||{}).timeout||5);
-    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
-    lockHiddenAt=0;
+    if(!importBusy&&Date.now()-lockHiddenAt>=mins*60000)lockNow();
+    if(!importBusy)lockHiddenAt=0;
   }
 });
 (async()=>{

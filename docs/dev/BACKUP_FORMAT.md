@@ -52,7 +52,7 @@
 }
 ```
 
-每本 `book` 是 `loadBook(id, { assets: true })` 的结果，包含元数据、文档、资源与导入报告等。
+每本 `book` 是 `loadBook(id, { assets: true, skipExtractAssets: true })` 的结果，包含元数据、文档、资源与导入报告等。索引类出版物（《检索手册》）的 `extract/` 摘录包默认不进入备份：正文和经文索引仍可恢复，摘录正文可在恢复后重新导入原始 PUB 取得。
 
 `system` 保存非派生的系统记录（主要是 `readerPanelCache`，即各栏目当前文章、返回历史和段落位置）；`canonicalAnchorsV1`、迁移标记等派生记录不写入，恢复后重建。`localStorage` 保存所有 `offlineLibrary*` 键，包括界面语言、内容语言、拼音、侧栏/目录状态、语言包、搜索历史/所选出版物、圣经顺序、保留原始包和 source-first 设置。恢复时会写回并立即应用。
 

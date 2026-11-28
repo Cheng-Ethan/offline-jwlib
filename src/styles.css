@@ -495,6 +495,7 @@ body.daily-reader .bottom-tools{display:none!important}
 .context-actions .ctx-action{display:none;width:38px;height:38px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:#40545e;place-items:center;line-height:1}
 .context-actions .ctx-action:active{background:#edf3f5}
 .context-actions .ctx-action svg{display:block}
+.context-actions.mode-verse [data-context-act="dig"],
 .context-actions.mode-verse [data-context-act="info"],
 .context-actions.mode-verse [data-context-act="note"],
 .context-actions.mode-verse [data-context-act="copy"],
@@ -637,3 +638,13 @@ body.daily-reader .bottom-tools{display:none!important}
 .lock-plain-item .btn{padding:6px 10px;font-size:12px}
 .lock-row{display:flex;gap:8px;align-items:center;margin-top:10px}
 .lock-full{width:100%;margin-top:10px}
+
+
+/* “挖掘宝石”：检索手册经文索引 */
+#choiceText{white-space:pre-line;line-height:1.6}
+.dig-source-line{color:var(--muted);font-size:.82em;margin:0 0 .5em}
+.dig-ref{margin:.45em 0}
+.dig-ref>a{font-weight:600;text-decoration:none}
+.dig-ref>a:hover{text-decoration:underline}
+.dig-caption{color:var(--muted);font-size:.82em;line-height:1.45;margin-top:.1em}
+#choiceModal{z-index:200020}

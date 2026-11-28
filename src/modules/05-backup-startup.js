@@ -211,7 +211,7 @@ async function backupLibrary(){
     for(let i=0;i<metas.length;i++){
       const m=metas[i];
       paint(`正在读取：${m.title||m.id}（${i+1}/${metas.length}）`,true);
-      const full=await loadBook(m.id,{assets:true});
+      const full=await loadBook(m.id,{assets:true,skipExtractAssets:true});
       if(!full)continue;
       try{const src=await getBookSource(m.id);if(src){full.__source=src;sourceCount++}}catch(e){}
       const label=`正在打包：${full.title||m.id}（${i+1}/${metas.length}）${full.__source?'，含原始包':''}`;
@@ -492,7 +492,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
-  '2.1.0 · 应用锁/恢复码/加密备份',
+  '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
   '2.0.1 · 安全加固/恢复顺序/构建检查/分享修复',
   '2.0 · 原始包分享/重新导入/备份 v2/搜索范围分组/source-first',
   '1.0 · 统一阅读器题头/栏目位置恢复/相关链接浮窗/笔记标记/每日经文分页',
@@ -539,7 +539,7 @@ function showLockScreen(message=''){
 }
 function hideLockScreen(){const screen=$('lockScreen');if(screen){screen.hidden=true;screen.style.display='none'}}
 function lockNow(){
-  if(!lockEnabled())return;
+  if(!lockEnabled()||importBusy)return;
   clearVaultKey();
   try{closeSourceDbs()}catch(e){}
   try{document.getElementById('vaultPanel')?.remove();document.getElementById('exportPanel')?.remove()}catch(e){}
@@ -777,8 +777,8 @@ window.addEventListener('pagehide',()=>{saveReaderCache().catch(()=>{});closeSou
 window.addEventListener('pageshow',()=>{
   if(lockEnabled()&&vaultKey&&lockHiddenAt){
     const mins=Number((lockMeta()||{}).timeout||5);
-    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
-    lockHiddenAt=0;
+    if(!importBusy&&Date.now()-lockHiddenAt>=mins*60000)lockNow();
+    if(!importBusy)lockHiddenAt=0;
   }
 });
 document.addEventListener('visibilitychange',()=>{
@@ -789,8 +789,8 @@ document.addEventListener('visibilitychange',()=>{
   }
   if(lockEnabled()&&vaultKey&&lockHiddenAt){
     const mins=Number((lockMeta()||{}).timeout||5);
-    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
-    lockHiddenAt=0;
+    if(!importBusy&&Date.now()-lockHiddenAt>=mins*60000)lockNow();
+    if(!importBusy)lockHiddenAt=0;
   }
 });
 (async()=>{

@@ -19,16 +19,43 @@ const _contentLangBtn=$('contentLangBtn');if(_contentLangBtn)_contentLangBtn.onc
 $('importBtn').onclick=()=>$('fileInput').click();
 $('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files)};
 let importStagingFiles=[];
+const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
+ importBusy=true;
  say(t('正在导入'),`0 / ${files.length}`);
  for(let i=0;i<files.length;i++){
   const f=files[i];let b=null;try{$('importBtn').textContent=`${t('正在导入')} ${i+1}/${files.length}…`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
-   b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSourceEnabled()});
+   let ident=null;try{ident=await readJwpubManifestIdentity(f)}catch(e){}
+   let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
+   const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
+   const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
+   let keepSource=keepSourceEnabled(),derived=false;
+   const askIndexChoice=async()=>{
+     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+   };
+   if(isIndex&&big){
+     const choice=await askIndexChoice();
+     if(!choice||choice==='cancel'){skipped.push(`${(ident&&ident.displayTitle)||f.name}（${f.name}）`);continue}
+     keepSource=choice==='full';derived=!keepSource;
+   }else if(big&&keepSource&&!isIndex){
+     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
+     if(choice!=='keep')keepSource=false;
+   }else if(isIndex){derived=!keepSource}
+   b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource});
    b.originalFilename=f.name;
+   isIndex=!!b.isIndex;
+   if(isIndex&&big&&!ident){
+     const choice=await askIndexChoice();
+     if(!choice||choice==='cancel'){await deleteBookAssetsByGen(b.id,b.gen);skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue}
+     keepSource=choice==='full';derived=!keepSource;
+   }
+   if(isIndex)b.derived=derived;
    const old=await getBookMeta(b.id)||await reqP(tx('books').get(b.id));
    if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${b.displayTitle||b.title}》已经导入。是否用这个文件覆盖正文和图片？笔记、标签、划线、书签和阅读历史会保留。`))){
-     skipped.push(`${b.displayTitle||b.title}（${f.name}）`);continue;
+     if(b.isIndex)await deleteBookAssetsByGen(b.id,b.gen);
+     skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
    try{await saveBook(b)}catch(saveErr){
@@ -37,20 +64,26 @@ async function importFiles(files,opts={}){
      else throw saveErr;
    }
    let sourceSaved=false;
-   if(b.source&&keepSourceEnabled()){
+   if(keepSource&&b.source){
      try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
      catch(srcErr){logDiag('warn','保存原始包失败',{id:b.id,message:srcErr.message||String(srcErr)})}
    }
+   if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
    if(lockEnabled()&&!sourceSaved){
-     // Never delete a book that already existed: a failed re-import must not
-     // destroy the copy the user had before.
+     // The app lock relies on the sealed original package. A new book without
+     // it would only have plaintext/derived data, so cancel it cleanly.
      if(old){logDiag('warn','应用锁启用时原始包保存失败，保留本次导入的正文',{id:b.id});say(t('应用锁'),t('原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。'))}
      else{
        try{await deleteBookRecord(b.id)}catch(cleanupErr){}
        throw new Error(t('应用锁已启用，但原始包保存失败，已取消导入。'));
      }
    }
-   if(sourceFirstEnabled()&&sourceSaved){
+   if(isIndex){
+     const meta=await getBookMeta(b.id);
+     if(meta&&!!meta.derived!==!sourceSaved){meta.derived=!sourceSaved;await saveBookMeta(meta)}
+     b.derived=!sourceSaved;
+   }
+   if(sourceFirstEnabled()&&sourceSaved&&!b.isIndex){
      try{const n=await stripBookDocHtml(b.id);logDiag('info','按原始包为主清理正文',{id:b.id,docs:n})}
      catch(stripErr){logDiag('warn','清理解析正文失败',{id:b.id,message:stripErr.message||String(stripErr)})}
      try{const n=await stripBookAuxHtml(b.id);logDiag('info','按原始包为主清理辅助正文',{id:b.id,parts:n})}
@@ -61,14 +94,20 @@ async function importFiles(files,opts={}){
      catch(stripErr){logDiag('warn','清理图片资源失败',{id:b.id,message:stripErr.message||String(stripErr)})}
    }
    if(sourceSaved)closeSourceDbs();
-   ok.push(`${b.displayTitle||b.title}（${f.name}）`);logDiag('info','导入成功',{file:f.name,id:b.id,docs:b.docs?.length,assets:b.assets?.length,report:b.importReport});
-  }catch(err){console.error(err);bad.push(`${f.name}：${err.message||String(err)}`);logDiag('error','导入失败',{file:f.name,message:err.message||String(err),stack:err&&err.stack})}
+   ok.push(`${b.displayTitle||b.title}（${f.name}）${b.isIndex&&b.derived?`（${t('离线重建')}）`:''}`);logDiag('info','导入成功',{file:f.name,id:b.id,docs:b.docs?.length,assets:b.assets?.length,report:b.importReport});
+  }catch(err){console.error(err);if(b&&b.isIndex){try{await deleteBookAssetsByGen(b.id,b.gen)}catch(e){}}bad.push(`${f.name}：${err.message||String(err)}`);logDiag('error','导入失败',{file:f.name,message:err.message||String(err),stack:err&&err.stack})}
   finally{b=null;}
   await new Promise(r=>setTimeout(r,1000));
  }
+ importBusy=false;
  $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}`);
+ if(lockEnabled()&&vaultKey&&lockHiddenAt){
+   const mins=Number((lockMeta()||{}).timeout||5);
+   if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
+   lockHiddenAt=0;
+ }
 }
 async function openImportDialog(files){
  importStagingFiles=files;
@@ -85,7 +124,7 @@ async function openImportDialog(files){
   body.append(name,status);row.append(cb,body);list.appendChild(row);
  });
  let newCount=0;files.forEach(f=>{if(!existing.has(f.name))newCount++});
- $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会保留原始包以便以后分享，可在设置中关闭。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
+ $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }

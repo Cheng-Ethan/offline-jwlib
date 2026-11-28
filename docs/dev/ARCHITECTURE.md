@@ -77,6 +77,7 @@ applyI18n()
 
 `sourceFirstEnabled()` 开启后，导入成功并保存原始包后调用 `stripBookDocHtml()`、`stripBookAuxHtml()`、`stripBibleContent()` 和 `stripAssets()`：普通正文、摘录/研究注释/每日经文 HTML 置空，圣经 `verseRows/chapterRows` 的密文和 key/iv 清空，`bookAssets` 图片/字体记录删除，只保留目录、索引和结构；`showDoc()`、`ensureDocHtml()`、`loadAssetsForHtml()`（经 `sourceAssetBlob()`）、搜索、聚会、链接预览、注释浮窗、每日经文和圣经章节/范围内经文都按需从原始包读取。旧书不受影响；诊断面板的「按原始包清理现有书」可对已有原始包的旧书手动执行同一清理。
 
+
 ### 4.1c 应用锁与加密层
 
 可选应用锁使用 PBKDF2-SHA256（310k 次）从密码派生 KEK，并用 AES-GCM 包裹随机 DEK；恢复码独立派生 KEK，包裹同一 DEK。锁元数据同时保存在 `localStorage` 和 `system` 的 `lockMeta`，任一存在即可在启动时恢复锁界面。启用顺序为：写锁元数据 → `finishVaultEncryption()` 逐条加密源包和用户数据 → 只清理有可加密原始包的书的解析正文。加密是幂等的，`system.vaultMigrationFlag` 记录是否完成；中途失败或刷新后，下次解锁会继续补齐，不做回滚。没有原始包、旧格式原始包或原始包丢失的书保持明文并可正常阅读，`auditPlaintextBooks()` 把它们交给主页黄色叹号和设置列表，重新导入后 `saveBookSource()` 加密并自动移出列表。之后 `saveBookSource()`/`getBookSource()` 和 `saveOne()`/`getOne()`/`getAllUser()` 自动加解密。备份使用 `.olvault` 整文件加密；恢复时用头部 `lock` 解出 DEK。原始 JWPUB 包内容不修改，导出前解密回原始字节。
@@ -88,7 +89,23 @@ applyI18n()
 - 锁启用期间 `sourceFirstEnabled()` 与 `keepSourceEnabled()` 恒为真，`setSourceFirst()`/`setKeepSource()` 也会强制写 `'1'`，防止新导入的书把解析正文写回明文；设置面板里的两个开关会提示且不生效。
 - 最近搜索词（`offlineLibraryRecentSearches`）在锁启用后只存内存，启动、锁定和启用锁时都会清除该 key；开锁后不再写入 `localStorage`。
 - `lockNow()` 会清零内存中的 DEK 缓冲并调用 `clearRecentReaderSearches()`。
+- 应用锁启用期间导出/导入索引出版物只允许「完整导入」（保留原始包）；精简版不满足锁的加密前提，会被拒绝。
+- 导入期间 `importBusy` 会阻止后台锁定中断导入；导入结束后如果确实超过锁定时间，再进入锁屏。
+- 索引书的 `extract/` 包在 `stripAssets()` 中跳过，cipher 文档在 `stripBookDocHtml()` 中跳过，因此锁下完整导入后密文索引和摘录包仍保留，钻石可正常使用。
+- 已知限制：索引书的密文文档和 `extract/` 包使用出版物密钥，不受应用锁 DEK 保护；应用锁加密的是原始 JWPUB。锁下保留这些数据是为了让钻石即时可用。
 - 已知未覆盖：书名/目录/阅读进度/标注位置与时间仍是明文；AES-GCM AAD 目前只绑定 store（用户数据）或记录 ID（源包），同一 store 内的密文理论上可互换，影响完整性而非机密性。
+
+### 4.1d 索引类出版物（《检索手册》）
+
+`PublicationType = Index` 的出版物走精简路径：
+
+- `bookDocs` 只存 `Document.Content` 的密文（约 5.6MB），`ensureDocHtml()` / `showDoc()` 阅读时用 `contentKey` 解密；
+- `bookAux.verseIndex` 保存 `书卷:章:节 → [DocumentId, 起始段, 下一节起始段]`（约 0.4MB），由 `VerseCommentary.Label` 的 `jwpub://b/...` 解析生成；
+- `bookAux.extractIndex` 保存 `Extract.Link → [包号, 偏移, 长度]`；摘录密文按 4MB 打包到 `bookAssets` 的 `extract/NNNN`，点击参考链接时才解密一条；
+- 不导入 `VerseCommentary.Content`、`DocumentExtract`、`Hyperlink`、`BibleCitation` 等大表；
+- 书卡通过 `derived` 标记「离线重建」，不能导出 JWPUB；分享菜单只提供「补充原始包…」，用官方原始文件恢复导出，不重建数据库；
+- 备份默认不包含 `extract/` 包；恢复后可用重新导入恢复摘录正文。
+
 
 ### 4.2 元数据 + 分表 + generation
 

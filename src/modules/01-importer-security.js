@@ -105,6 +105,43 @@ async function readJwpubIdentity(file){
     };
   }finally{try{db.close()}catch(e){}}
 }
+// Read only the first ZIP entry (manifest.json) so a 150MB JWPUB can be
+// identified for the keep-original prompt without loading the database.
+async function readJwpubManifestIdentity(file){
+  try{
+    if(!file||typeof file.slice!=='function')return null;
+    const headSize=Math.min(Number(file.size||0)||0,2*1024*1024);
+    if(!headSize)return null;
+    const head=new Uint8Array(await file.slice(0,headSize).arrayBuffer());
+    if(head.length<30||head[0]!==0x50||head[1]!==0x4b||head[2]!==0x03||head[3]!==0x04)return null;
+    const dv=new DataView(head.buffer,head.byteOffset,head.byteLength);
+    const method=dv.getUint16(8,true),csize=dv.getUint32(18,true);
+    const nlen=dv.getUint16(26,true),elen=dv.getUint16(28,true);
+    const start=30+nlen+elen;
+    const entryName=new TextDecoder('utf-8').decode(head.subarray(30,30+nlen));
+    if(entryName!=='manifest.json'||!csize||start+csize>head.length)return null;
+    let bytes=head.subarray(start,start+csize);
+    const pk=(typeof pako!=='undefined'?pako:(window.pako||null));
+    if(method===8)bytes=pk?pk.inflateRaw(bytes):null;
+    else if(method!==0)return null;
+    if(!bytes)return null;
+    const manifest=JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    const mp=manifest.publication||{};
+    const pub={lang:Number(mp.language??mp.languageIndex??0),symbol:String(mp.symbol||mp.uniqueSymbol||'unknown'),year:Number(mp.year||0),issue:Number(mp.issueNumber||0)};
+    return {
+      id:idFor(pub),
+      title:String(mp.title||manifest.name||file.name||''),
+      displayTitle:String(mp.displayTitle||mp.title||manifest.name||file.name||''),
+      symbol:pub.symbol,
+      year:pub.year,
+      issue:pub.issue,
+      lang:pub.lang,
+      publicationType:String(mp.publicationType||''),
+      uniqueEnglishSymbol:String(mp.uniqueEnglishSymbol||mp.englishSymbol||''),
+      fileName:(file&&file.name)||''
+    };
+  }catch(e){return null}
+}
 async function parseJwpub(file,onProgress,opts){
   const captureSource=!!(opts&&opts.captureSource);
   if(!window.JSZip)throw new Error('内置 PUB 压缩包组件未能加载，请重新打开完整的单文件 HTML。');
@@ -163,10 +200,13 @@ async function parseJwpub(file,onProgress,opts){
     firstDatedTextDateOffset:Number(pick(p,['FirstDatedTextDateOffset'],0)),
     manifestRaw:manifest
   };
+  const isIndexPublication=/^index$/i.test(String(pub.publicationType||''))||/^rsg$/i.test(String(pub.uniqueEnglishSymbol||''));
+  const importGen=Date.now();
   const ki=await keyIv(pub);
+  const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
   const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[]};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
-  onProgress('正在解密正文…');
+  onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
   const docRows=rows(db,'Document');
   const totalDocRows=docRows.length;
   const documentMetadataRows=rows(db,'DocumentMetadata');
@@ -176,19 +216,28 @@ async function parseJwpub(file,onProgress,opts){
   // Keep the reference/link metadata from EVERY publication, even when it is not
   // itself a Bible publication. A normal publication can contain jwpub://b/ links
   // and BibleCitation rows without carrying the BibleVerse text table.
-  const hyperlinkRows=rows(db,'Hyperlink');
+  // Index publications are imported as a compact on-demand form; their large
+  // Hyperlink/BibleCitation/Extract tables are not needed at read time.
+  const hyperlinkRows=isIndexPublication?[]:rows(db,'Hyperlink');
   const hyperlinkById=new Map(hyperlinkRows.map(h=>[String(pick(h,['HyperlinkId'],'')),String(pick(h,['Link'],''))]));
-  const refPublicationRows=rows(db,'RefPublication');
+  const refPublicationRows=isIndexPublication?[]:rows(db,'RefPublication');
   const refPublicationById=new Map(refPublicationRows.map(r=>[String(pick(r,['RefPublicationId'],'')),r]));
-  const citationRows=rows(db,'BibleCitation');
-  const bibleVerseRows=rows(db,'BibleVerse');
-  const bibleChapterRows=rows(db,'BibleChapter');
+  const citationRows=isIndexPublication?[]:rows(db,'BibleCitation');
+  const bibleVerseRows=isIndexPublication?[]:rows(db,'BibleVerse');
+  const bibleChapterRows=isIndexPublication?[]:rows(db,'BibleChapter');
   // Read packaged extracts as well as full documents.
-  const extractRows=rows(db,'Extract');
-  const documentExtractRows=rows(db,'DocumentExtract');
-  const paragraphCommentaryRows=rows(db,'ParagraphCommentary');
-  const verseCommentaryRows=rows(db,'VerseCommentary');
-  const datedTextRows=rows(db,'DatedText');
+  const extractRows=isIndexPublication?[]:rows(db,'Extract');
+  const documentExtractRows=isIndexPublication?[]:rows(db,'DocumentExtract');
+  const paragraphCommentaryRows=isIndexPublication?[]:rows(db,'ParagraphCommentary');
+  const verseCommentaryRows=isIndexPublication?[]:rows(db,'VerseCommentary');
+  const datedTextRows=isIndexPublication?[]:rows(db,'DatedText');
+  let verseIndexRows=[];
+  if(isIndexPublication){
+    try{
+      const stmt=db.prepare('SELECT VerseCommentaryId, Label, CommentaryMepsDocumentId, BeginParagraphOrdinal FROM VerseCommentary');
+      try{while(stmt.step())verseIndexRows.push(stmt.getAsObject())}finally{stmt.free()}
+    }catch(e){verseIndexRows=rows(db,'VerseCommentary').map(r=>({VerseCommentaryId:pick(r,['VerseCommentaryId'],0),Label:pick(r,['Label'],''),CommentaryMepsDocumentId:pick(r,['CommentaryMepsDocumentId'],0),BeginParagraphOrdinal:pick(r,['BeginParagraphOrdinal'],0)}))}
+  }
   const dbTableNames=(()=>{try{const q=db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");return q.length?q[0].values.map(r=>String(r[0])):[]}catch(e){return []}})();
   const bibleLinkRows=hyperlinkRows.filter(h=>/^jwpub:\/\/b\//i.test(String(pick(h,['Link'],''))));
   const databaseInfo={
@@ -205,6 +254,85 @@ async function parseJwpub(file,onProgress,opts){
     datedTextRows:datedTextRows.length,
     bibleLinkExamples:bibleLinkRows.slice(0,5).map(h=>String(pick(h,['Link'],'')))
   };
+  // Index publications: keep only a compact verse index and the encrypted
+  // reference excerpts. The database is not rebuilt; each excerpt is stored
+  // once in a 4MB pack and decrypted only when the user opens it.
+  let verseIndex=null,extractIndex=null,extractPacks=0,extractBytes=0;
+  if(isIndexPublication){
+    const docByMeps=new Map(),docParagraphs=new Map();
+    for(const r of docRows){
+      const meps=Number(pick(r,['MepsDocumentId'],0));
+      if(!meps)continue;
+      const docId=Number(pick(r,['DocumentId'],0));
+      docByMeps.set(meps,docId);
+      docParagraphs.set(docId,Number(pick(r,['ParagraphCount'],0))||0);
+    }
+    const byDoc=new Map();
+    for(const row of verseIndexRows){
+      const m=/jwpub:\/\/b\/[^/]+\/(\d+):(\d+):(\d+)/i.exec(String(pick(row,['Label'],'')));
+      if(!m)continue;
+      const docId=docByMeps.get(Number(pick(row,['CommentaryMepsDocumentId'],0)));
+      const begin=Number(pick(row,['BeginParagraphOrdinal'],0));
+      if(!docId||!begin)continue;
+      const key=`${Number(m[1])}:${Number(m[2])}:${Number(m[3])}`;
+      if(!byDoc.has(docId))byDoc.set(docId,[]);
+      byDoc.get(docId).push({key,begin});
+    }
+    verseIndex={};
+    for(const [docId,list] of byDoc){
+      list.sort((a,b)=>a.begin-b.begin);
+      const pc=Number(docParagraphs.get(docId)||0)||Number(list[list.length-1].begin)+2;
+      for(let i=0;i<list.length;i++){
+        const next=i+1<list.length?list[i+1].begin:pc+1;
+        verseIndex[list[i].key]=[docId,list[i].begin,next>list[i].begin?next:list[i].begin+1];
+      }
+    }
+    // Pack the compressed+encrypted Extract.Content streams. We never decrypt
+    // 55k excerpts during import; the reader decrypts one on click.
+    const packSize=4*1024*1024,bookId=idFor(pub);
+    let packNo=0,used=0,buf=new Uint8Array(packSize),processed=0;
+    const flushPack=async()=>{
+      if(!used)return;
+      const blob=new Blob([buf.subarray(0,used)]);
+      await putBookAssetRaw(bookId,importGen,`extract/${String(packNo).padStart(4,'0')}`,blob);
+      packNo++;used=0;buf=new Uint8Array(packSize);
+    };
+    extractIndex={};
+    try{
+      const stmt=db.prepare('SELECT ExtractId, Link, Content FROM Extract');
+      try{
+        while(stmt.step()){
+          const row=stmt.getAsObject();
+          const link=String(pick(row,['Link'],'')||'').trim();
+          const blob=bytes(pick(row,['Content'],null));
+          if(!link||!blob||!blob.length)continue;
+          if(blob.length>packSize){
+            await flushPack();
+            await putBookAssetRaw(bookId,importGen,`extract/${String(packNo).padStart(4,'0')}`,new Blob([blob]));
+            extractIndex[link]=[packNo,0,blob.length];packNo++;extractBytes+=blob.length;continue;
+          }
+          if(used+blob.length>packSize)await flushPack();
+          buf.set(blob,used);extractIndex[link]=[packNo,used,blob.length];used+=blob.length;extractBytes+=blob.length;
+          processed++;
+          if(processed%2000===0)onProgress(`正在整理参考摘录… ${processed}`);
+        }
+      }finally{stmt.free()}
+      await flushPack();
+    }catch(e){
+      if(/no such table/i.test(String(e&&e.message||e))){
+        importReport.warnings.push('这本索引出版物没有 Extract 表，参考摘录正文将不可用。');
+      }else{
+        try{await deleteBookAssetsByGen(bookId,importGen)}catch(_e){}
+        throw e;
+      }
+    }
+    extractPacks=packNo;
+    importReport.verseIndexRows=Object.keys(verseIndex).length;
+    importReport.extractPacks=extractPacks;
+    importReport.extractBytes=extractBytes;
+  }
+  databaseInfo.verseIndexRows=verseIndex?Object.keys(verseIndex).length:0;
+  databaseInfo.extractPacks=extractPacks;
   // DocumentExtract associates a source document with an Extract record.
   // Extract.Content is encrypted like Document.Content and can be rendered offline.
   const extractJoin=new Map();
@@ -364,11 +492,14 @@ async function parseJwpub(file,onProgress,opts){
     if(!blob){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
     if(blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);continue}
     try{
-      const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
-      const html=decoded.html;
-      docs.push({id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[],rawHtml:html});
+      const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
+      if(isIndexPublication){docs.push({...meta,cipher:blob});}
+      else{
+        const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
+        docs.push({...meta,rawHtml:decoded.html});
+      }
     }catch(e){importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)}
-    if(i%5===0)onProgress(`正在解密正文… ${i+1}/${docRows.length}`);
+    if(i%5===0)onProgress(isIndexPublication?`正在整理文档… ${i+1}/${docRows.length}`:`正在解密正文… ${i+1}/${docRows.length}`);
   }
   if(!docs.length&&!bibleData)throw new Error(`没有成功解密任何正文，也没有识别到圣经经文表。\n已读取 Document ${docRows.length} 条，失败 ${importReport.failedDocs} 条。\n请确认此 PUB 版本是否受支持，并把这条信息反馈。`);
   const attemptedDocs=docRows.length-Number(importReport.emptyDocs||0);
@@ -530,7 +661,7 @@ async function parseJwpub(file,onProgress,opts){
     logDiag('info','PUB 解析完成',{id:idFor(pub),docs:docs.length,assets:assets.length,ms:importReport.ms,modes:importReport.decodeModes});
   }
   pub.bibleData=bibleData;pub.databaseInfo=databaseInfo;pub.categoryPath=classifyPublication(pub);
-  const result={...pub,id:idFor(pub),manifestName:manifest.name||file.name,originalFilename:file.name,commentaries,datedTexts,docs:docs.map(d=>{const {rawHtml,...meta}=d;return {...meta,html:rawHtml??d.html}}),toc,assets,bibleData,extracts,databaseInfo,importReport,importedAt:Date.now(),lastDocId:docs[0].id};
+  const result={...pub,id:idFor(pub),gen:importGen,manifestName:manifest.name||file.name,originalFilename:file.name,commentaries,datedTexts,docs:docs.map(d=>{const {rawHtml,...meta}=d;return {...meta,html:rawHtml??d.html??''}}),toc,assets,bibleData,extracts,databaseInfo,importReport,importedAt:importGen,lastDocId:docs[0]?docs[0].id:0,isIndex:isIndexPublication,verseIndex,extractIndex,contentKey:isIndexPublication?contentKey:null,verseIndexCount:verseIndex?Object.keys(verseIndex).length:0,extractCount:extractIndex?Object.keys(extractIndex).length:0,extractBytes,extractPacks};
   if(captureSource){
     const sourceFile=file instanceof Blob?file:null;
     const sourceBytes=file instanceof Uint8Array?file:(file instanceof ArrayBuffer?new Uint8Array(file):null);

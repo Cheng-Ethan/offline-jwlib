@@ -183,10 +183,44 @@ function openShareMenu(book,anchor){
   closeBookActions();
   const menu=document.createElement('div');menu.id='bookActionMenu';menu.className='book-action-menu';
   const add=(label,fn,icon)=>{const b=document.createElement('button');b.className='book-action';b.innerHTML=svgIcon(icon||'right',18)+'<span></span>';b.lastChild.textContent=label;b.onclick=e=>{e.stopPropagation();closeBookActions();fn()};menu.appendChild(b)};
-  if(book.hasSource)add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
-  else add(t('重新导入以启用分享…'),()=>promptReimportForShare(book),'upload');
+  if(book.hasSource){
+    add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
+    add(t('删除原始包（释放空间）'),()=>removeBookSource(book),'trash');
+  }else if(book.derived){
+    const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
+    add(t('补充原始包…'),()=>supplementBookSource(book),'upload');
+  }else add(t('重新导入以启用分享…'),()=>promptReimportForShare(book),'upload');
   add(t('返回'),()=>openBookActions(book,anchor),'left');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
+}
+function supplementBookSource(book){
+  const input=document.createElement('input');
+  input.type='file';input.accept='.jwpub,.pub,application/zip';input.style.display='none';
+  document.body.appendChild(input);
+  input.onchange=async()=>{
+    const f=input.files&&input.files[0];if(!f){input.remove();return}
+    try{
+      say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
+      let info=await readJwpubManifestIdentity(f);
+      if(!info)info=await readJwpubIdentity(f);
+      if(!info||String(info.id)!==String(book.id)||(Number(info.year||0)&&Number(book.year||0)&&Number(info.year)!==Number(book.year)))throw new Error(t('这不是同一本出版物，无法补充原始包。'));
+      await saveBookSource(book.id,{file:f,name:f.name,size:f.size});
+      const meta=await getBookMeta(book.id);
+      if(meta){meta.derived=false;await saveBookMeta(meta)}
+      say(t('补充原始包'),t('已补充原始包，现在可以导出分享。'));
+      try{renderSection()}catch(e){}
+    }catch(err){say(t('补充原始包失败'),err.message||String(err))}
+    finally{input.remove()}
+  };
+  input.click();
+}
+async function removeBookSource(book){
+  if(!(await askConfirm(t('删除原始包（释放空间）'),t('删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？'))))return;
+  await deleteBookSource(book.id);
+  const meta=await getBookMeta(book.id);
+  if(meta){meta.hasSource=false;meta.derived=/^index$/i.test(String(meta.publicationType||''));await saveBookMeta(meta)}
+  say(t('删除原始包（释放空间）'),t('原始包已删除，现在不能导出分享。'));
+  try{renderSection()}catch(e){}
 }
 function openExportMenu(book,anchor){
   closeBookActions();
@@ -205,7 +239,8 @@ function updatePublication(book){
     const f=input.files&&input.files[0];if(!f){input.remove();return}
     try{
       say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
-      const info=await readJwpubIdentity(f);
+      let info=await readJwpubManifestIdentity(f);
+      if(!info)info=await readJwpubIdentity(f);
       const targetTitle=String(book.displayTitle||book.title||'');
       const fileTitle=String(info.displayTitle||info.title||info.fileName||'');
       const currentFile=String(book.originalFilename||book.sourceName||book.manifestName||'');
@@ -264,7 +299,7 @@ function makeBookCard(b){
   const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);
   const block=document.createElement('div');block.className='book-title-block';
   const h=document.createElement('h3');h.textContent=b.displayTitle||b.title||t('未命名出版物');
-  const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'));
+  const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
   block.append(h,file);main.append(cover,block);
   const more=document.createElement('button');more.className='book-more';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));
   more.onclick=e=>{e.stopPropagation();openBookActions(b,more)};
@@ -491,7 +526,7 @@ function sectionPanel(title,desc,opts={}){
   if(desc)box.appendChild(p);
   $('sectionDashboard').appendChild(box);return box;
 }
-function sectionBookCard(book,subtitle='',targetDocId=null){const card=document.createElement('div');card.className='section-book-card';card.style.position='relative';const title=document.createElement('h3');title.textContent=book.displayTitle||book.title;title.style.paddingRight='44px';const meta=document.createElement('p');meta.className='sub';meta.textContent=subtitle||`${langLabel(book.lang)} · ${book.year||''}${book.year?' · ':''}${Number(book.docCount??(book.docs||[]).length)} ${t('文档')} · ${sourceFileName(book.originalFilename||book.manifestName||t('原始文件未知'))}`;const actions=document.createElement('div');actions.className='section-card-actions';const open=document.createElement('button');open.className='btn';open.textContent=t('打开阅读');open.onclick=()=>targetDocId!==null?openDocInBook(book,targetDocId):openBook(book.id);actions.appendChild(open);if(Number(book.docCount??(book.docs||[]).length)>1){const toc=document.createElement('button');toc.className='btn secondary';toc.textContent=t('查看目录');toc.onclick=()=>{openBook(book.id).then(()=>{if(window.innerWidth<1100)$('drawer').style.display='block'})};actions.appendChild(toc)}const more=document.createElement('button');more.className='book-more';more.style.position='absolute';more.style.top='8px';more.style.right='8px';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));more.onclick=e=>{e.stopPropagation();openBookActions(book,more)};card.append(title,meta,actions,more);return card}
+function sectionBookCard(book,subtitle='',targetDocId=null){const card=document.createElement('div');card.className='section-book-card';card.style.position='relative';const title=document.createElement('h3');title.textContent=book.displayTitle||book.title;title.style.paddingRight='44px';const meta=document.createElement('p');meta.className='sub';const baseSubtitle=subtitle||`${langLabel(book.lang)} · ${book.year||''}${book.year?' · ':''}${Number(book.docCount??(book.docs||[]).length)} ${t('文档')} · ${sourceFileName(book.originalFilename||book.manifestName||t('原始文件未知'))}`;meta.textContent=baseSubtitle+(book.derived&&!book.hasSource?' · '+t('离线重建'):'');const actions=document.createElement('div');actions.className='section-card-actions';const open=document.createElement('button');open.className='btn';open.textContent=t('打开阅读');open.onclick=()=>targetDocId!==null?openDocInBook(book,targetDocId):openBook(book.id);actions.appendChild(open);if(Number(book.docCount??(book.docs||[]).length)>1){const toc=document.createElement('button');toc.className='btn secondary';toc.textContent=t('查看目录');toc.onclick=()=>{openBook(book.id).then(()=>{if(window.innerWidth<1100)$('drawer').style.display='block'})};actions.appendChild(toc)}const more=document.createElement('button');more.className='book-more';more.style.position='absolute';more.style.top='8px';more.style.right='8px';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));more.onclick=e=>{e.stopPropagation();openBookActions(book,more)};card.append(title,meta,actions,more);return card}
 function fmtMb(n){const v=Number(n||0);if(v>=1048576)return (v/1048576).toFixed(1)+'MB';if(v>=1024)return (v/1024).toFixed(1)+'KB';return v+'B'}
 async function copyText(text){
   if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);return}

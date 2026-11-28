@@ -75,6 +75,7 @@ When `sourceReadEnabled()` is on, `showDoc()` calls `sourceDocHtml()`: it opens 
 
 When `sourceFirstEnabled()` is on, a successful import with a saved original package calls `stripBookDocHtml()`, `stripBookAuxHtml()`, `stripBibleContent()` and `stripAssets()`: ordinary body HTML, extract/commentary/daily-text HTML, Bible `verseRows/chapterRows` ciphertext plus key/iv, and `bookAssets` image/font records are cleared while TOC, indexes and structure remain. `showDoc()`, `ensureDocHtml()`, `loadAssetsForHtml()` (via `sourceAssetBlob()`), search, meetings, link previews, note popovers, daily text and Bible chapter/range text all read from the original package on demand. Existing books are unchanged; the diagnostics action **Clean existing books from original packages** runs the same cleanup for books that already have a package.
 
+
 ### 4.1c App lock and encryption layer
 
 The optional app lock derives a KEK from the password with PBKDF2-SHA256 (310k iterations) and uses AES-GCM to wrap a random DEK; the recovery code derives a separate KEK that wraps the same DEK. Lock metadata is stored both in `localStorage` and in the `system` `lockMeta` record, so either copy can restore the lock screen at startup. Enabling the lock writes the lock metadata first, then `finishVaultEncryption()` seals packages and user-data records and only then strips parsed bodies of books whose package can be encrypted. Encryption is idempotent; `system.vaultMigrationFlag` marks completion, so an interrupted run resumes automatically on the next unlock without rollback. Books without an original package, with a legacy package, or with a missing package stay plaintext and readable; `auditPlaintextBooks()` feeds the home warning badge and the settings list, and a re-import encrypts the package and removes the book from the list. Afterwards `saveBookSource()`/`getBookSource()` and `saveOne()`/`getOne()`/`getAllUser()` encrypt/decrypt automatically. Backups are whole-file `.olvault` envelopes; restore unwraps the DEK from the header `lock`. The original JWPUB bytes are never modified and are decrypted back unchanged for export.
@@ -86,7 +87,22 @@ Additional scope:
 - While the lock is on, `sourceFirstEnabled()` and `keepSourceEnabled()` are always true and `setSourceFirst()`/`setKeepSource()` force `'1'`, so new imports cannot write parsed bodies back as plaintext; the two settings buttons explain this and do nothing.
 - Recent search terms (`offlineLibraryRecentSearches`) live in memory only once the lock exists; startup, locking and enabling the lock all remove the key, and it is never written again.
 - `lockNow()` zeroes the in-memory DEK buffer and calls `clearRecentReaderSearches()`.
-- Known gaps: titles, table of contents, reading positions and annotation timestamps remain plaintext; the AES-GCM AAD binds only the store (user data) or record ID (sources), so ciphertexts inside one store are theoretically swappable — an integrity, not confidentiality, issue.
+- While the app lock is on, index publications can only use **Full import** (keep the original package); the lean mode is rejected because it does not meet the lock's encryption requirement.
+- `importBusy` prevents a background lock from interrupting an import; if the lock timeout really elapsed, the screen locks after the import finishes.
+- `stripAssets()` skips `extract/` packs and `stripBookDocHtml()` skips cipher documents, so a full index import keeps the verse index, cipher documents and excerpt packs intact and the gem lookup still works.
+- Known gaps: titles, table of contents, reading positions and annotation timestamps remain plaintext; the AES-GCM AAD binds only the store (user data) or record ID (sources), so ciphertexts inside one store are theoretically swappable — an integrity, not confidentiality, issue. Index cipher documents and `extract/` packs also use the publication key rather than the app lock DEK; the app lock encrypts the original JWPUB.
+
+### 4.1d Index publications (Research Guide)
+
+Publications with `PublicationType = Index` use the lean path:
+
+- `bookDocs` stores only `Document.Content` ciphertext (about 5.6MB); `ensureDocHtml()` / `showDoc()` decrypt with `contentKey` on demand;
+- `bookAux.verseIndex` maps `book:chapter:verse` to `[DocumentId, startParagraph, nextVerseParagraph]` (about 0.4MB), built from the `jwpub://b/...` links in `VerseCommentary.Label`;
+- `bookAux.extractIndex` maps `Extract.Link` to `[pack, offset, length]`; extract ciphertext is packed into 4MB `extract/NNNN` assets and only one excerpt is decrypted when a reference is opened;
+- large tables such as `VerseCommentary.Content`, `DocumentExtract`, `Hyperlink` and `BibleCitation` are not imported;
+- the book is marked `derived` and cannot be exported as a JWPUB; the Share menu offers **Add original package…**, which stores the official file and re-enables export without rebuilding the database;
+- backups exclude `extract/` packs by default; re-import restores the excerpt bodies.
+
 
 ### 4.2 Metadata + split stores + generations
 

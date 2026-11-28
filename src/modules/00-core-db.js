@@ -19,7 +19,7 @@ let readerCacheTimer=null,readerCacheLoaded=false,readerCacheTab='home';
 const LOCK_META_KEY='offlineLibraryLock';
 const LOCK_SKIP_KEY='offlineLibraryLockSkipped';
 const LOCK_ATTENTION_KEY='offlineLibraryLockAttention';
-let vaultKey=null,vaultRawKey=null,lockHiddenAt=0;
+let vaultKey=null,vaultRawKey=null,lockHiddenAt=0,importBusy=false;
 function readerCachePayload(){return {id:READER_CACHE_ID,views:sectionViews,history:sectionPageHistory,tab:primarySection,updatedAt:Date.now()}}
 function scheduleReaderCacheSave(){
   if(!readerCacheLoaded||readerCacheTimer)return;
@@ -46,6 +46,9 @@ async function loadReaderCache(){
 }
 const bookLoadCache=new Map();
 const BOOK_LOAD_CACHE_MAX=3;
+// Parsed books are cached by total estimated size, not only by count, so
+// opening three large reference works cannot pin hundreds of megabytes.
+const BOOK_LOAD_CACHE_BYTES=64*1024*1024;
 
 const UI_LANGS={
  zh:{name:'中文',locale:'zh-CN',button:'中'},
@@ -131,6 +134,12 @@ ja:{
  '已导入的文件显示为勾选；未导入的文件请点击勾选后导入。':'インポート済みはチェック済みです。未インポートのファイルにチェックを入れてください。','所选文件都已导入。':'選択したファイルはすべてインポート済みです。','请在列表中勾选需要导入的 PUB。':'インポートするPUBにチェックを入れてください。'
 }
 };
+Object.assign(I18N.en,{
+ '挖掘宝石':'Dig for gems','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'The Research Guide is not imported yet. Import it to dig for references on this verse.','这一节在《检索手册》中没有相关条目。':'The Research Guide has no entry for this verse.','这一节没有可显示的参考资料。':'No references to show for this verse.','《检索手册》· 经文索引':'Research Guide · Scripture Index','参考摘录':'Reference excerpt','本地没有保存这条参考摘录的正文。':'This reference excerpt is not stored on this device.','《检索手册》导入方式':'Import Research Guide','精简导入':'Lean import','完整导入':'Full import','离线重建':'Offline rebuild','补充原始包…':'Add original package…','删除原始包（释放空间）':'Remove original package (free space)','已补充原始包，现在可以导出分享。':'Original package added. Export and sharing are now available.','原始包已删除，现在不能导出分享。':'Original package removed. Export and sharing are no longer available.','保留原始包？':'Keep the original package?','保留':'Keep','不保留':'Do not keep','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'Read, browse by topic, and use the gem lookup; the original JWPUB is not kept, so it cannot be exported for sharing.','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。':'Keep the original JWPUB in addition to the lean data; it can be exported for sharing at any time but uses the same amount of extra space.','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'Original packages are kept for sharing; publications over 50MB ask first. You can turn this off in settings.','无法导出这本《检索手册》':'This Research Guide cannot be exported','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'This Research Guide is an offline rebuild and the original JWPUB was not kept. The app does not rebuild JWPUBs because JW Library validates file hashes and database structure. To share, select the official original file to add it.'
+});
+Object.assign(I18N.ja,{
+ '挖掘宝石':'宝石を掘る','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'『調査マニュアル』が未インポートです。インポートすると、この節の参考資料をここで調べられます。','这一节在《检索手册》中没有相关条目。':'この節には『調査マニュアル』の項目がありません。','这一节没有可显示的参考资料。':'この節に表示できる参考資料はありません。','《检索手册》· 经文索引':'調査マニュアル · 聖句索引','参考摘录':'参考抜粋','本地没有保存这条参考摘录的正文。':'この参考抜粋の本文は端末に保存されていません。','《检索手册》导入方式':'『調査マニュアル』のインポート方法','精简导入':'簡易インポート','完整导入':'完全インポート','离线重建':'オフライン再構築','补充原始包…':'元のパッケージを追加…','删除原始包（释放空间）':'元のパッケージを削除（容量を解放）','已补充原始包，现在可以导出分享。':'元のパッケージを追加しました。書き出しと共有が可能です。','原始包已删除，现在不能导出分享。':'元のパッケージを削除しました。書き出しと共有はできません。','保留原始包？':'元のパッケージを保存しますか？','保留':'保存','不保留':'保存しない','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'読書・主題別の閲覧・宝石検索ができます。元の JWPUB は保存しないため、共有用に書き出せません。','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用ファイル大小相同的空间。':'簡易データに加えて元の JWPUB を保存します。いつでも書き出して共有できますが、同じ容量を追加で使用します。','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'共有用に元のパッケージを保存します。50MB を超える出版物は先に確認します。設定でオフにできます。','无法导出这本《检索手册》':'この『調査マニュアル』は書き出せません','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'この『調査マニュアル』はオフライン再構築版で、元の JWPUB は保存されていません。JW Library はファイルハッシュとデータベース構造を検証するため、本アプリは JWPUB を再構築しません。共有するには公式の元ファイルを選んで追加してください。'
+});
 Object.assign(I18N.en,{
  '批量导入完成':'Import complete','成功':'Success','失败':'Failed','跳过':'Skipped','无':'None','刷新':'Refresh','复制诊断':'Copy diagnostics','下载诊断':'Download diagnostics','清理旧版冗余':'Clean old data','清理完成':'Cleanup complete','清理失败':'Cleanup failed','复制失败':'Copy failed','导出失败':'Export failed','已复制':'Copied','还没有笔记。阅读文章时可以添加笔记。':'No notes yet. You can add notes while reading.','打开阅读':'Open','查看目录':'Contents','提示':'Notice','更多':'More','马上打开':'Open now'
 });
@@ -351,6 +360,18 @@ function svgIcon(name,size){
   const n=Number(size)||24;
   return '<svg viewBox="0 0 24 24" width="'+n+'" height="'+n+'" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(UI_ICONS[name]||UI_ICONS.help)+'</svg>';
 }
+Object.assign(I18N.en,{
+ '文件约':'File size:','保留原始 JWPUB 以便以后导出分享，会额外占用约':'Keep the original JWPUB for later export and sharing? It uses about','这不是同一本出版物，无法补充原始包。':'This is not the same publication; the original package cannot be added.','补充原始包失败':'Could not add the original package','删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？':'After removal this publication can no longer be exported for sharing; reading and lookup still work. Remove it?','补充原始包':'Add original package','正在读取出版物信息…':'Reading publication information…'
+});
+Object.assign(I18N.ja,{
+ '文件约':'ファイルサイズ：','保留原始 JWPUB 以便以后导出分享，会额外占用约':'後で書き出して共有するため元の JWPUB を保存します。追加で約','这不是同一本出版物，无法补充原始包。':'同じ出版物ではないため、元のパッケージを追加できません。','补充原始包失败':'元のパッケージを追加できませんでした','删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？':'削除するとこの出版物は書き出して共有できなくなります。読書と検索は引き続き利用できます。削除しますか？','补充原始包':'元のパッケージを追加','正在读取出版物信息…':'出版物情報を読み取っています…'
+});
+Object.assign(I18N.en,{
+ '应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。':'The app lock is on; choose Full import to keep the original package. Lean import is unavailable while the lock is on.'
+});
+Object.assign(I18N.ja,{
+ '应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。':'アプリロック有効中は元のパッケージを保存する「完全インポート」を選択してください。簡易インポートは使用できません。'
+});
 function t(s){
   if(uiLang==='zh')return s;
   const pack=I18N[uiLang];
@@ -430,6 +451,27 @@ function askConfirm(title,message,okLabel){
     $('confirmCancel').onclick=()=>close(false);
     m.onclick=e=>{if(e.target===m)close(false)};
     setTimeout(()=>focusSafely($('confirmCancel')),0);
+  });
+}
+// Blocking multi-choice dialog. The import path uses it so a large-file
+// decision cannot scroll past as a transient status message.
+function askChoice(title,message,options){
+  return new Promise(resolve=>{
+    const m=$('choiceModal');if(!m){resolve(options&&options[0]?options[0].value:null);return}
+    const returnFocus=document.activeElement;
+    $('choiceTitle').textContent=t(title);
+    $('choiceText').textContent=String(message||'');
+    const box=$('choiceActions');box.innerHTML='';
+    m.style.display='flex';
+    const close=v=>{m.style.display='none';m.onclick=null;box.innerHTML='';restoreFocus(returnFocus);resolve(v)};
+    (options||[]).forEach(opt=>{
+      const b=document.createElement('button');
+      b.type='button';b.className='btn'+(opt.ghost?' ghost':'');
+      b.textContent=t(opt.label);b.onclick=()=>close(opt.value);
+      box.appendChild(b);
+    });
+    m.onclick=e=>{if(e.target===m)close(null)};
+    setTimeout(()=>{const first=box.querySelector('button');if(first)focusSafely(first)},0);
   });
 }
 function showReaderNav(section){
@@ -1025,6 +1067,48 @@ async function getBookAux(id,gen){
   const {id:_id,gen:_g,...rest}=a;
   return rest;
 }
+// Cipher-first books (large index publications) keep Document.Content and
+// Extract.Content encrypted in IndexedDB and decrypt only what is being read.
+function bookContentKey(book){
+  const ck=book&&book.contentKey;
+  if(!ck||!ck.keyHex||!ck.ivHex)return null;
+  return {key:bytesHex(ck.keyHex),iv:bytesHex(ck.ivHex)};
+}
+async function decryptBookCipher(book,blob){
+  const ki=bookContentKey(book);
+  if(!ki||!blob)return '';
+  try{return (await decryptContentAny(bytes(blob),ki)).html||''}catch(e){return ''}
+}
+async function getBookAsset(bookId,gen,name){
+  try{return await reqP(tx('bookAssets').get(`${bookId}:${gen}:${String(name)}`))}catch(e){return null}
+}
+async function putBookAssetRaw(bookId,gen,name,blob){
+  const rec={key:`${bookId}:${gen}:${String(name)}`,bookId,gen,name:String(name),blob};
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookAssets','readwrite');
+    t.objectStore('bookAssets').put(rec);
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('保存参考摘录事务被中止'));
+  });
+}
+async function deleteBookAssetsByGen(bookId,gen){
+  try{
+    let removed=0;
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite');
+      const idx=t.objectStore('bookAssets').index('byBook');
+      const req=idx.openCursor(IDBKeyRange.only(bookId));
+      req.onsuccess=e=>{
+        const c=e.target.result;
+        if(!c){res();return}
+        if(c.value&&c.value.gen===gen){t.objectStore('bookAssets').delete(c.primaryKey);removed++}
+        c.continue();
+      };
+      req.onerror=()=>rej(req.error);
+      t.onabort=()=>rej(t.error||new Error('清理参考摘录事务被中止'));
+    });
+    return removed;
+  }catch(e){return 0}
+}
 // Optional original-package storage. This keeps the original SQLite and the
 // inner files so a JWPUB can be rebuilt without re-parsing or re-encrypting.
 // It is off by default; the setting is read in the import path.
@@ -1131,6 +1215,10 @@ function setSourceFirst(on){try{localStorage.setItem('offlineLibrarySourceFirst'
 async function ensureDocHtml(book,doc){
   if(!book||!doc)return '';
   if(doc.html)return doc.html;
+  if(doc.cipher){
+    const html=await decryptBookCipher(book,doc.cipher);
+    if(html){doc.html=html;return html}
+  }
   if(doc.bibleChapter)return '';
   if(doc.datedText){
     try{const html=await sourceDatedTextHtml(book.id,doc.datedTextId);if(html){doc.html=html;return html}}catch(e){}
@@ -1316,13 +1404,26 @@ async function stripBibleContent(bookId){
   return changed;
 }
 async function stripAssets(bookId){
-  let recs=[];try{recs=await reqP(tx('bookAssets').index('byBook').getAll(bookId))}catch(e){return 0}
-  if(!recs.length)return 0;
-  const t=idb.transaction('bookAssets','readwrite'),store=t.objectStore('bookAssets');
-  for(const rec of recs)store.delete(rec.key);
-  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理资源事务被中止'))});
-  bookLoadCache.delete(String(bookId));
-  return recs.length;
+  let removed=0;
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite');
+      const idx=t.objectStore('bookAssets').index('byBook');
+      const req=idx.openCursor(IDBKeyRange.only(bookId));
+      req.onsuccess=e=>{
+        const c=e.target.result;
+        if(!c){res();return}
+        // Extract packs are the on-demand bodies of index publications; the
+        // image cleanup action must not silently remove them.
+        if(!String(c.value&&c.value.name||'').startsWith('extract/')){t.objectStore('bookAssets').delete(c.primaryKey);removed++}
+        c.continue();
+      };
+      req.onerror=()=>rej(req.error);
+      t.onabort=()=>rej(t.error||new Error('清理资源事务被中止'));
+    });
+  }catch(e){return 0}
+  if(removed)bookLoadCache.delete(String(bookId));
+  return removed;
 }
 async function stripAllSourceBooks(){
   // Only books whose original package is (or will be) encrypted can lose their
@@ -1554,10 +1655,11 @@ function normalizeDailyBook(book){
   return book;
 }
 function buildBookMeta(book,gen,docs,assets){
-  const {docs:_d,assets:_a,rawDatabase:_r,bibleData:_b,extracts:_e,commentaries:_c,datedTexts:_dt,...rest}=book;
+  const {docs:_d,assets:_a,rawDatabase:_r,bibleData:_b,extracts:_e,commentaries:_c,datedTexts:_dt,verseIndex:_vi,extractIndex:_xi,contentKey:_ck,...rest}=book;
   let estimatedSize=0;
-  if(docs)for(const d of docs)estimatedSize+=String(d.html||'').length*2;
+  if(docs)for(const d of docs)estimatedSize+=String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0);
   if(assets)for(const a of assets)estimatedSize+=Number(a.blob&&a.blob.size||0);
+  if(book.extractBytes)estimatedSize+=Number(book.extractBytes||0);
   if(book.bibleData&&Array.isArray(book.bibleData.verseRows))for(const v of book.bibleData.verseRows)estimatedSize+=Number(v.content&&(v.content.byteLength||v.content.length)||0);
   if(book.bibleData&&Array.isArray(book.bibleData.chapterRows))for(const c of book.bibleData.chapterRows)estimatedSize+=Number(c.content&&(c.content.byteLength||c.content.length)||0);
   const dailyDocs=isDailyTextPublication(book)?(docs||[]).filter(d=>d&&d.datedText).map(d=>({id:d.id,title:d.title,dateOffset:Number(d.dateOffset),lastDateOffset:Number(d.lastDateOffset??d.dateOffset),datedText:true})):[];
@@ -1565,7 +1667,9 @@ function buildBookMeta(book,gen,docs,assets){
   const commentaryIds=(book.commentaries||[]).map(c=>c.id);
   const extractsMissingHtml=(book.extracts||[]).filter(e=>!e.html).length;
   const bibleVersions=book.bibleData&&Array.isArray(book.bibleData.versionCodes)?book.bibleData.versionCodes:[];
-  return {...rest,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions};
+  const verseIndexCount=Number(book.verseIndexCount||(book.verseIndex?Object.keys(book.verseIndex).length:0))||0;
+  const extractCount=Number(book.extractCount||(book.extractIndex?Object.keys(book.extractIndex).length:0))||0;
+  return {...rest,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
 }
 async function persistBook(book){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
@@ -1574,8 +1678,8 @@ async function persistBook(book){
   const gen=book.gen||book.importedAt||Date.now();
   const docs=Array.isArray(book.docs)?book.docs:null;
   const assets=Array.isArray(book.assets)?book.assets:null;
-  const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book);
-  const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[]};
+  const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book)||('verseIndex'in book)||('extractIndex'in book)||('contentKey'in book);
+  const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[],verseIndex:book.verseIndex??null,extractIndex:book.extractIndex??null,contentKey:book.contentKey??null};
   const meta=buildBookMeta(book,gen,docs,assets);
   // Re-importing a publication must not silently reset the user's manual
   // category, favorite flag or usage counters.
@@ -1627,16 +1731,41 @@ async function loadBook(id,opts={}){
     .map(({key,bookId,gen,ord,...d})=>d);
   let assets=[];
   if(opts.assets){
-    const assetsRaw=await reqP(tx('bookAssets').index('byBook').getAll(id));
-    assets=assetsRaw.filter(a=>gen===undefined||a.gen===undefined||a.gen===gen).map(a=>({name:a.name,blob:a.blob}));
+    if(opts.skipExtractAssets){
+      await new Promise((res,rej)=>{
+        const t=idb.transaction('bookAssets','readonly');
+        const idx=t.objectStore('bookAssets').index('byBook');
+        const req=idx.openCursor(IDBKeyRange.only(id));
+        req.onsuccess=e=>{
+          const c=e.target.result;
+          if(!c){res();return}
+          const a=c.value;
+          if((gen===undefined||a.gen===undefined||a.gen===gen)&&!String(a.name||'').startsWith('extract/'))assets.push({name:a.name,blob:a.blob});
+          c.continue();
+        };
+        req.onerror=()=>rej(req.error);
+      });
+    }else{
+      const assetsRaw=await reqP(tx('bookAssets').index('byBook').getAll(id));
+      assets=assetsRaw.filter(a=>gen===undefined||a.gen===undefined||a.gen===gen).map(a=>({name:a.name,blob:a.blob}));
+    }
   }
   const aux=await getBookAux(id,gen)||{};
   const book=normalizeDailyBook({...meta,docs,assets,...aux});
-  // Cache ordinary publications. Bible aux data can be very large, so Bibles
-  // are only reused while they are the current book.
+  // Cache ordinary publications by a size budget. Bible/cipher content is a
+  // single book's working set; three large reference works must not pin
+  // hundreds of megabytes at once.
   if(!opts.assets&&!book.hasBible&&!book.bibleData){
-    bookLoadCache.set(cacheKey,{gen:book.gen,book});
-    while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX)bookLoadCache.delete(bookLoadCache.keys().next().value);
+    const docBytes=(book.docs||[]).reduce((n,d)=>n+String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0),0);
+    const auxBytes=(book.extracts||[]).length*1500+(book.commentaries||[]).length*1500+Number(book.verseIndexCount||0)*45+Number(book.extractCount||0)*50;
+    const cacheBytes=docBytes+auxBytes;
+    bookLoadCache.set(cacheKey,{gen:book.gen,book,bytes:cacheBytes});
+    let total=0;for(const e of bookLoadCache.values())total+=Number(e.bytes||0);
+    while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX||(total>BOOK_LOAD_CACHE_BYTES&&bookLoadCache.size>1)){
+      const [oldKey,old]=bookLoadCache.entries().next().value;
+      if(oldKey===cacheKey&&bookLoadCache.size===1)break;
+      bookLoadCache.delete(oldKey);total-=Number(old&&old.bytes||0);
+    }
   }
   return book;
 }

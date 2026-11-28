@@ -153,3 +153,23 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 | Large restore fails | Use a browser with `file.stream()`, or split backups |
 
 See [FAQ.md](FAQ.md) and [../dev/TESTING.md](../dev/TESTING.md).
+
+## 8. Dig for gems and the Research Guide
+
+While reading the Bible, tap a verse to open the verse toolbar. The diamond button on the left is **Dig for gems**:
+
+- If the Research Guide is not imported, the app asks you to import it first.
+- After import, the diamond lists the Research Guide references for that verse (article title + source line).
+- Tap a reference: if the target publication is imported it opens at the paragraph; otherwise the app shows the excerpt body packaged in the Research Guide.
+- The panel title opens the matching book page in the Research Guide and scrolls to that verse.
+
+The Research Guide can be imported in two ways:
+
+| Mode | Size | What works |
+|---|---|---|
+| Lean import | about 123MB | Reading, A–Z topics, book index, gem lookup |
+| Full import | about 273MB | Lean data plus the original JWPUB, exportable for sharing |
+
+A lean book is marked "Offline rebuild" and cannot be exported as a JWPUB. To share it, choose **Add original package…** in the book's Share menu and select the official file; export then works normally. **Remove original package** frees about 150MB without affecting reading or lookup.
+
+Files over 50MB ask whether to keep the original package before import; smaller files keep it by default. You can turn off **Keep original package for sharing** in Settings.
