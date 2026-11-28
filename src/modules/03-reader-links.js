@@ -1093,17 +1093,41 @@ async function bibleRangeHtml(bibleBook,range){
     try{const sourceHtml=await sourceBibleRangeHtml(bibleBook.id,first,last);if(sourceHtml)return {html:sourceHtml,data,reason:'source'}}
     catch(e){logDiag('warn','从原始包读取经文范围失败',{bookId:bibleBook.id,first,last,message:e&&e.message||String(e)})}
   }
+  const ki={key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)};
+  const cachePrefix=`${bibleBook.id}:${bibleBook.gen||''}:`;
+  const ids=[];
+  for(let id=first;id<=last;id++)ids.push(id);
+  const texts=new Map(),missing=[];
+  for(const id of ids){
+    const key=cachePrefix+id;
+    if(bibleVerseTextCache.has(key)){
+      const cached=bibleVerseTextCache.get(key);
+      bibleVerseTextCache.delete(key);bibleVerseTextCache.set(key,cached);
+      texts.set(id,cached);
+    }else missing.push(id);
+  }
+  for(let i=0;i<missing.length;i+=6){
+    await Promise.all(missing.slice(i,i+6).map(async id=>{
+      const rowIndex=data.verseIndex?.[id],row=rowIndex===undefined?null:data.verseRows?.[rowIndex];if(!row)return;
+      try{
+        const content=await decryptContent(bytes(row.content),ki);
+        texts.set(id,content);
+        const key=cachePrefix+id;
+        bibleVerseTextCache.set(key,content);
+        while(bibleVerseTextCache.size>BIBLE_VERSE_CACHE_MAX)bibleVerseTextCache.delete(bibleVerseTextCache.keys().next().value);
+      }catch(err){console.warn('经文解密失败',id,err)}
+    }));
+  }
   let html='';
-  for(let id=first;id<=last;id++){
+  for(const id of ids){
     const rowIndex=data.verseIndex?.[id],row=rowIndex===undefined?null:data.verseRows?.[rowIndex];if(!row)continue;
-    try{
-      const content=await decryptContent(bytes(row.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});
-      const label=String(row.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-      html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${content}</div>`;
-    }catch(err){console.warn('经文解密失败',id,err)}
+    const content=texts.get(id);if(content===undefined)continue;
+    const label=String(row.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+    html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${content}</div>`;
   }
   return {html,data,reason:html?'':'empty'};
 }
+try{if(window.__offlineLibrary)window.__offlineLibrary.bibleRangeDebug=bibleRangeHtml}catch(e){}
 function bibleRangeTitle(data,range){
   const name=data?chineseBibleBookName(data,range.book):`第${range.book}卷`;
   return `${name} ${range.chapter}:${range.verse}${range.endChapter!==range.chapter?`–${range.endChapter}:${range.endVerse}`:range.endVerse!==range.verse?`–${range.endVerse}`:''}`;

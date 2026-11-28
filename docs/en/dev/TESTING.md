@@ -66,6 +66,7 @@ Prepare at least:
 12. boxes, the end-of-article review box, `p.qu` study questions, `details` entries and `du-*` spacing/colour/border/width render as expected; a publication's own `<style>` does not affect anything outside its article.
 13. switching tabs in the reader and back never flashes a default or blank page; the tab returns directly to its last article and paragraph.
 14. answer fields are full width, two lines high and keep an even gap from the surrounding text; they grow as more lines are typed.
+15. a second click on the same scripture link no longer waits noticeably; repeated or overlapping ranges hit the cache; locking the app leaves no decrypted verse cache behind.
 
 ### Data
 
