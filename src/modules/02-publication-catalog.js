@@ -410,11 +410,11 @@ function activateTab(tab,reset,opts={}){
   if(readerOpen){
     const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
     storeReaderView(sourceTab,true);cancelReaderPositionRestore();
-    hideVerseActions();closeLinkPopover();if(!willRestore)clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
-    // A pending restore keeps the current article visible until showDoc swaps
-    // in the target page. Hiding it first made the section page flash through
-    // before the saved article appeared.
-    if(!willRestore){$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';}
+    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+    // Hide the old tab's article immediately. Keeping it visible while the
+    // target tab's article loaded made the old article look like part of the
+    // new tab and confused both the back history and the reading position.
+    $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
   }
   primarySection=tab;
   scheduleReaderCacheSave();
@@ -430,8 +430,6 @@ function activateTab(tab,reset,opts={}){
       if(ok)return;
       readerSessionTab=null;readerOriginSection=null;readerReturnTarget=null;readerReturnSection=null;
       $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
-      document.body.classList.remove('reader-restoring');
-      clearUrls();
       return renderSection().then(()=>{if(epoch===tabEpoch)window.scrollTo(0,navScroll[tab]||0)});
     });
   }

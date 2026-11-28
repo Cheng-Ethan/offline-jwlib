@@ -755,10 +755,6 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .publication-content .dc-icon-bgColor--red-600,.publication-content .dc-icon-bgColor--maroon-600{--pub-badge:var(--danger)}
 .publication-content .dc-icon-bgColor--gray-600{--pub-badge:var(--muted)}
 .publication-content :is(.dc-icon--music,.dc-icon--gem,.dc-icon--bible):not([class*="dc-icon-bgColor--"])::before{content:'';display:inline-block;width:1em;height:1em;margin-inline-end:.4em;vertical-align:-.12em;background:currentColor;-webkit-mask:var(--pub-glyph) center/contain no-repeat;mask:var(--pub-glyph) center/contain no-repeat}
-
-/* Keep the previous article quietly visible while a tab restore loads its saved page. */
-body.reader-restoring #readerBody{pointer-events:none}
-
 /* Answer fields: one note-like box for every publication. The wrapper keeps
    the same gap above and below, and every textarea starts two lines tall
    instead of collapsing to a single 38px row. */

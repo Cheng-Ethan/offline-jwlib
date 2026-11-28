@@ -49,25 +49,6 @@ const BOOK_LOAD_CACHE_MAX=3;
 // Parsed books are cached by total estimated size, not only by count, so
 // opening three large reference works cannot pin hundreds of megabytes.
 const BOOK_LOAD_CACHE_BYTES=64*1024*1024;
-// Bibles are kept separately: their parsed verse blobs are large, but a
-// scripture link should not reload and re-decrypt them on every tap.
-const bibleAuxCache=new Map();
-const BIBLE_AUX_CACHE_MAX=2;
-// Compact index + encrypted chapter bodies, not the duplicate verse blobs.
-const BIBLE_AUX_CACHE_BYTES=48*1024*1024;
-const bibleVerseTextCache=new Map();
-const BIBLE_VERSE_CACHE_MAX=3000;
-const bibleChapterHtmlCache=new Map();
-const BIBLE_CHAPTER_CACHE_MAX=8;
-const aesCryptoKeyCache=new WeakMap();
-function clearBibleCaches(){try{bibleAuxCache.clear();bibleVerseTextCache.clear();bibleChapterHtmlCache.clear()}catch(e){}}
-function clearBibleBookCaches(bookId){
-  const id=String(bookId);bibleAuxCache.delete(id);
-  const prefix=id+':';
-  for(const key of [...bibleVerseTextCache.keys()])if(key.startsWith(prefix))bibleVerseTextCache.delete(key);
-  for(const key of [...bibleChapterHtmlCache.keys()])if(key.startsWith(prefix))bibleChapterHtmlCache.delete(key);
-}
-function invalidateBookCaches(bookId){bookLoadCache.delete(String(bookId));clearBibleBookCaches(bookId)}
 
 const UI_LANGS={
  zh:{name:'中文',locale:'zh-CN',button:'中'},
@@ -735,7 +716,7 @@ async function wrapRawKey(raw,kek){const iv=randomBytes(12);const cipher=await c
 async function unwrapRawKey(wrapped,kek){const all=fromB64(wrapped);const iv=all.subarray(0,12),cipher=all.subarray(12);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},kek,cipher))}
 async function importVaultKey(raw){return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt'])}
 async function setVaultRaw(raw){vaultRawKey=new Uint8Array(raw);vaultKey=await importVaultKey(vaultRawKey)}
-function clearVaultKey(){if(vaultRawKey)vaultRawKey.fill(0);vaultKey=null;vaultRawKey=null;try{clearBibleCaches()}catch(e){}}
+function clearVaultKey(){if(vaultRawKey)vaultRawKey.fill(0);vaultKey=null;vaultRawKey=null}
 function normalizeRecovery(code){return String(code||'').toUpperCase().replace(/[^A-Z2-9]/g,'')}
 function generateRecovery(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const raw=randomBytes(48);let out='';for(let i=0;i<48;i++){out+=alphabet[raw[i]%alphabet.length];if(i%4===3&&i<47)out+='-'}return out}
 async function createVaultLock(password,timeout=5){
@@ -928,18 +909,8 @@ function hasWebCrypto(){try{return typeof crypto!=='undefined'&&crypto&&crypto.s
 async function sha256Digest(msg){if(hasWebCrypto()){try{return new Uint8Array(await crypto.subtle.digest('SHA-256',msg))}catch(e){}}return sha256Bytes(msg)}
 async function aesCbcDecryptData(blob,ki){
   if(hasWebCrypto()){
-    let keyPromise=aesCryptoKeyCache.get(ki.key);
-    if(!keyPromise){
-      keyPromise=crypto.subtle.importKey('raw',ki.key,{name:'AES-CBC'},false,['decrypt']);
-      aesCryptoKeyCache.set(ki.key,keyPromise);
-    }
-    try{
-      const key=await keyPromise;
-      return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CBC',iv:ki.iv},key,blob));
-    }catch(e){
-      aesCryptoKeyCache.delete(ki.key);
-      throw e;
-    }
+    const key=await crypto.subtle.importKey('raw',ki.key,{name:'AES-CBC'},false,['decrypt']);
+    return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CBC',iv:ki.iv},key,blob));
   }
   return aesCbcDecryptBytes(blob,ki.key,ki.iv);
 }
@@ -1232,7 +1203,6 @@ async function deleteBookSource(id){
     const db=await openSourceDB();
     await new Promise((res,rej)=>{const t=db.transaction('sources','readwrite');t.objectStore('sources').delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包删除事务被中止'))});
   }catch(e){}
-  try{closeSourceDbs()}catch(e){}
 }
 async function countBookSources(){
   try{const db=await openSourceDB();return await reqP(db.transaction('sources','readonly').objectStore('sources').count())}catch(e){return 0}
@@ -1246,8 +1216,8 @@ async function bookSourceTotalBytes(){
 }
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
-const sourceDbCache=new Map(),sourceDocCache=new Map(),sourceAssetCache=new Map(),sourceRangeCache=new Map();
-const SOURCE_DB_CACHE_MAX=1,SOURCE_DOC_CACHE_MAX=8,SOURCE_ASSET_CACHE_MAX=16,SOURCE_RANGE_CACHE_MAX=24;
+const sourceDbCache=new Map(),sourceDocCache=new Map(),sourceAssetCache=new Map();
+const SOURCE_DB_CACHE_MAX=1,SOURCE_DOC_CACHE_MAX=8,SOURCE_ASSET_CACHE_MAX=16;
 function sourceReadEnabled(){try{return localStorage.getItem('offlineLibrarySourceRead')==='1'}catch(e){return false}}
 function setSourceRead(on){try{localStorage.setItem('offlineLibrarySourceRead',on?'1':'0')}catch(e){}}
 function sourceFirstEnabled(){try{return lockEnabled()||localStorage.getItem('offlineLibrarySourceFirst')==='1'}catch(e){return false}}
@@ -1281,7 +1251,7 @@ async function stripBookDocHtml(bookId){
     changed++;
   }
   await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理正文事务被中止'))});
-  invalidateBookCaches(bookId);
+  bookLoadCache.delete(String(bookId));
   return changed;
 }
 function sourcePubMeta(db){
@@ -1430,7 +1400,7 @@ async function stripBookAuxHtml(bookId){
   for(const c of aux.commentaries||[]){if(c.html){c.html='';changed++}}
   for(const d of aux.datedTexts||[]){if(d.html){d.html='';changed++}}
   if(changed)await reqP(tx('bookAux','readwrite').put(aux));
-  invalidateBookCaches(bookId);
+  bookLoadCache.delete(String(bookId));
   return changed;
 }
 async function stripBibleContent(bookId){
@@ -1442,7 +1412,7 @@ async function stripBibleContent(bookId){
   if(data.keyHex){data.keyHex='';changed++}
   if(data.ivHex){data.ivHex='';changed++}
   if(changed)await reqP(tx('bookAux','readwrite').put(aux));
-  invalidateBookCaches(bookId);
+  bookLoadCache.delete(String(bookId));
   return changed;
 }
 async function stripAssets(bookId){
@@ -1593,10 +1563,6 @@ async function auditPlaintextBooks(force){
   return out;
 }
 async function sourceBibleRangeHtml(bookId,first,last){
-  const cacheKey=`bible-range:${bookId}:${first}:${last}`;
-  if(sourceRangeCache.has(cacheKey)){
-    const cached=sourceRangeCache.get(cacheKey);sourceRangeCache.delete(cacheKey);sourceRangeCache.set(cacheKey,cached);return cached;
-  }
   const {db,ki}=await openBookSourceDb(bookId);
   let verses=[],stmt=null;
   try{
@@ -1607,21 +1573,16 @@ async function sourceBibleRangeHtml(bookId,first,last){
     verses=rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
   }finally{try{stmt&&stmt.free()}catch(e){}}
 
-  const parts=new Array(verses.length);
-  for(let i=0;i<verses.length;i+=6){
-    await Promise.all(verses.slice(i,i+6).map(async (v,offset)=>{
-      const id=Number(pick(v,['BibleVerseId','Id'],0));
-      const blob=bytes(pick(v,['Content'],null));if(!blob)return;
-      try{
-        const text=(await decryptContentAny(blob,ki)).html;
-        const label=String(pick(v,['Label'],'')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-        parts[i+offset]=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${text}</div>`;
-      }catch(e){}
-    }));
+  let html='';
+  for(const v of verses){
+    const id=Number(pick(v,['BibleVerseId','Id'],0));
+    const blob=bytes(pick(v,['Content'],null));if(!blob)continue;
+    try{
+      const text=(await decryptContentAny(blob,ki)).html;
+      const label=String(pick(v,['Label'],'')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+      html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${text}</div>`;
+    }catch(e){}
   }
-  const html=parts.filter(Boolean).join('');
-  sourceRangeCache.set(cacheKey,html);
-  while(sourceRangeCache.size>SOURCE_RANGE_CACHE_MAX)sourceRangeCache.delete(sourceRangeCache.keys().next().value);
   return html;
 }
 async function sourceBibleChapterHtml(bookId,bookNum,chapter){
@@ -1657,7 +1618,7 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
 }
 function closeSourceDbs(){
   for(const e of sourceDbCache.values()){try{e.db.close()}catch(err){}}
-  sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();sourceRangeCache.clear();
+  sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
 }
 
 function dailyDateKey(offset,year){
@@ -1757,7 +1718,7 @@ async function persistBook(book){
   if(assets)for(const a of assets){const name=String(a.name);t.objectStore('bookAssets').put({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:a.blob});}
   if(hasAux)t.objectStore('bookAux').put(aux);
   await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('存储空间不足或数据库事务被中止'))});
-  invalidateBookCaches(id);
+  bookLoadCache.delete(String(id));
   try{await purgeOldGenerations(id,gen)}catch(e){console.warn('清理旧版本记录失败',e)}
   return meta;
 }
@@ -1896,48 +1857,10 @@ async function loadAssetsForHtml(bookId,gen,html){
   }
   return out;
 }
-function compactBibleAux(aux){
-  const data=aux&&aux.bibleData;if(!data)return aux;
-  const chapters=data.chapters||{};
-  const chapterCount=Object.keys(chapters).length;
-  const chapterRows=Array.isArray(data.chapterRows)?data.chapterRows:[];
-  if(!chapterCount||!chapterRows.length)return aux;
-  if(chapterRows.filter(row=>row&&row.content).length<chapterCount)return aux;
-  if(!(data.verseRows||[]).some(row=>row&&row.content))return aux;
-  // Chapter bodies already contain the same text as the verse rows; keep the
-  // verse labels/index but drop the duplicate encrypted blobs from memory.
-  const verseRows=(data.verseRows||[]).map(row=>row&&row.content?{...row,content:null}:row);
-  return {...aux,bibleData:{...data,verseRows}};
-}
-function bibleAuxSize(aux){
-  const data=aux&&aux.bibleData;if(!data)return 0;
-  let total=0;
-  for(const row of data.verseRows||[])total+=Number(row.content&&(row.content.byteLength||row.content.length)||0);
-  for(const row of data.chapterRows||[])total+=Number(row.content&&(row.content.byteLength||row.content.length)||0);
-  total+=Object.keys(data.verseIndex||{}).length*16;
-  total+=Object.keys(data.refs||{}).length*24;
-  return total;
-}
 async function loadBookAuxOnly(id){
   const meta=await getBookMeta(id)||await reqP(tx('books').get(id));
   if(!meta)return null;
-  const key=String(id);
-  const cached=bibleAuxCache.get(key);
-  if(cached&&String(cached.gen)===String(meta.gen)&&cached.aux&&cached.aux.bibleData){
-    bibleAuxCache.delete(key);bibleAuxCache.set(key,cached);
-    return {...meta,...cached.aux};
-  }
-  const aux=compactBibleAux(await getBookAux(id,meta.gen)||{});
-  if(aux.bibleData){
-    bibleAuxCache.delete(key);
-    bibleAuxCache.set(key,{gen:meta.gen,aux,bytes:bibleAuxSize(aux)});
-    let total=0;for(const entry of bibleAuxCache.values())total+=Number(entry.bytes||0);
-    while(bibleAuxCache.size>BIBLE_AUX_CACHE_MAX||(total>BIBLE_AUX_CACHE_BYTES&&bibleAuxCache.size>1)){
-      const [oldKey,old]=bibleAuxCache.entries().next().value;
-      if(oldKey===key&&bibleAuxCache.size===1)break;
-      bibleAuxCache.delete(oldKey);total-=Number(old&&old.bytes||0);
-    }
-  }
+  const aux=await getBookAux(id,meta.gen)||{};
   return {...meta,...aux};
 }
 async function findDocsByMeps(mepsId){return reqP(tx('bookDocs').index('byMeps').getAll(Number(mepsId)))}
@@ -1957,7 +1880,7 @@ async function touchedBookMeta(book,patch){
   await saveBookMeta(meta);
 }
 function deleteBookData(bookId){
-  invalidateBookCaches(bookId);
+  bookLoadCache.delete(String(bookId));
   return new Promise((res,rej)=>{
     const t=idb.transaction(['bookDocs','bookAssets'],'readwrite');
     const del=name=>{const idx=t.objectStore(name).index('byBook');const r=idx.openKeyCursor(IDBKeyRange.only(bookId));r.onsuccess=e=>{const c=e.target.result;if(c){t.objectStore(name).delete(c.primaryKey);c.continue();}};};
@@ -1974,7 +1897,7 @@ async function deleteBookRecord(bookId){
     t.objectStore('books').delete(bookId);t.objectStore('bookMeta').delete(bookId);t.objectStore('bookAux').delete(bookId);
     t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除事务被中止'));
   });
-  invalidateBookCaches(bookId);
+  bookLoadCache.delete(String(bookId));
 }
 // Re-importing a publication creates a new generation. Remove older document
 // and asset generations only after the new transaction has committed.

@@ -145,8 +145,6 @@ applyI18n()
 - 笔记边栏铅笔标记、选中经文/段落的整块高亮由 CSS 实现；点击已上色文字时 `showHighlightOutline()` 按视觉行合并为一个绝对定位圆角框。
 - 阅读器搜索范围由 `readerSearchScope` 控制：`publication` / `category` / `selected` / `all`。`searchScopeMetas()` 按 `categoryPath()` 和 `BOOK_CATEGORIES` 顺序排序后逐本遍历；`renderReaderSearchHits()` 按 `groupKey` 分组，每组默认显示 5 条，其余折叠。所选出版物 ID 保存在 `localStorage` 的 `offlineLibrarySearchSelectedBooks`。
 - 正文版式：官方 JWPUB 只带类名、不带样式表，`applyPublicationDesignClasses()` 在渲染时按实际出现的 `du-*` 类生成一次间距/字号/颜色/边框/宽度/浮动规则并缓存；`src/styles.css` 再补充附栏、末尾问答、研读问题、缩进、诗歌、脚注组和折叠条目；答案输入框统一为全宽、两行高、固定间距，并由 `setupAnswerFields()` 在输入时增高。出版物自带的 `<style>` 由 `applyPublicationStyles()` 用 `@scope` 限制在所属文章/面板内；不支持 `@scope` 的旧内核会放弃这段自定义样式，而不是让它影响整个应用。
-- 切换栏目：`showDoc()` 先在离屏构建新的正文，再一次性替换 `#article`、显示阅读器并写入保存的滚动位置；`restoreSectionView()` 在恢复期间保留旧文章并加 `reader-restoring` 禁止误触，避免栏目默认页或空白阅读器一闪而过。
-- 经文缓存：`bookLoadCache` 只缓存普通出版物；Bible 的 `bibleAuxCache` 只保留紧凑索引和章节密文（最多 2 本、上限约 48MB），逐节重复的 `verseRows` 密文在内存中丢弃；`bibleChapterHtmlCache` 缓存最近 8 章解密结果，`bibleVerseTextCache` 为缺少章节正文的旧书保留 3000 节 LRU，source-first 范围放在 `sourceRangeCache`；`aesCryptoKeyCache` 复用 `CryptoKey`。锁屏/清空密钥时 `clearBibleCaches()` 清掉明文。
 
 `cleanHtml()`（`00-core-db.js`）是正文进入 DOM 前的主要清洗器：
 

@@ -1,6 +1,5 @@
 async function openBook(id){
   const epoch=tabEpoch;
-  const previousBookId=currentBook&&currentBook.id;
   const readerWasOpen=$('reader').style.display==='block';
   if(readerWasOpen&&!readerHistoryRestoring)pushReaderHistory(historyTab());
   readerReturnSection=null;
@@ -8,6 +7,7 @@ async function openBook(id){
   const origin=readerWasOpen?(readerSessionTab||readerOriginSection||primarySection):primarySection;
   readerOriginSection=origin||null;
   readerSessionTab=origin||'home';
+  if(currentBook&&currentBook.id!==id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
   closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   currentBook=await loadBook(id);if(!currentBook||epoch!==tabEpoch)return;
@@ -24,12 +24,10 @@ async function openBook(id){
   const lastMatch=String(currentBook.lastDocId||'').match(/^bible-(\d+)-(\d+)$/);
   if(lastMatch){await openBibleChapterReader(id,Number(lastMatch[1]),Number(lastMatch[2]),0,primarySection);return;}
   currentIndex=Math.max(0,currentBook.docs.findIndex(d=>normId(d.id)===normId(currentBook.lastDocId)));
-  const ok=await showDoc();if(!ok||epoch!==tabEpoch)return;buildToc();
-  if(previousBookId&&String(previousBookId)!==String(id))clearUrls(previousBookId);
+  $('home').style.display='none';$('reader').style.display='block';const ok=await showDoc();if(!ok||epoch!==tabEpoch)return;buildToc();
 }
 async function openDocInBook(book,docId,anchor='',returnSection=null){
   const epoch=tabEpoch;
-  const previousBookId=currentBook&&currentBook.id;
   const readerWasOpen=$('reader').style.display==='block';
   // A link followed inside the reader belongs to the tab that is currently
   // reading, even if primarySection was changed by an earlier navigation.
@@ -39,6 +37,7 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   readerReturnTarget=null;
   readerOriginSection=origin;
   readerSessionTab=origin;
+  if(book&&currentBook&&currentBook.id!==book.id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
   closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   if(!book||book.id===undefined)return false;
@@ -48,9 +47,7 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   if(epoch!==tabEpoch)return false;
   currentBook=book;currentIndex=currentBook.docs.findIndex(d=>normId(d.id)===normId(docId));
   if(currentIndex<0)return false;
-  const ok=await showDoc(anchor);if(!ok||epoch!==tabEpoch)return false;buildToc();
-  if(previousBookId&&String(previousBookId)!==String(currentBook.id))clearUrls(previousBookId);
-  return true;
+  $('home').style.display='none';$('reader').style.display='block';const ok=await showDoc(anchor);if(!ok||epoch!==tabEpoch)return false;buildToc();return true;
 }
 let readerLangCache={key:'',at:0,list:[]};
 async function readerSiblingEditions(book){
@@ -257,13 +254,12 @@ async function restoreSectionView(tab){
   // that was being read in the other tab.
   readerSessionTab=tab;readerOriginSection=tab;
   readerHistoryRestoring=true;
-  document.body.classList.add('reader-restoring');
   try{
     if(m){ok=await openBibleChapterReader(v.bookId,Number(m[1]),Number(m[2]),0,tab)===true;}
     else{const book=(currentBook&&String(currentBook.id)===String(v.bookId))?currentBook:await loadBook(v.bookId);if(!book||epoch!==tabEpoch)return false;ok=await openDocInBook(book,v.docId,'',tab);}
   }finally{
     // A newer tab restore owns these globals now; do not clear them under it.
-    if(seq===sectionRestoreSeq){pendingReaderView=null;readerHistoryRestoring=false;document.body.classList.remove('reader-restoring')}
+    if(seq===sectionRestoreSeq){pendingReaderView=null;readerHistoryRestoring=false}
   }
   if(!ok||epoch!==tabEpoch||seq!==sectionRestoreSeq)return false;
   restoreReaderPosition(v,tab);
@@ -885,7 +881,9 @@ async function showDoc(anchor=''){
   // about to restore from, losing the paragraph the user was reading.
   const pendingView=pendingReaderView?{...pendingReaderView}:null;
   if(pendingView){readerRestoreActive=true;readerActiveView={...pendingView}}
-  const kind=readerKind(currentBook);
+  setReaderHeading(d);$('article').innerHTML='';
+  const kind=readerKind(currentBook);$('article').className='reader-kind-'+kind;$('article').dataset.publicationKind=kind;
+  document.body.classList.toggle('daily-reader',kind==='daily');
   let html=d.html;
   if(!html&&d.cipher){
     try{html=await ensureDocHtml(currentBook,d)}catch(e){logDiag('warn','解密文档失败',{bookId:currentBook.id,docId:d.id,message:e&&e.message||String(e)})}
@@ -903,14 +901,6 @@ async function showDoc(anchor=''){
   const hasHeading=!!content.querySelector('h1,h2,.documentTitle,.title');
   if(!hasHeading&&!d.bibleChapter&&(d.titleRich||d.title)){const head=document.createElement('header');head.className='reader-generated-heading';const h=document.createElement('h1');h.innerHTML=cleanInlineHtml(d.titleRich||safeText(d.title));head.appendChild(h);if(d.subtitleRich||d.subtitle){const sub=document.createElement('p');sub.className='reader-generated-subtitle';sub.innerHTML=cleanInlineHtml(d.subtitleRich||safeText(d.subtitle));head.appendChild(sub)}content.insertBefore(head,content.firstChild)}
   if(epoch!==tabEpoch)return false;
-  // Build the new page off-DOM, then swap it in one step. Keeping the previous
-  // article visible until the replacement is ready avoids a blank reader or a
-  // flash of the section page when switching tabs.
-  setReaderHeading(d);
-  $('article').className='reader-kind-'+kind;
-  $('article').dataset.publicationKind=kind;
-  document.body.classList.toggle('daily-reader',kind==='daily');
-  $('article').innerHTML='';
   $('article').appendChild(content);
   applyPublicationStyles(content,clean.styles);
   applyPublicationDesignClasses(content);
@@ -918,10 +908,6 @@ async function showDoc(anchor=''){
   applyFootnoteMarkers(content);
   applyPinyinDom($('article'));
   updateReaderLanguageButton();
-  $('home').style.display='none';$('reader').style.display='block';
-  // The reader must have layout before scrollTop can be applied; do it before
-  // the browser paints so a restored tab never flashes its top.
-  if(pendingView){try{$('readerBody').scrollTop=Math.max(0,Number(pendingView.scrollTop||0))}catch(e){}}
   await applyHighlightsForDoc(currentBook.id,d.id);
   await applyVerseNotesForDoc(currentBook.id,d.id);
   await applyBlockNotesForDoc(currentBook.id,d.id);
@@ -1073,74 +1059,11 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   readerReturnSection=section;
   bibleMode=false;setBibleToolbar(false);
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  showReaderNav(section);
+  $('home').style.display='none';$('reader').style.display='block';showReaderNav(section);
   const ok=await showDoc();if(!ok||epoch!==tabEpoch)return false;buildToc();
-  if(sourceBook&&String(sourceBook.id)!==String(bookId))clearUrls(sourceBook.id);
   if(verse){try{const target=$('article').querySelector(`[id^="v${bookNum}-${chapter}-${verse}-"]`);if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))}catch(e){}}
   bibleMode=true;setBibleToolbar(true);
   return true;
-}
-function bibleRangeHtmlFromChapter(chapterHtml,data,book,chapter,fromVerse,toVerse){
-  const doc=new DOMParser().parseFromString(String(chapterHtml||''),'text/html');
-  const parts=new Map();
-  const nodes=[...doc.querySelectorAll('.v')];
-  for(const node of nodes){
-    const m=new RegExp('^v'+book+'-'+chapter+'-(\\d+)').exec(node.id||'');
-    let num=m?Number(m[1]):0;
-    if(!num){const label=node.querySelector('.vl,.cl');const n=parseInt(String(label&&label.textContent||''),10);if(Number.isFinite(n))num=n}
-    if(!num||num<fromVerse||num>toVerse)continue;
-    node.querySelectorAll('.vl,.cl,.tt,script,style').forEach(n=>n.remove());
-    const inner=node.innerHTML;
-    if(!inner)continue;
-    if(!parts.has(num))parts.set(num,[]);
-    parts.get(num).push(inner);
-  }
-  if(!parts.size){
-    // A chapter without verse spans falls back to plain text.
-    for(const verse of versesFromChapterHtml(chapterHtml)){
-      if(verse.v>=fromVerse&&verse.v<=toVerse&&verse.text)parts.set(verse.v,[safeText(verse.text)]);
-    }
-  }
-  if(!parts.size)return '';
-  const out=[];
-  for(const [v,chunks] of [...parts.entries()].sort((a,b)=>a[0]-b[0])){
-    const id=resolveBibleVerseId(data,book,chapter,v);
-    const rowIndex=id!==undefined?data.verseIndex?.[id]:undefined;
-    const label=String(rowIndex!==undefined&&data.verseRows?.[rowIndex]?.label||v).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()||String(v);
-    out.push(`<div class="bible-verse" data-bible-verse="${id!==undefined?id:''}"><sup>${safeText(label)}</sup> ${chunks.join(' ')}</div>`);
-  }
-  return out.join('');
-}
-async function bibleVerseRowsHtml(data,ids,ki,cachePrefix){
-  const texts=new Map(),missing=[];
-  for(const id of ids){
-    const key=cachePrefix+id;
-    if(bibleVerseTextCache.has(key)){
-      const cached=bibleVerseTextCache.get(key);
-      bibleVerseTextCache.delete(key);bibleVerseTextCache.set(key,cached);
-      texts.set(id,cached);
-    }else missing.push(id);
-  }
-  for(let i=0;i<missing.length;i+=6){
-    await Promise.all(missing.slice(i,i+6).map(async id=>{
-      const rowIndex=data.verseIndex?.[id],row=rowIndex===undefined?null:data.verseRows?.[rowIndex];if(!row||!row.content)return;
-      try{
-        const content=await decryptContent(bytes(row.content),ki);
-        texts.set(id,content);
-        const key=cachePrefix+id;
-        bibleVerseTextCache.set(key,content);
-        while(bibleVerseTextCache.size>BIBLE_VERSE_CACHE_MAX)bibleVerseTextCache.delete(bibleVerseTextCache.keys().next().value);
-      }catch(err){console.warn('经文解密失败',id,err)}
-    }));
-  }
-  let html='';
-  for(const id of ids){
-    const rowIndex=data.verseIndex?.[id],row=rowIndex===undefined?null:data.verseRows?.[rowIndex];if(!row)continue;
-    const content=texts.get(id);if(content===undefined)continue;
-    const label=String(row.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-    html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${content}</div>`;
-  }
-  return html;
 }
 async function bibleRangeHtml(bibleBook,range){
   if(!bibleBook.bibleData){const aux=await loadBookAuxOnly(bibleBook.id);if(aux)bibleBook={...bibleBook,...aux};}
@@ -1155,56 +1078,17 @@ async function bibleRangeHtml(bibleBook,range){
     try{const sourceHtml=await sourceBibleRangeHtml(bibleBook.id,first,last);if(sourceHtml)return {html:sourceHtml,data,reason:'source'}}
     catch(e){logDiag('warn','从原始包读取经文范围失败',{bookId:bibleBook.id,first,last,message:e&&e.message||String(e)})}
   }
-  const ki={key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)};
-  const cachePrefix=`${bibleBook.id}:${bibleBook.gen||''}:`;
-  const spans=[];
-  if(range.chapter===range.endChapter)spans.push([range.chapter,range.verse,range.endVerse]);
-  else{
-    spans.push([range.chapter,range.verse,Number.MAX_SAFE_INTEGER]);
-    for(let c=range.chapter+1;c<range.endChapter;c++)spans.push([c,1,Number.MAX_SAFE_INTEGER]);
-    spans.push([range.endChapter,1,range.endVerse]);
+  let html='';
+  for(let id=first;id<=last;id++){
+    const rowIndex=data.verseIndex?.[id],row=rowIndex===undefined?null:data.verseRows?.[rowIndex];if(!row)continue;
+    try{
+      const content=await decryptContent(bytes(row.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});
+      const label=String(row.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+      html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${content}</div>`;
+    }catch(err){console.warn('经文解密失败',id,err)}
   }
-  const htmlParts=[];
-  for(const [chapter,fromVerse,toVerse] of spans){
-    const key=`${range.book}:${chapter}`;
-    const idx=data.chapterIndex?.[key];
-    const row=idx!==undefined?data.chapterRows?.[idx]:null;
-    let chapterHtml='';
-    if(row&&row.content){
-      const chapterKey=cachePrefix+'ch:'+chapter;
-      if(bibleChapterHtmlCache.has(chapterKey)){
-        chapterHtml=bibleChapterHtmlCache.get(chapterKey);
-        bibleChapterHtmlCache.delete(chapterKey);bibleChapterHtmlCache.set(chapterKey,chapterHtml);
-      }else{
-        try{
-          chapterHtml=await decryptContent(bytes(row.content),ki);
-          bibleChapterHtmlCache.set(chapterKey,chapterHtml);
-          while(bibleChapterHtmlCache.size>BIBLE_CHAPTER_CACHE_MAX)bibleChapterHtmlCache.delete(bibleChapterHtmlCache.keys().next().value);
-        }catch(err){console.warn('经文解密失败',chapter,err)}
-      }
-    }
-    if(chapterHtml){
-      const part=bibleRangeHtmlFromChapter(chapterHtml,data,range.book,chapter,fromVerse,toVerse);
-      if(part){htmlParts.push(part);continue}
-    }
-    // Chapter body missing: decrypt the individual verse rows for this chapter.
-    const ch=data.chapters?.[key];
-    let lo=ch?Number(ch.firstVerseId):NaN,hi=ch?Number(ch.lastVerseId):NaN;
-    if(Number.isFinite(lo)&&Number.isFinite(hi)&&hi>=lo&&hi-lo<300){
-      const wantedFirst=resolveBibleVerseId(data,range.book,chapter,fromVerse);
-      const wantedLast=toVerse===Number.MAX_SAFE_INTEGER?hi:resolveBibleVerseId(data,range.book,chapter,toVerse);
-      if(wantedFirst!==undefined)lo=Math.max(lo,wantedFirst);
-      if(wantedLast!==undefined)hi=Math.min(hi,wantedLast);
-      const ids=[];
-      for(let id=lo;id<=hi;id++)ids.push(id);
-      const part=await bibleVerseRowsHtml(data,ids,ki,cachePrefix);
-      if(part)htmlParts.push(part);
-    }
-  }
-  const html=htmlParts.join('');
   return {html,data,reason:html?'':'empty'};
 }
-try{if(window.__offlineLibrary){window.__offlineLibrary.bibleRangeDebug=bibleRangeHtml;window.__offlineLibrary.bookAuxDebug=loadBookAuxOnly;window.__offlineLibrary.compactBibleAuxDebug=compactBibleAux}}catch(e){}
 function bibleRangeTitle(data,range){
   const name=data?chineseBibleBookName(data,range.book):`第${range.book}卷`;
   return `${name} ${range.chapter}:${range.verse}${range.endChapter!==range.chapter?`–${range.endChapter}:${range.endVerse}`:range.endVerse!==range.verse?`–${range.endVerse}`:''}`;
@@ -3182,7 +3066,7 @@ $('article').addEventListener('click',e=>{
 });
 $('article').addEventListener('click',async e=>{const mark=e.target.closest&&e.target.closest('.hl-note-mark');if(mark){const hlId=mark.dataset.hlId,noteId=mark.dataset.noteId;if(!hlId&&!noteId)return;e.preventDefault();e.stopPropagation();if(noteId)await openVerseNote(noteId);else await openHighlightNote(hlId);return}const span=e.target.closest&&e.target.closest('.hl');if(!span)return;e.preventDefault();e.stopPropagation();await showHighlightActions(span,span.dataset.hlId);},true);
 ['touchstart','wheel','pointerdown'].forEach(ev=>$('readerBody').addEventListener(ev,()=>{readerRestoreToken++;readerRestoreActive=false},{passive:true}));
-$('readerBody').addEventListener('scroll',()=>{if($('reader').style.display!=='block')return;if(!currentBook||currentIndex<0)return;if(readerRestoreActive||readerHistoryRestoring||pendingReaderView)return;const tab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;if(tab&&sectionViews[tab]){sectionViews[tab].scrollTop=Number($('readerBody').scrollTop||0);sectionViews[tab].pid='';sectionViews[tab].anchorOffset=0;sectionViews[tab].blockIndex=-1;scheduleReaderCacheSave()}if(bibleMode)return;const now=Date.now();if(now-historyWriteAt<1200)return;historyWriteAt=now;const d=currentBook.docs[currentIndex];if(d)recordHistory(currentBook,d,$('readerBody').scrollTop).catch(()=>{})},{passive:true});
+$('readerBody').addEventListener('scroll',()=>{if($('reader').style.display!=='block')return;if(!currentBook||currentIndex<0)return;if(readerRestoreActive)return;const tab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;if(tab&&sectionViews[tab]){sectionViews[tab].scrollTop=Number($('readerBody').scrollTop||0);sectionViews[tab].pid='';sectionViews[tab].anchorOffset=0;sectionViews[tab].blockIndex=-1;scheduleReaderCacheSave()}if(bibleMode)return;const now=Date.now();if(now-historyWriteAt<1200)return;historyWriteAt=now;const d=currentBook.docs[currentIndex];if(d)recordHistory(currentBook,d,$('readerBody').scrollTop).catch(()=>{})},{passive:true});
 const handleLinkPanelClick=async e=>{const fn=e.target.closest&&e.target.closest('.fn[data-fnid]');if(fn){e.preventDefault();e.stopPropagation();await showFootnote(fn);return}await handleLinkedContentClick(e,{inPopover:true})};
 $('linkPopoverBody').addEventListener('click',handleLinkPanelClick);
 const _readerSidePanelBody=$('readerSidePanelBody');if(_readerSidePanelBody)_readerSidePanelBody.addEventListener('click',handleLinkPanelClick);
