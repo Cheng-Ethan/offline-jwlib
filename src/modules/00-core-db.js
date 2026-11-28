@@ -53,15 +53,19 @@ const BOOK_LOAD_CACHE_BYTES=64*1024*1024;
 // scripture link should not reload and re-decrypt them on every tap.
 const bibleAuxCache=new Map();
 const BIBLE_AUX_CACHE_MAX=2;
-const BIBLE_AUX_CACHE_BYTES=96*1024*1024;
+// Compact index + encrypted chapter bodies, not the duplicate verse blobs.
+const BIBLE_AUX_CACHE_BYTES=48*1024*1024;
 const bibleVerseTextCache=new Map();
 const BIBLE_VERSE_CACHE_MAX=3000;
+const bibleChapterHtmlCache=new Map();
+const BIBLE_CHAPTER_CACHE_MAX=8;
 const aesCryptoKeyCache=new WeakMap();
-function clearBibleCaches(){try{bibleAuxCache.clear();bibleVerseTextCache.clear()}catch(e){}}
+function clearBibleCaches(){try{bibleAuxCache.clear();bibleVerseTextCache.clear();bibleChapterHtmlCache.clear()}catch(e){}}
 function clearBibleBookCaches(bookId){
   const id=String(bookId);bibleAuxCache.delete(id);
   const prefix=id+':';
   for(const key of [...bibleVerseTextCache.keys()])if(key.startsWith(prefix))bibleVerseTextCache.delete(key);
+  for(const key of [...bibleChapterHtmlCache.keys()])if(key.startsWith(prefix))bibleChapterHtmlCache.delete(key);
 }
 function invalidateBookCaches(bookId){bookLoadCache.delete(String(bookId));clearBibleBookCaches(bookId)}
 
@@ -1892,6 +1896,19 @@ async function loadAssetsForHtml(bookId,gen,html){
   }
   return out;
 }
+function compactBibleAux(aux){
+  const data=aux&&aux.bibleData;if(!data)return aux;
+  const chapters=data.chapters||{};
+  const chapterCount=Object.keys(chapters).length;
+  const chapterRows=Array.isArray(data.chapterRows)?data.chapterRows:[];
+  if(!chapterCount||!chapterRows.length)return aux;
+  if(chapterRows.filter(row=>row&&row.content).length<chapterCount)return aux;
+  if(!(data.verseRows||[]).some(row=>row&&row.content))return aux;
+  // Chapter bodies already contain the same text as the verse rows; keep the
+  // verse labels/index but drop the duplicate encrypted blobs from memory.
+  const verseRows=(data.verseRows||[]).map(row=>row&&row.content?{...row,content:null}:row);
+  return {...aux,bibleData:{...data,verseRows}};
+}
 function bibleAuxSize(aux){
   const data=aux&&aux.bibleData;if(!data)return 0;
   let total=0;
@@ -1910,7 +1927,7 @@ async function loadBookAuxOnly(id){
     bibleAuxCache.delete(key);bibleAuxCache.set(key,cached);
     return {...meta,...cached.aux};
   }
-  const aux=await getBookAux(id,meta.gen)||{};
+  const aux=compactBibleAux(await getBookAux(id,meta.gen)||{});
   if(aux.bibleData){
     bibleAuxCache.delete(key);
     bibleAuxCache.set(key,{gen:meta.gen,aux,bytes:bibleAuxSize(aux)});
