@@ -2646,7 +2646,7 @@ $('article').addEventListener('click',async e=>{
     else await showBlockInfo(marker.closest('p,li,blockquote,[data-pid]')||marker);
     return;
   }
-  if(num){e.preventDefault();e.stopPropagation();await showBibleVerseRefs(num);return}
+  if(num){e.preventDefault();e.stopPropagation();const region=num.closest('.v,.bible-verse')||num;showVerseActions(region,pointLineRect(e.clientX,e.clientY,null));return}
 },true);
 $('article').addEventListener('click',handleLinkedContentClick);
 $('article').addEventListener('click',e=>{
