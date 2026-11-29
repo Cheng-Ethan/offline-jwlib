@@ -1528,6 +1528,7 @@ async function loadReaderCache(){
   readerCacheLoaded=true;
 }
 const bookLoadCache=new Map();
+let allBooksCache=null;
 const BOOK_LOAD_CACHE_MAX=3;
 // Parsed books are cached by total estimated size, not only by count, so
 // opening three large reference works cannot pin hundreds of megabytes.
@@ -2257,7 +2258,7 @@ async function wrapRawKey(raw,kek){const iv=randomBytes(12);const cipher=await c
 async function unwrapRawKey(wrapped,kek){const all=fromB64(wrapped);const iv=all.subarray(0,12),cipher=all.subarray(12);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv},kek,cipher))}
 async function importVaultKey(raw){return crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt'])}
 async function setVaultRaw(raw){vaultRawKey=new Uint8Array(raw);vaultKey=await importVaultKey(vaultRawKey)}
-function clearVaultKey(){if(vaultRawKey)vaultRawKey.fill(0);vaultKey=null;vaultRawKey=null}
+function clearVaultKey(){if(vaultRawKey)vaultRawKey.fill(0);vaultKey=null;vaultRawKey=null;allBooksCache=null}
 function normalizeRecovery(code){return String(code||'').toUpperCase().replace(/[^A-Z2-9]/g,'')}
 function generateRecovery(){const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const raw=randomBytes(48);let out='';for(let i=0;i<48;i++){out+=alphabet[raw[i]%alphabet.length];if(i%4===3&&i<47)out+='-'}return out}
 async function createVaultLock(password,timeout=5){
@@ -2598,6 +2599,7 @@ async function deleteTagCascade(id){
 // the old `books` store is retained as a lightweight compatibility mirror.
 async function getBookMeta(id){return openUserRecord('bookMeta',await reqP(tx('bookMeta').get(id)))}
 async function allBooks(){
+  if(allBooksCache)return allBooksCache;
   await ensureDatabase();
   await ensureMigrated();
   const metas=await reqP(tx('bookMeta').getAll());
@@ -2612,14 +2614,21 @@ async function allBooks(){
     try{books.push(await openUserRecord('bookMeta',meta))}
     catch(e){logDiag('warn','跳过无法读取的出版物元数据',{id:meta&&meta.id,message:e&&e.message||String(e)})}
   }
+  allBooksCache=books;
   return books;
 }
+function invalidateAllBooksCache(){allBooksCache=null}
 async function saveBookMeta(meta){
   if(!meta||meta.id===undefined)return;
   const sealed=await sealUserRecord('bookMeta',meta);
   const t=idb.transaction(['bookMeta','books'],'readwrite');
   t.objectStore('bookMeta').put(sealed);t.objectStore('books').put(sealed);
   await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('数据库事务被中止'))});
+  if(allBooksCache){
+    const i=allBooksCache.findIndex(b=>String(b&&b.id)===String(meta.id));
+    if(i>=0)allBooksCache[i]={...allBooksCache[i],...meta};
+    else allBooksCache.push({...meta});
+  }
 }
 async function getBookAux(id,gen){
   const a=await reqP(tx('bookAux').get(id));
@@ -3495,6 +3504,7 @@ async function cleanupOrphanedData(){
 }
 function deleteBookData(bookId){
   bookLoadCache.delete(String(bookId));
+  if(allBooksCache)allBooksCache=allBooksCache.filter(b=>String(b&&b.id)!==String(bookId));
   return new Promise((res,rej)=>{
     const t=idb.transaction(['bookDocs','bookAssets'],'readwrite');
     const del=name=>{const idx=t.objectStore(name).index('byBook');const r=idx.openKeyCursor(IDBKeyRange.only(bookId));r.onsuccess=e=>{const c=e.target.result;if(c){t.objectStore(name).delete(c.primaryKey);c.continue();}};};
@@ -3512,6 +3522,7 @@ async function deleteBookRecord(bookId){
     t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除事务被中止'));
   });
   bookLoadCache.delete(String(bookId));
+  if(allBooksCache)allBooksCache=allBooksCache.filter(b=>String(b&&b.id)!==String(bookId));
 }
 // Re-importing a publication creates a new generation. Remove older document
 // and asset generations only after the new transaction has committed.
