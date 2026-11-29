@@ -101,7 +101,8 @@ async function readJwpubIdentity(file){
       year:pub.year,
       issue:pub.issue,
       lang:pub.lang,
-      fileName:(file&&file.name)||''
+      fileName:(file&&file.name)||'',
+      dbFileName:String(mp.fileName||'')
     };
   }finally{try{db.close()}catch(e){}}
 }
@@ -148,7 +149,7 @@ async function parseJwpub(file,onProgress,opts){
   if(!window.JSZip)throw new Error('内置 PUB 压缩包组件未能加载，请重新打开完整的单文件 HTML。');
   if(!window.initSqlJs)throw new Error('SQLite 组件未能加载，请重新打开完整的单文件 HTML。');
   onProgress('正在读取 PUB 压缩包…');
-  if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
+  if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
   const outer=await loadJwpubArchive(file);
   const manifestFile=outer.file('manifest.json');
   if(!manifestFile)throw new Error('找不到 manifest.json；这可能不是标准 PUB 文件。');

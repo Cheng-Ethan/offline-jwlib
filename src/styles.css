@@ -621,7 +621,7 @@ body.daily-reader .bottom-tools{display:none!important}
 .lock-error{min-height:20px;color:var(--danger);font-size:12px;line-height:1.4}
 .lock-box .btn{width:100%;padding:12px}
 .lock-recovery-code{font:700 18px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;word-break:break-all;background:#f4f6f8;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;user-select:text}
-#confirmModal,#modal{z-index:200010}
+#modal{z-index:200010}#confirmModal{z-index:200030}#choiceModal{z-index:200040}
 .lock-warn{position:relative;color:#a9720b;background:#fff3d6}
 .lock-warn svg{display:block}
 .lock-warn-count{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#c9861a;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center}
@@ -648,7 +648,7 @@ body.daily-reader .bottom-tools{display:none!important}
 .dig-ref>a{font-weight:600;text-decoration:none}
 .dig-ref>a:hover{text-decoration:underline}
 .dig-caption{color:var(--muted);font-size:.82em;line-height:1.45;margin-top:.1em}
-#choiceModal{z-index:200020}
+#choiceModal{z-index:200040}
 
 /* 图片查看器：点按正文图片全屏显示，支持旋转、双指缩放、拖动和双击放大。 */
 #article .publication-content img{cursor:zoom-in}

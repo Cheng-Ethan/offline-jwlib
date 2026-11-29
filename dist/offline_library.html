@@ -630,7 +630,7 @@ body.daily-reader .bottom-tools{display:none!important}
 .lock-error{min-height:20px;color:var(--danger);font-size:12px;line-height:1.4}
 .lock-box .btn{width:100%;padding:12px}
 .lock-recovery-code{font:700 18px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;word-break:break-all;background:#f4f6f8;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;user-select:text}
-#confirmModal,#modal{z-index:200010}
+#modal{z-index:200010}#confirmModal{z-index:200030}#choiceModal{z-index:200040}
 .lock-warn{position:relative;color:#a9720b;background:#fff3d6}
 .lock-warn svg{display:block}
 .lock-warn-count{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#c9861a;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center}
@@ -657,7 +657,7 @@ body.daily-reader .bottom-tools{display:none!important}
 .dig-ref>a{font-weight:600;text-decoration:none}
 .dig-ref>a:hover{text-decoration:underline}
 .dig-caption{color:var(--muted);font-size:.82em;line-height:1.45;margin-top:.1em}
-#choiceModal{z-index:200020}
+#choiceModal{z-index:200040}
 
 /* 图片查看器：点按正文图片全屏显示，支持旋转、双指缩放、拖动和双击放大。 */
 #article .publication-content img{cursor:zoom-in}
@@ -1856,8 +1856,8 @@ Object.assign(I18N.en,{
 Object.assign(I18N.ja,{
  '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
 });
-Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry'});
-Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行'});
+Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file'});
+Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル'});
 Object.assign(I18N.en,{
  '查看图片':'View image','缩小':'Zoom out','放大':'Zoom in','适应屏幕':'Fit to screen','双指缩放 · 拖动移动 · 双击放大':'Pinch to zoom · Drag to move · Double-tap to zoom'
 });
@@ -3772,7 +3772,8 @@ async function readJwpubIdentity(file){
       year:pub.year,
       issue:pub.issue,
       lang:pub.lang,
-      fileName:(file&&file.name)||''
+      fileName:(file&&file.name)||'',
+      dbFileName:String(mp.fileName||'')
     };
   }finally{try{db.close()}catch(e){}}
 }
@@ -3819,7 +3820,7 @@ async function parseJwpub(file,onProgress,opts){
   if(!window.JSZip)throw new Error('内置 PUB 压缩包组件未能加载，请重新打开完整的单文件 HTML。');
   if(!window.initSqlJs)throw new Error('SQLite 组件未能加载，请重新打开完整的单文件 HTML。');
   onProgress('正在读取 PUB 压缩包…');
-  if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
+  if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
   const outer=await loadJwpubArchive(file);
   const manifestFile=outer.file('manifest.json');
   if(!manifestFile)throw new Error('找不到 manifest.json；这可能不是标准 PUB 文件。');
@@ -8916,16 +8917,21 @@ async function importFiles(files,opts={}){
    const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
    const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
    let keepSource=keepSourceEnabled(),derived=false;
+   const fileIdentity=()=>{
+     const title=ident&&(ident.displayTitle||ident.title)||'';
+     const db=ident&&ident.dbFileName||'';
+     return `${t('原始文件')}：${f.name}${title?`\n${t('资料名称')}：${title}`:''}${db?`\n${t('数据库文件')}：${db}`:''}`;
+   };
    const askIndexChoice=async()=>{
-     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
-     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
    };
    if(isIndex&&big){
      const choice=await askIndexChoice();
      if(!choice||choice==='cancel'){skipped.push(`${(ident&&ident.displayTitle)||f.name}（${f.name}）`);continue}
      keepSource=choice==='full';derived=!keepSource;
    }else if(big&&keepSource&&!isIndex){
-     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
+     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
    b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource});

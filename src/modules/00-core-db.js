@@ -381,8 +381,8 @@ Object.assign(I18N.en,{
 Object.assign(I18N.ja,{
  '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
 });
-Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry'});
-Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行'});
+Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file'});
+Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル'});
 Object.assign(I18N.en,{
  '查看图片':'View image','缩小':'Zoom out','放大':'Zoom in','适应屏幕':'Fit to screen','双指缩放 · 拖动移动 · 双击放大':'Pinch to zoom · Drag to move · Double-tap to zoom'
 });
