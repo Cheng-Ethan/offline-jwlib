@@ -6897,6 +6897,47 @@ function wrapHighlight(block,start,end,id,color){
   }
   return true;
 }
+function highlightBlockForSegment(seg,content,blocks){
+  if(!seg)return null;
+  content=content||hlRoot();
+  if(!content)return null;
+  if(seg.pid){
+    try{const block=content.querySelector('[data-pid="'+CSS.escape(String(seg.pid))+'"]');if(block)return block}catch(e){}
+  }
+  if(Number.isFinite(Number(seg.blockIndex)))return (blocks||hlBlocks(content))[Number(seg.blockIndex)]||null;
+  return null;
+}
+// A selection can cover several lines of one verse or several paragraphs.
+// Keep one highlight record but store one offset range per visual block so the
+// colour is restored exactly after reopening the publication.
+function highlightSegmentsForRange(range){
+  const content=hlRoot();if(!content||!range)return [];
+  const blocks=hlBlocks(content);
+  const startBlock=hlBlockForNode(range.startContainer),endBlock=hlBlockForNode(range.endContainer);
+  if(!startBlock||!endBlock)return [];
+  const startIndex=blocks.indexOf(startBlock),endIndex=blocks.indexOf(endBlock);
+  if(startIndex<0||endIndex<0)return [];
+  const first=Math.min(startIndex,endIndex),last=Math.max(startIndex,endIndex);
+  const picked=blocks.slice(first,last+1).filter(block=>{try{return range.intersectsNode(block)}catch(e){return false}});
+  // A block can contain another selected block (for example li > p). Keep the
+  // inner block only, otherwise its text would be wrapped twice.
+  const selected=picked.filter(block=>!picked.some(other=>other!==block&&block.contains(other)));
+  const segments=[];
+  for(const block of selected){
+    const text=visibleText(block);
+    let start=block===startBlock?offsetInBlock(block,range.startContainer,range.startOffset):0;
+    let end=block===endBlock?offsetInBlock(block,range.endContainer,range.endOffset):text.length;
+    if(start===null)start=0;
+    if(end===null)end=text.length;
+    start=Math.max(0,Math.min(start,text.length));
+    end=Math.max(0,Math.min(end,text.length));
+    if(end<=start)continue;
+    const quote=text.slice(start,end);
+    if(!quote.trim())continue;
+    segments.push({pid:block.getAttribute('data-pid')||'',blockIndex:blocks.indexOf(block),startOffset:start,endOffset:end,quote});
+  }
+  return segments;
+}
 function gutterHost(el){
   if(!el)return null;
   if(el.closest){
@@ -6989,6 +7030,21 @@ async function applyHighlightsForDoc(bookId,docId){
   const blocks=hlBlocks(content);
   list.sort((a,b)=>Number(a.blockIndex||0)-Number(b.blockIndex||0)||Number(a.startOffset||0)-Number(b.startOffset||0));
   for(const h of list){
+    if(Array.isArray(h.segments)&&h.segments.length){
+      for(const seg of h.segments){
+        const block=highlightBlockForSegment(seg,content,blocks);if(!block)continue;
+        const text=visibleText(block);let start=Number(seg.startOffset||0),end=Number(seg.endOffset||0);
+        if(!seg.quote||text.slice(start,end)!==seg.quote){
+          const idx=seg.quote?text.indexOf(seg.quote,Math.max(0,start-30)): -1;
+          const idx2=idx<0&&seg.quote?text.indexOf(seg.quote): -1;
+          if(idx<0&&idx2<0)continue;
+          start=idx>=0?idx:idx2;end=start+seg.quote.length;
+        }
+        wrapHighlight(block,start,end,h.id,h.color);
+      }
+      if(h.noteId){const n=await getOne('notes',h.noteId);if(n)addNoteMarker(h.id)}
+      continue;
+    }
     let block=null;
     if(h.pid){try{block=content.querySelector('[data-pid="'+CSS.escape(String(h.pid))+'"]')}catch(e){}}
     if(!block&&Number.isFinite(Number(h.blockIndex)))block=blocks[Number(h.blockIndex)];
@@ -7646,23 +7702,22 @@ async function clearHighlight(id){
 async function createHighlightFromRange(range,color){
   if(!currentBook||currentIndex<0)return;
   const d=currentBook.docs[currentIndex];if(!d)return;
-  const startBlock=hlBlockForNode(range.startContainer),endBlock=hlBlockForNode(range.endContainer);
-  if(!startBlock||startBlock!==endBlock){say('高亮范围','请在同一段文字内选择需要高亮的内容。');return}
-  const existing=[...startBlock.querySelectorAll('.hl')];
+  const content=hlRoot();if(!content)return;
+  const segments=highlightSegmentsForRange(range);
+  if(!segments.length)return;
+  const existing=[...content.querySelectorAll('.hl')];
   try{if(existing.some(el=>range.intersectsNode(el))){say('已有高亮','这个范围已经有高亮。');return}}catch(e){}
-  const blockText=visibleText(startBlock);
-  let start=offsetInBlock(startBlock,range.startContainer,range.startOffset);
-  let end=offsetInBlock(startBlock,range.endContainer,range.endOffset);
-  if(start===null||end===null||end<=start){
-    const q=plainTextFromRange(range).replace(/\s+/g,' ').trim();
-    if(!q)return;const i=blockText.indexOf(q);if(i<0)return;start=i;end=i+q.length;
-  }
-  const quote=blockText.slice(start,end);
-  if(!quote.trim())return;
-  const content=hlRoot();
-  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:startBlock.getAttribute('data-pid')||'',blockIndex:hlBlocks(content).indexOf(startBlock),startOffset:start,endOffset:end,quote,color:color||'#ffe58a',noteId:null,createdAt:Date.now()};
+  const first=segments[0],last=segments[segments.length-1];
+  const quote=segments.map(s=>s.quote).join(' ').replace(/\s+/g,' ').trim();
+  if(!quote)return;
+  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||'#ffe58a',noteId:null,createdAt:Date.now()};
+  if(segments.length>1)h.segments=segments;
   try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
-  wrapHighlight(startBlock,start,end,h.id,h.color);
+  const blocks=hlBlocks(content);
+  for(const seg of segments){
+    const block=highlightBlockForSegment(seg,content,blocks);
+    if(block)wrapHighlight(block,seg.startOffset,seg.endOffset,h.id,h.color);
+  }
   hideHighlightToolbar();
   try{window.getSelection().removeAllRanges()}catch(e){}
   return h;

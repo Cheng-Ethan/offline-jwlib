@@ -46,7 +46,7 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 
 ## 4. Notes, highlights and bookmarks
 
-- Select text in the article to open the annotation toolbar and create a highlight by opening the four-colour discs icon and choosing one of four large dots (yellow, green, blue, red). Highlights use block index + offsets and stay aligned across language/year changes via stable IDs.
+- Select text in the article to open the annotation toolbar and create a highlight by opening the four-colour discs icon and choosing one of four large dots (yellow, green, blue, red). Selections may span several lines or several paragraphs of the same verse; they are no longer limited to one paragraph. Each visual block stores its own block index + offsets so highlights stay aligned across language/year changes via stable IDs.
 - A paragraph with a note shows a pencil marker in the left gutter.
 - Selecting highlighted text draws one merged rounded outline per line instead of boxing every character.
 - The collapsible note editor supports undo/redo; verse notes can be saved per verse.
