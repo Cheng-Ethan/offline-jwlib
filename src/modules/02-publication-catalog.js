@@ -397,7 +397,7 @@ async function findTodayDaily(books){
 }
 const navScroll={home:0,bible:0,library:0,meetings:0,study:0,more:0,history:0};
 let navTapTab=null,navTapAt=0;
-function activateTab(tab,reset,opts={}){
+function activateTabCore(tab,reset,opts={}){
   const epoch=++tabEpoch;
   const prev=primarySection;
   const hadOpenEditor=!!(noteEditorState&&!noteEditorState.minimized);
@@ -445,6 +445,18 @@ function activateTab(tab,reset,opts={}){
     });
   }
   return renderSection().then(()=>{if(epoch===tabEpoch)window.scrollTo(0,reset?0:(navScroll[tab]||0))});
+}
+function activateTab(tab,reset,opts={}){
+  // Measures what the user actually waits for: switching a tab until its page
+  // (or the restored article) is on screen. The inner marks show which part.
+  const endPerf=perfStart('切换栏目',{tab,from:primarySection});
+  let op;
+  try{op=activateTabCore(tab,reset,opts)}
+  catch(e){endPerf({tab,ok:0});throw e}
+  return Promise.resolve(op).then(
+    r=>{endPerf({tab});return r},
+    e=>{endPerf({tab,ok:0});throw e}
+  );
 }
 function setPrimaryNav(tab,opts){return activateTab(tab,false,opts||{})}
 function onNavTap(tab){
@@ -544,7 +556,6 @@ function sectionPanel(title,desc,opts={}){
   if(desc)box.appendChild(p);
   $('sectionDashboard').appendChild(box);return box;
 }
-function sectionBookCard(book,subtitle='',targetDocId=null){const card=document.createElement('div');card.className='section-book-card';card.style.position='relative';const title=document.createElement('h3');title.textContent=book.displayTitle||book.title;title.style.paddingRight='44px';const meta=document.createElement('p');meta.className='sub';const baseSubtitle=subtitle||`${langLabel(book.lang)} · ${book.year||''}${book.year?' · ':''}${Number(book.docCount??(book.docs||[]).length)} ${t('文档')} · ${sourceFileName(book.originalFilename||book.manifestName||t('原始文件未知'))}`;meta.textContent=baseSubtitle+(book.derived&&!book.hasSource?' · '+t('离线重建'):'');const actions=document.createElement('div');actions.className='section-card-actions';const open=document.createElement('button');open.className='btn';open.textContent=t('打开阅读');open.onclick=()=>targetDocId!==null?openDocInBook(book,targetDocId):openBook(book.id);actions.appendChild(open);if(Number(book.docCount??(book.docs||[]).length)>1){const toc=document.createElement('button');toc.className='btn secondary';toc.textContent=t('查看目录');toc.onclick=()=>{openBook(book.id).then(()=>{if(window.innerWidth<1100)$('drawer').style.display='block'})};actions.appendChild(toc)}const more=document.createElement('button');more.className='book-more';more.style.position='absolute';more.style.top='8px';more.style.right='8px';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));more.onclick=e=>{e.stopPropagation();openBookActions(book,more)};card.append(title,meta,actions,more);return card}
 function fmtMb(n){const v=Number(n||0);if(v>=1048576)return (v/1048576).toFixed(1)+'MB';if(v>=1024)return (v/1024).toFixed(1)+'KB';return v+'B'}
 async function copyText(text){
   if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(text);return}
@@ -568,6 +579,21 @@ function formatDiagnostics(d){
   lines.push('最近事件：');
   if(!ev.length)lines.push('  （无）');
   for(const e of ev)lines.push(`  ${String(e.at||'').slice(11,19)} ${e.level} ${e.message}`);
+  const perf=d.perf;
+  if(perf&&perf.rows&&perf.rows.length){
+    lines.push(`性能（已记录 ${perf.total} 步，按最慢排序）：`);
+    for(const r of perf.rows.slice(0,8))lines.push(`  ${r.name} · ${r.count} 次 · 平均 ${r.avg}ms · 最慢 ${r.max}ms`);
+    const slow=(perf.slow||[]).slice(0,6);
+    if(slow.length){
+      lines.push('最慢的几步：');
+      for(const s of slow){
+        const extra=s.detail&&s.detail.tab?` · ${s.detail.tab}`:'';
+        lines.push(`  ${new Date(s.at).toLocaleTimeString()} ${s.name} ${s.ms}ms${extra}`);
+      }
+    }
+  }else{
+    lines.push('性能：暂未记录');
+  }
   return lines.join('\n');
 }
 async function renderMoreDashboard(books){
@@ -591,12 +617,15 @@ async function renderMoreDashboard(books){
   const diagPanel=sectionPanel(t('系统诊断'),'');
   const diagBox=document.createElement('div');diagBox.className='status';diagBox.style.cssText='white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto;background:#f6f8f9;border:1px solid #e3e8ea;border-radius:8px;padding:10px;margin:8px 0';
   diagPanel.appendChild(diagBox);
+  const diagHint=document.createElement('p');diagHint.className='sub';diagHint.textContent='排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。';
+  diagPanel.appendChild(diagHint);
   const diagActions=document.createElement('div');diagActions.className='manage-actions';
   const mkDiagBtn=(label,fn)=>{const b=document.createElement('button');b.className='mini-action';b.textContent=label;b.onclick=fn;return b};
   let lastDiag=null;
   const renderDiag=async()=>{diagBox.textContent=t('正在读取诊断信息…');try{lastDiag=await buildDiagnostics();diagBox.textContent=formatDiagnostics(lastDiag)}catch(e){diagBox.textContent=t('读取诊断信息失败：')+(e.message||e)}};
   diagActions.append(
     mkDiagBtn(t('刷新'),()=>renderDiag()),
+    mkDiagBtn('重置计时',()=>{perfReset();renderDiag()}),
     mkDiagBtn(t('拼音自检'),()=>{const d=pinyinDebug();say(t('拼音自检'),Object.entries(d).map(([k,v])=>`${k}: ${v===null?'—':v}`).join('\n'))}),
     mkDiagBtn(t('复制诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();await copyText(JSON.stringify(lastDiag,null,2));say(t('已复制'),'诊断信息已复制到剪贴板。')}catch(e){say(t('复制失败'),e.message||String(e))}}),
     mkDiagBtn(t('下载诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();download(new Blob([JSON.stringify(lastDiag,null,2)],{type:'application/json'}),'offline-library-diagnostics.json')}catch(e){say(t('导出失败'),e.message||String(e))}}),
@@ -623,7 +652,13 @@ function showSectionError(e){
   }catch(err){}
 }
 function renderSection(filter){
-  const next=()=>doRenderSection(filter);
+  const next=()=>{
+    const endPerf=perfStart('渲染栏目页',{tab:primarySection});
+    return Promise.resolve(doRenderSection(filter)).then(
+      r=>{endPerf();return r},
+      e=>{endPerf({ok:0});throw e}
+    );
+  };
   renderQueue=renderQueue.then(next,next).catch(e=>{console.error('render section failed',e);showSectionError(e)});
   return renderQueue;
 }

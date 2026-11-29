@@ -22,6 +22,7 @@ let importStagingFiles=[];
 const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
+ const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
  say(t('正在导入'),`0 / ${files.length}`);
  for(let i=0;i<files.length;i++){
@@ -48,7 +49,10 @@ async function importFiles(files,opts={}){
      const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
-   b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource});
+   const endParse=perfStart('导入：解析文件');
+   try{b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
+   catch(parseErr){endParse({ok:0});throw parseErr}
+   endParse({docs:(b.docs||[]).length});
    b.originalFilename=f.name;
    isIndex=!!b.isIndex;
    if(isIndex&&big&&!ident){
@@ -63,15 +67,19 @@ async function importFiles(files,opts={}){
      skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
+   const endSave=perfStart('导入：保存数据');
    try{await saveBook(b)}catch(saveErr){
      const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
      if(/quota/i.test(msg)){await new Promise(r=>setTimeout(r,1800));await saveBook(b)}
-     else throw saveErr;
+     else{endSave({ok:0});throw saveErr}
    }
+   endSave({ok:1});
    let sourceSaved=false,sourceError='';
    if(keepSource&&b.source){
+     const endSourceSave=perfStart('导入：保存原始包',{bookId:b.id});
      try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
      catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
+     endSourceSave({ok:sourceSaved?1:0});
    }
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
    if(lockEnabled()&&!sourceSaved){
@@ -111,6 +119,7 @@ async function importFiles(files,opts={}){
  }
  let cleaned=0;
  try{cleaned=await cleanupOrphanedData()}catch(cleanErr){logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)})}
+ endImport({books:ok.length,failed:bad.length});
  importBusy=false;
  $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();

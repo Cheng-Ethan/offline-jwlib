@@ -20,7 +20,7 @@
 | # | 任务 | 验收标准 |
 |---|---|---|
 | P0-1 | 统一版本：补全 CHANGELOG 0.5–0.13；确认 README/验证记录版本提示 | 所有文档版本指向 0.13.0，历史文档标注为历史记录 |
-| P0-2 | 修复富文本标题注入：`03-reader-links.js` 中 `titleRich` / `subtitleRich` 进入 DOM 前必须经 `cleanHtml()` 或降级为纯文本 | 恶意 PUB 中 `<img onerror>` / `<script>` 不执行，有回归用例 |
+| P0-2 | 修复富文本标题注入：`03-reader-doc.js` 中 `titleRich` / `subtitleRich` 进入 DOM 前必须经 `cleanHtml()` 或降级为纯文本 | 恶意 PUB 中 `<img onerror>` / `<script>` 不执行，有回归用例 |
 | P0-3 | 修复高亮颜色进入 `style` 属性的注入面：只允许白名单颜色值 | 非法颜色无法注入额外 CSS 声明 |
 | P0-4 | 增加基础 CSP：禁止外部脚本/连接；允许当前必需的 inline script/style、data/blob 资源 | 离线功能不受影响，网络面板无外连 |
 | P0-5 | 明确 `_cf` 产物：优先从发布流程排除，并在文档中说明历史来源 | 发布产物中不再出现未解释的 `_cf` 文件 |

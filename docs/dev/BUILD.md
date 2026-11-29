@@ -65,7 +65,7 @@ node build.mjs
 | `@@CSS@@` | `src/styles.css` |
 | `@@VENDOR_JSZIP@@` / `@@VENDOR_PAKO@@` / `@@VENDOR_SQLITE@@` | 内嵌第三方库 |
 | `@@CATEGORIES_JSON@@` | `window.__CATEGORY_CONFIG__` |
-| `@@APP_JS@@` | 六个模块拼成的单个 IIFE |
+| `@@APP_JS@@` | 各模块拼成的单个 IIFE |
 
 ## 4. 输出产物
 

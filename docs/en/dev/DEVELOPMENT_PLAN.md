@@ -20,7 +20,7 @@
 | # | Task | Acceptance |
 |---|---|---|
 | P0-1 | Sync versions: complete CHANGELOG 0.5–0.13; mark legacy docs as historical | All docs point to 0.13.0; old records clearly labelled |
-| P0-2 | Fix rich-title injection in `03-reader-links.js`: `titleRich` / `subtitleRich` must pass through `cleanHtml()` or fall back to plain text | Malicious PUB `<img onerror>` / `<script>` never executes; regression test added |
+| P0-2 | Fix rich-title injection in `03-reader-doc.js`: `titleRich` / `subtitleRich` must pass through `cleanHtml()` or fall back to plain text | Malicious PUB `<img onerror>` / `<script>` never executes; regression test added |
 | P0-3 | Fix highlight colour injection in `style` attributes: allow only whitelisted colours | Invalid colours cannot inject extra CSS declarations |
 | P0-4 | Add a baseline CSP: no external scripts/connections; allow required inline script/style and data/blob assets | Offline features unaffected; no outbound requests |
 | P0-5 | Resolve `_cf` artifacts: exclude from releases and document their legacy origin | No unexplained `_cf` files in release artifacts |

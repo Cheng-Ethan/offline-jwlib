@@ -1,5 +1,5 @@
 {
-  "appVersion": "2.5.0",
+  "appVersion": "2.6.0",
   "moduleApiVersion": 1,
   "backupFormat": "offline-library-library-v2",
   "notesBackupFormat": "offline-library-notes-v1",
@@ -9,9 +9,14 @@
     {"file": "00-core-db.js", "order": 0, "requiresApi": 1},
     {"file": "01-importer-security.js", "order": 1, "requiresApi": 1},
     {"file": "02-publication-catalog.js", "order": 2, "requiresApi": 1},
-    {"file": "03-reader-links.js", "order": 3, "requiresApi": 1},
-    {"file": "04-navigation-history.js", "order": 4, "requiresApi": 1},
-    {"file": "05-backup-startup.js", "order": 5, "requiresApi": 1}
+    {"file": "03-reader-core.js", "order": 3, "requiresApi": 1},
+    {"file": "03-publication-layout.js", "order": 4, "requiresApi": 1},
+    {"file": "03-image-viewer.js", "order": 5, "requiresApi": 1},
+    {"file": "03-reader-doc.js", "order": 6, "requiresApi": 1},
+    {"file": "03-reader-annotations.js", "order": 7, "requiresApi": 1},
+    {"file": "03-reader-links.js", "order": 8, "requiresApi": 1},
+    {"file": "04-navigation-history.js", "order": 9, "requiresApi": 1},
+    {"file": "05-backup-startup.js", "order": 10, "requiresApi": 1}
   ],
   "vendor": ["jszip.js", "pako.js", "sql-wasm.js"]
 }

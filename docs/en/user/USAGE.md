@@ -156,6 +156,7 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 | Import stalls/fails | Check the import report; skip a damaged file; try desktop Chrome |
 | Images missing | Verify the source JWPUB contains assets; complex fonts/layouts need device testing |
 | Books missing after upgrade | Export from the old project and restore in the new one |
+| One action is slow (tab switch, opening a book, import) | Open More → Diagnostics, tap "Reset timings", reproduce the slow action once, then check the slowest steps in the performance list |
 | External links do not open | By design: the offline app never goes online |
 | Large restore fails | Use a browser with `file.stream()`, or split backups |
 

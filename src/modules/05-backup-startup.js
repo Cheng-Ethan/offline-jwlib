@@ -113,10 +113,6 @@ function remapUserDataIds(idMap,notes,highlights,marks,history){
   for(const m of marks){const old=String(m.bookId||''),next=idMap.get(old);if(!next)continue;m.id=remapId(m.id,old,next);m.bookId=next}
   for(const h of history){const old=String(h.bookId||''),next=idMap.get(old);if(!next)continue;h.id=remapId(h.id,old,next);h.bookId=next}
 }
-function remapRestoredIds(books,notes,highlights,marks,history){
-  const idMap=buildRestoreIdMap(books);
-  remapUserDataIds(idMap,notes,highlights,marks,history);
-}
 const VAULT_BACKUP_MAGIC='OLVAULT1\n';
 let pendingVaultInstall=null;
 async function installPendingVault(){
@@ -396,9 +392,7 @@ $('backupInput').onchange=async e=>{
     logDiag('info','恢复备份',{format:restoreFormat,books:bookCount,sources:sourceCount,notes:notes.length,tags:tags.length,highlights:highlights.length,system:system.length,localStorage:Object.keys(localData||{}).length});
   }catch(err){say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}finally{e.target.value=''}
 };
-function isIOSWebView(){
-  try{return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}catch(e){return false}
-}
+
 function isMobileWebView(){
   try{
     const ua=navigator.userAgent||'';
@@ -565,7 +559,14 @@ async function resetAllAppData(){
   try{for(const k of Object.keys(localStorage))if(k.startsWith('offlineLibrary'))localStorage.removeItem(k)}catch(e){}
   location.reload();
 }
-async function enterAppFromLock(){
+function enterAppFromLock(){
+  const endPerf=perfStart('解锁');
+  return Promise.resolve(enterAppFromLockCore()).then(
+    r=>{endPerf();return r},
+    e=>{endPerf({ok:0});throw e}
+  );
+}
+async function enterAppFromLockCore(){
   try{
     await openDB();
     if(!(await vaultMigrationDoneFlag())){
@@ -757,14 +758,25 @@ async function showLockSettings(){
   });
 }
 async function bootApp(){
+  const endBoot=perfStart('启动');
+  watchLongTasks();
   try{
-    applyI18n();await openDB();await ensureMigrated();await ensureCategoryIds();
+    applyI18n();
+    let step=perfStart('启动：数据库与迁移');
+    await openDB();await ensureMigrated();await ensureCategoryIds();
+    step();
     if(lockEnabled()&&vaultKey){try{await sealLockedNames()}catch(e){logDiag('warn','加密遗留文件名失败',{message:e&&e.message||String(e)})}}
+    step=perfStart('启动：读取阅读位置');
     await loadReaderCache();
+    step();
+    step=perfStart('启动：渲染书库');
     await renderBooks();
+    step();
     const startTab=readerCacheTab||'home';
+    step=perfStart('启动：首屏',{tab:startTab});
     if(startTab!=='home')await setPrimaryNav(startTab,{});
     else if(sectionViews.home)await activateTab('home',false,{});
+    step();
     appBooted=true;
     try{sessionStorage.removeItem('offlineLibraryDbRecoveryAt');sessionStorage.removeItem('offlineLibraryDbRecoveryCount')}catch(e){}
     updateLockIndicators(true);
@@ -777,6 +789,7 @@ async function bootApp(){
       updateLockIndicators(true);
     }
   }catch(e){say('本地存储不可用','当前浏览器或容器未允许本地存储，无法保存图书：'+e.message)}
+  finally{endBoot()}
 }
 const _settingsBtn=$('settingsBtn');if(_settingsBtn)_settingsBtn.onclick=showAbout;
 window.addEventListener('pagehide',()=>{saveReaderCache().catch(()=>{});closeSourceDbs();if(lockEnabled()&&vaultKey)lockHiddenAt=Date.now()});

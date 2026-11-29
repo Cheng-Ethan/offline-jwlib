@@ -4,7 +4,7 @@
 
 ## 1. Architecture in one sentence
 
-> At build time, six JS modules are concatenated into **one shared-scope IIFE** and inlined into a single HTML. At runtime the browser performs the whole chain JWPUB → ZIP → SQLite → decryption → DOM → IndexedDB, and all data stays on the device.
+> At build time, all JS modules are concatenated into **one shared-scope IIFE** and inlined into a single HTML. At runtime the browser performs the whole chain JWPUB → ZIP → SQLite → decryption → DOM → IndexedDB, and all data stays on the device.
 
 ```text
 src/index.template.html
@@ -26,11 +26,16 @@ src/index.template.html
 | `00-core-db.js` | Global state, version constants, i18n, diagnostics, crypto, HTML sanitising, IndexedDB open, book persistence/migration |
 | `01-importer-security.js` | ZIP magic checks, damaged-ZIP repair, JWPUB/SQLite parsing, document decoding and import tolerance |
 | `02-publication-catalog.js` | Category rules, cards, section home pages, custom categories, note editor |
-| `03-reader-links.js` | Reader, search, highlights, footnotes/concordance, `jwpub://` link routing, full-screen image viewer |
+| `03-reader-core.js` | Opening publications, reading positions and back stack, media mapping, link popovers, footnote/concordance markers, reader heading |
+| `03-publication-layout.js` | Publication `du-*` layout classes and scoped `<style>` |
+| `03-image-viewer.js` | Full-screen image viewer (zoom/pan/rotate) |
+| `03-reader-doc.js` | `showDoc()` article rendering, Bible chapter reading and `jwpub://b/` link parsing |
+| `03-reader-annotations.js` | Highlights, notes, answer fields, reader search, selection toolbar |
+| `03-reader-links.js` | Publication/verse/commentary link routing, previews, Dig for gems, verse toolbar and event wiring |
 | `04-navigation-history.js` | Import dialog, navigation, back stack, sidebar, page turning, event wiring, language-pack input |
 | `05-backup-startup.js` | Backup/restore, Blob packing, startup, About dialog |
 
-These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually.
+These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. The reader split only moves adjacent code into separate files; the concatenation order is identical to the old file, so runtime behaviour is unchanged.
 
 ## 3. Startup
 
@@ -152,7 +157,7 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 - converts `jwpub://...` to `data.jwlink` and external links to `data.externalLink`;
 - removes `src` / `href` from unmapped resources.
 
-`cleanHtml()` is currently a **blacklist** and the codebase uses `innerHTML` widely. Known priority issues: `titleRich` / `subtitleRich` inserted directly in `03-reader-links.js`, and highlight colours inserted into a `style` attribute. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), P0.
+`cleanHtml()` is currently a **blacklist** and the codebase uses `innerHTML` widely. Known priority issues: `titleRich` / `subtitleRich` inserted directly in `03-reader-doc.js`, and highlight colours inserted into a `style` attribute. See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), P0.
 
 ## 7. Diagnostics API
 

@@ -4,7 +4,7 @@
 
 ## 1. 一句话架构
 
-> 构建期把六个 JS 模块拼成**一个共享作用域的 IIFE**，内嵌进单 HTML；运行时在浏览器内完成 JWPUB → ZIP → SQLite → 解密 → DOM → IndexedDB 的全链路，所有数据留在本机。
+> 构建期把各 JS 模块拼成**一个共享作用域的 IIFE**，内嵌进单 HTML；运行时在浏览器内完成 JWPUB → ZIP → SQLite → 解密 → DOM → IndexedDB 的全链路，所有数据留在本机。
 
 ```text
 src/index.template.html
@@ -26,11 +26,16 @@ src/index.template.html
 | `00-core-db.js` | 全局状态、版本常量、i18n、诊断 API、加密解密、HTML 清洗、IndexedDB 打开与书籍持久化/迁移 |
 | `01-importer-security.js` | ZIP 魔数校验、损坏 ZIP 重建、JWPUB/SQLite 解析、文档解码与导入容错 |
 | `02-publication-catalog.js` | 分类规则、卡片渲染、栏目首页、自定义分类、笔记编辑器 |
-| `03-reader-links.js` | 阅读器、搜索、高亮、脚注/串珠、`jwpub://` 链接路由、全屏图片查看器 |
+| `03-reader-core.js` | 打开出版物、阅读位置与返回栈、媒体映射、链接浮窗、脚注/串珠标记、阅读器题头 |
+| `03-publication-layout.js` | 出版物 `du-*` 版式类与作用域化 `<style>` |
+| `03-image-viewer.js` | 全屏图片查看器（缩放/拖动/旋转） |
+| `03-reader-doc.js` | `showDoc()` 正文渲染、圣经章节读取与 `jwpub://b/` 链接解析 |
+| `03-reader-annotations.js` | 高亮、笔记、回答框、阅读器搜索、选中工具栏 |
+| `03-reader-links.js` | 出版物/经文/研究注释链接路由、预览、挖掘宝石、经文工具栏与事件绑定 |
 | `04-navigation-history.js` | 导入对话框、导航、返回栈、侧栏、翻页、事件绑定、语言包输入 |
 | `05-backup-startup.js` | 备份/恢复、Blob 打包、启动流程、设置与关于 |
 
-这六个文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。
+这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。阅读器的拆分只是把相邻代码段移到独立文件，**拼接顺序与原文件完全一致**，运行时行为不变。
 
 ## 3. 启动流程
 
@@ -155,7 +160,7 @@ applyI18n()
 - `jwpub://...` 转成 `data.jwlink`，外链转成 `data.externalLink`；
 - 未映射资源移除 `src` / `href`。
 
-`cleanHtml()` 目前是**黑名单模型**，且源码中仍有大量 `innerHTML`。已知需要优先修复的面：`03-reader-links.js` 中 `titleRich` / `subtitleRich` 直接插入 `innerHTML`，以及高亮颜色插入 `style` 属性。修复计划见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) P0。
+`cleanHtml()` 目前是**黑名单模型**，且源码中仍有大量 `innerHTML`。已知需要优先修复的面：`03-reader-doc.js` 中 `titleRich` / `subtitleRich` 直接插入 `innerHTML`，以及高亮颜色插入 `style` 属性。修复计划见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) P0。
 
 ## 7. 诊断 API
 

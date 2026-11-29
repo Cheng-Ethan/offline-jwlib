@@ -1,10 +1,13 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.5.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.6.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
 
-## 未发布
+## 2.6.0（2026-11-29）
+- 新增：系统诊断增加性能计时。切换栏目、打开出版物、显示文章、解密正文、从原始包取正文、读取媒体、应用标注、导入各阶段都会记录耗时，按最慢排序显示；“重置计时”后可回到出问题的位置复现一次再查看，用于定位卡顿发生在哪一步。
 - 修复：应用锁解锁后每次切换栏目都重新读取、解密全部出版物元数据，导致旧页面停留约 10 秒。现在书列表在内存中缓存，导入/删除/锁定才失效；首次加载后切换栏目应明显加快。
+- 说明：计时只保存步骤名称和毫秒数，不包含正文、标题或文件名；不改变阅读、导入和存储行为。
+- 整理：阅读器按职责拆成核心、出版物版式、图片查看器、正文渲染、标注/搜索、链接路由六个源文件，构建时的拼接顺序与原文件完全一致；同时移除未使用的函数。
 
 ## 2.5.0（2026-11-29）
 - 新增：导入 PUB 的文件勾选窗口增加「全选」，可一次勾选全部文件（包括已导入、可覆盖的文件）；保留原有「全选未导入」。
@@ -167,8 +170,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.5.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.6.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.6.0** — performance timing in Diagnostics: tab switches, opening a publication, rendering an article, decrypting text, reading from the original package, loading media, applying annotations and each import stage record how long they take, sorted slowest first. "Reset timings" then reproduce the slow action once and reopen Diagnostics to see which step is slow. Only step names and milliseconds are stored — no text, titles or file names — and reading/import/storage behaviour is unchanged. Also caches the decrypted book list after unlocking so tab switches stop re-reading every publication. The reader source is split by responsibility (core, publication layout, image viewer, document rendering, annotations/search, link routing) with the concatenation order unchanged, and unused functions are removed.
 - **2.5.0** — the import file picker gains a Select all action for every file, alongside the existing Select all new.
 - **2.4.0** — stability and storage maintenance: reopen a closed IndexedDB connection, keep sections usable when one record is damaged, stop the app-lock prompt and long import dialogs from blocking the first screen, accept the same issued JWPUB on re-import, show import decisions above the progress dialog, and add a cleanup action for old generations/orphaned packages plus automatic cleanup after imports.
 - **2.3.0** — publication layout layer: boxes, the end-of-article review box, study questions, indents, songs, footnote groups, floating pictures and Research Guide collapsible entries get their own background, border, heading and spacing. `du-*` design classes (spacing, font size/weight, colour, background, border, width, float, alignment) are resolved on demand and cached, restoring the Watchtower/Meeting Workbook section colours and source lines. A publication's own `<style>` is now scoped with `@scope` to its own article/panel instead of reaching the whole app. The look uses this app's blue-green/paper theme, and existing books need no re-import.

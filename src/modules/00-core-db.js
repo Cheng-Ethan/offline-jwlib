@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.5.0';
+const APP_VERSION='2.6.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -612,6 +612,66 @@ function logDiag(level,message,detail){
     try{console[level==='error'?'error':'log']('[offline-library]',message,detail||'')}catch(e){}
   }catch(e){}
 }
+// Timings the user can actually see. This app runs on phones where there is no
+// usable console, so every expensive step records a duration and the
+// diagnostics panel groups them. Only labels and numbers are kept — never
+// publication text, titles or file names.
+const perfMarks=[],perfSlow=[];
+const PERF_MARKS_MAX=600,PERF_SLOW_MAX=80,PERF_SLOW_MS=600;
+let perfLongTaskObserver=null;
+function perfNow(){try{return performance.now()}catch(e){return Date.now()}}
+function perfDetail(detail){
+  const out={};
+  if(!detail||typeof detail!=='object')return out;
+  for(const k of ['tab','from','bookId','docId','hit','ok','files','books','docs','count'])if(detail[k]!==undefined)out[k]=String(detail[k]).slice(0,60);
+  return out;
+}
+function perfRecord(name,ms,detail){
+  try{
+    const rec={at:Date.now(),ms:Math.round((Number(ms)||0)*10)/10,name:String(name||''),detail:perfDetail(detail)};
+    perfMarks.push(rec);
+    if(perfMarks.length>PERF_MARKS_MAX)perfMarks.splice(0,perfMarks.length-PERF_MARKS_MAX);
+    if(rec.ms>=PERF_SLOW_MS){
+      perfSlow.push(rec);
+      if(perfSlow.length>PERF_SLOW_MAX)perfSlow.splice(0,perfSlow.length-PERF_SLOW_MAX);
+      logDiag('perf',`${rec.name} ${rec.ms}ms`,Object.keys(rec.detail).length?rec.detail:null);
+    }
+  }catch(e){}
+  return ms;
+}
+function perfStart(name,detail){
+  const t0=perfNow();let done=false;
+  return function end(more){
+    if(done)return 0;done=true;
+    const ms=perfNow()-t0;
+    perfRecord(name,ms,more?Object.assign({},detail,more):detail);
+    return ms;
+  };
+}
+function perfReset(){perfMarks.length=0;perfSlow.length=0}
+function perfSummary(limit=14){
+  const groups=new Map();
+  for(const r of perfMarks){
+    let g=groups.get(r.name);
+    if(!g){g={name:r.name,count:0,sum:0,max:0,last:0,lastAt:0};groups.set(r.name,g)}
+    g.count++;g.sum+=r.ms;if(r.ms>g.max)g.max=r.ms;g.last=r.ms;g.lastAt=r.at;
+  }
+  const rows=[...groups.values()].map(g=>({name:g.name,count:g.count,avg:Math.round(g.sum/g.count*10)/10,max:Math.round(g.max*10)/10,last:g.last,lastAt:g.lastAt}));
+  rows.sort((a,b)=>b.max-a.max);
+  return {rows:rows.slice(0,limit),slow:perfSlow.slice(-limit).reverse(),recent:perfMarks.slice(-limit).reverse(),total:perfMarks.length};
+}
+// longtask is only exposed by some engines. When it exists it shows the frames
+// where the main thread was blocked, which is what a frozen screen looks like.
+function watchLongTasks(){
+  if(perfLongTaskObserver)return;
+  try{
+    if(typeof PerformanceObserver==='undefined')return;
+    const types=PerformanceObserver.supportedEntryTypes||[];
+    if(!types.includes('longtask'))return;
+    perfLongTaskObserver=new PerformanceObserver(list=>{for(const e of list.getEntries())perfRecord('主线程阻塞',e.duration,{from:'longtask'})});
+    perfLongTaskObserver.observe({type:'longtask',buffered:true});
+  }catch(e){perfLongTaskObserver=null}
+}
 
 let dbReopening=null,dbReopenFailures=0;
 function isDbConnectionError(e){
@@ -765,7 +825,6 @@ async function ensureLockMetaLoaded(){
   }catch(e){}
   return false;
 }
-function vaultReady(){return !!vaultKey}
 function randomBytes(n){const u=new Uint8Array(n);crypto.getRandomValues(u);return u}
 function toB64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode(...u8.subarray(i,i+0x8000));return btoa(s)}
 function fromB64(s){const bin=atob(String(s||''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
@@ -1086,12 +1145,8 @@ function cleanHtml(raw,assetMap){
 
 async function allTags(){return getAllUser('tags')}
 async function saveTag(tag){return saveOne('tags',tag)}
-async function allHighlights(){return getAllUser('highlights')}
 async function saveHighlight(h){if(h)h.color=safeHighlightColor(h.color);return saveOne('highlights',h)}
 async function getHighlightsForDoc(bookId,docId){return getAllUserIndex('highlights','byBookDoc',[String(bookId),String(docId)])}
-async function getHighlightsForBook(bookId){return getAllUserIndex('highlights','byBook',String(bookId))}
-async function getHighlightsForNote(noteId){return getAllUserIndex('highlights','byNote',String(noteId))}
-async function deleteHighlight(id){return reqP(tx('highlights','readwrite').delete(id))}
 async function deleteNoteCascade(id){
   return new Promise((res,rej)=>{
     const t=idb.transaction(['notes','highlights'],'readwrite');
@@ -1120,24 +1175,28 @@ async function deleteTagCascade(id){
 async function getBookMeta(id){return openUserRecord('bookMeta',await reqP(tx('bookMeta').get(id)))}
 async function allBooks(){
   if(allBooksCache)return allBooksCache;
-  await ensureDatabase();
-  await ensureMigrated();
-  const metas=await reqP(tx('bookMeta').getAll());
-  // Include any legacy record whose migration failed so the user can still
-  // open it instead of it silently disappearing from the library.
-  const map=new Map(metas.map(m=>[m.id,m]));
-  try{const legacy=await reqP(tx('books').getAll());for(const b of legacy)if(!map.has(b.id))map.set(b.id,b)}catch(e){}
-  // One damaged book must not take down every section. Skip the unreadable
-  // record, keep the rest, and leave a diagnostic entry.
-  const books=[];
-  for(const meta of map.values()){
-    try{books.push(await openUserRecord('bookMeta',meta))}
-    catch(e){logDiag('warn','跳过无法读取的出版物元数据',{id:meta&&meta.id,message:e&&e.message||String(e)})}
-  }
-  allBooksCache=books;
-  return books;
+  const endPerf=perfStart('读取书库列表');
+  let bookCount=0;
+  try{
+    await ensureDatabase();
+    await ensureMigrated();
+    const metas=await reqP(tx('bookMeta').getAll());
+    // Include any legacy record whose migration failed so the user can still
+    // open it instead of it silently disappearing from the library.
+    const map=new Map(metas.map(m=>[m.id,m]));
+    try{const legacy=await reqP(tx('books').getAll());for(const b of legacy)if(!map.has(b.id))map.set(b.id,b)}catch(e){}
+    // One damaged book must not take down every section. Skip the unreadable
+    // record, keep the rest, and leave a diagnostic entry.
+    const books=[];
+    for(const meta of map.values()){
+      try{books.push(await openUserRecord('bookMeta',meta))}
+      catch(e){logDiag('warn','跳过无法读取的出版物元数据',{id:meta&&meta.id,message:e&&e.message||String(e)})}
+    }
+    allBooksCache=books;
+    bookCount=books.length;
+    return books;
+  }finally{endPerf({books:bookCount})}
 }
-function invalidateAllBooksCache(){allBooksCache=null}
 async function saveBookMeta(meta){
   if(!meta||meta.id===undefined)return;
   const sealed=await sealUserRecord('bookMeta',meta);
@@ -1366,61 +1425,66 @@ async function openBookSourceDb(bookId){
   const key=String(bookId);
   const cached=sourceDbCache.get(key);
   if(cached){sourceDbCache.delete(key);sourceDbCache.set(key,cached);return cached}
-  const rec=await getBookSource(bookId);
-  if(!rec)throw new Error('没有保存原始包');
-  let innerBytes=null,manifest={},dbBytes=null;
-  if(rec.jwpub){
-    const outer=await JSZip.loadAsync(new Uint8Array(await rec.jwpub.arrayBuffer()));
-    const contents=outer.file('contents');
-    if(!contents)throw new Error('原始包缺少 contents');
-    innerBytes=await contents.async('uint8array');
-    const mf=outer.file('manifest.json');
-    if(mf){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(await mf.async('uint8array')))}catch(e){}}
-  }else if(rec.innerZip){
-    innerBytes=await rec.innerZip.arrayBuffer();
-    if(rec.manifestBytes){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(rec.manifestBytes))}catch(e){}}
-  }else if(rec.db){
-    dbBytes=await rec.db.arrayBuffer();
-  }
-  let inner=null;
-  if(!dbBytes){
-    if(!innerBytes)throw new Error('原始包缺少 SQLite');
-    inner=await JSZip.loadAsync(new Uint8Array(innerBytes));
-    const preferred=manifest.publication&&manifest.publication.fileName;
-    let dbEntry=preferred?inner.file(preferred):null;
-    if(!dbEntry){for(const [name,entry] of Object.entries(inner.files)){if(!entry.dir&&/\.(db|sqlite|sqlite3)$/i.test(name)){dbEntry=entry;break}}}
-    if(!dbEntry)throw new Error('原始包内没有数据库文件');
-    dbBytes=await dbEntry.async('uint8array');
-  }
-  SQL=SQL||await initSqlJs();
-  const db=new SQL.Database(dbBytes);
-  const pub=sourcePubMeta(db);
-  const ki=await keyIv(pub);
-  const assetIndex=new Map();
-  if(inner)for(const name of Object.keys(inner.files)){if(!inner.files[name].dir)assetIndex.set(resourceKey(name),name)}
-  const entry={db,ki,bookId:key,inner,assetIndex};
-  sourceDbCache.set(key,entry);
-  while(sourceDbCache.size>SOURCE_DB_CACHE_MAX){
-    const [oldKey,old]=sourceDbCache.entries().next().value;
-    try{old.db.close()}catch(e){}
-    sourceDbCache.delete(oldKey);
-  }
-  return entry;
+  const endPerf=perfStart('打开原始包',{bookId});
+  try{
+    const rec=await getBookSource(bookId);
+    if(!rec)throw new Error('没有保存原始包');
+    let innerBytes=null,manifest={},dbBytes=null;
+    if(rec.jwpub){
+      const outer=await JSZip.loadAsync(new Uint8Array(await rec.jwpub.arrayBuffer()));
+      const contents=outer.file('contents');
+      if(!contents)throw new Error('原始包缺少 contents');
+      innerBytes=await contents.async('uint8array');
+      const mf=outer.file('manifest.json');
+      if(mf){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(await mf.async('uint8array')))}catch(e){}}
+    }else if(rec.innerZip){
+      innerBytes=await rec.innerZip.arrayBuffer();
+      if(rec.manifestBytes){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(rec.manifestBytes))}catch(e){}}
+    }else if(rec.db){
+      dbBytes=await rec.db.arrayBuffer();
+    }
+    let inner=null;
+    if(!dbBytes){
+      if(!innerBytes)throw new Error('原始包缺少 SQLite');
+      inner=await JSZip.loadAsync(new Uint8Array(innerBytes));
+      const preferred=manifest.publication&&manifest.publication.fileName;
+      let dbEntry=preferred?inner.file(preferred):null;
+      if(!dbEntry){for(const [name,entry] of Object.entries(inner.files)){if(!entry.dir&&/\.(db|sqlite|sqlite3)$/i.test(name)){dbEntry=entry;break}}}
+      if(!dbEntry)throw new Error('原始包内没有数据库文件');
+      dbBytes=await dbEntry.async('uint8array');
+    }
+    SQL=SQL||await initSqlJs();
+    const db=new SQL.Database(dbBytes);
+    const pub=sourcePubMeta(db);
+    const ki=await keyIv(pub);
+    const assetIndex=new Map();
+    if(inner)for(const name of Object.keys(inner.files)){if(!inner.files[name].dir)assetIndex.set(resourceKey(name),name)}
+    const entry={db,ki,bookId:key,inner,assetIndex};
+    sourceDbCache.set(key,entry);
+    while(sourceDbCache.size>SOURCE_DB_CACHE_MAX){
+      const [oldKey,old]=sourceDbCache.entries().next().value;
+      try{old.db.close()}catch(e){}
+      sourceDbCache.delete(oldKey);
+    }
+    return entry;
+  }finally{endPerf()}
 }
 async function sourceDocHtml(bookId,docId){
   const cacheKey=String(bookId)+':'+String(docId);
   if(sourceDocCache.has(cacheKey)){
     const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
   }
+  const endPerf=perfStart('原始包取正文',{bookId,docId,from:'doc'});
   const {db,ki}=await openBookSourceDb(bookId);
   const target=normId(docId);
   const row=rows(db,'Document').find(r=>normId(pick(r,['DocumentId','Id','RowId'],''))===target);
-  if(!row)return '';
+  if(!row){endPerf({ok:0});return ''}
   const blob=bytes(pick(row,['Content'],null));
-  if(!blob)return '';
+  if(!blob){endPerf({ok:0});return ''}
   const decoded=await decryptContentAny(blob,ki);
   sourceDocCache.set(cacheKey,decoded.html);
   while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
+  endPerf({ok:1});
   return decoded.html;
 }
 async function sourceExtractHtml(bookId,extractId){
@@ -1445,14 +1509,16 @@ async function sourceDatedTextHtml(bookId,datedTextId){
   if(sourceDocCache.has(cacheKey)){
     const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
   }
+  const endPerf=perfStart('原始包取正文',{bookId,docId:id,from:'dated'});
   const {db,ki}=await openBookSourceDb(bookId);
   const row=rows(db,'DatedText').find(r=>normId(pick(r,['DatedTextId','Id'],''))===id);
-  if(!row)return '';
+  if(!row){endPerf({ok:0});return ''}
   const blob=bytes(pick(row,['Content'],null));
-  if(!blob)return '';
+  if(!blob){endPerf({ok:0});return ''}
   const html=(await decryptContentAny(blob,ki)).html;
   sourceDocCache.set(cacheKey,html);
   while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
+  endPerf({ok:1});
   return html;
 }
 async function sourceAssetBlob(bookId,name){
@@ -1828,13 +1894,14 @@ async function loadBook(id,opts={}){
     const cached=bookLoadCache.get(cacheKey);
     if(cached){bookLoadCache.delete(cacheKey);bookLoadCache.set(cacheKey,cached);return cached.book}
   }
+  const endPerf=perfStart('读取出版物数据',{bookId:id,from:sourceFirstEnabled()?'source':'local'});
   const metaRow=await getBookMeta(id);
   const legacy=await reqP(tx('books').get(id));
   const meta=metaRow||legacy;
-  if(!meta)return null;
+  if(!meta){endPerf({ok:0});return null}
   // A legacy record that has not been migrated yet still carries its own
   // documents and media; use it as-is instead of returning an empty book.
-  if(!metaRow&&legacy&&(Array.isArray(legacy.docs)||Array.isArray(legacy.assets)))return legacy;
+  if(!metaRow&&legacy&&(Array.isArray(legacy.docs)||Array.isArray(legacy.assets))){endPerf({ok:0,from:'legacy'});return legacy}
   const gen=meta.gen;
   const docsRaw=await reqP(tx('bookDocs').index('byBook').getAll(id));
   const docs=docsRaw.filter(d=>gen===undefined||d.gen===undefined||d.gen===gen)
@@ -1878,6 +1945,7 @@ async function loadBook(id,opts={}){
       bookLoadCache.delete(oldKey);total-=Number(old&&old.bytes||0);
     }
   }
+  endPerf({docs:(book.docs||[]).length});
   return book;
 }
 // Collect packaged media names referenced by a document, an extract or a
@@ -2224,35 +2292,39 @@ async function ensureCanonicalAnchors(){
 }
 async function countStore(name){try{return await reqP(tx(name).count())}catch(e){return -1}}
 async function buildDiagnostics(){
-  const metas=await allBooks();
-  let storage=null,persisted=null;
-  try{storage=await navigator.storage.estimate()}catch(e){}
-  try{persisted=await navigator.storage.persisted()}catch(e){}
-  const counts={};
-  for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
-  counts.bookSources=await countBookSources();
-  let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
-  return {
-    appVersion:APP_VERSION,
-    dbName:DB_NAME,
-    dbVersion:DB_VERSION,
-    generatedAt:new Date().toISOString(),
-    userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
-    storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
-    counts,
-    migration:migration||null,
-    books:metas.map(m=>({
-      id:m.id,title:m.displayTitle||m.title||'',lang:m.lang,symbol:m.symbol,year:m.year,issue:m.issue,
-      category:Array.isArray(m.categoryPath)?m.categoryPath.join(' / '):'',
-      docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
-      hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
-      legacy:!m.gen,
-      importReport:m.importReport||null,
-      lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
-    })),
-    pinyin:pinyinDebug(),
-    events:diagEvents.slice(-120)
-  };
+  const endPerf=perfStart('读取诊断信息');
+  try{
+    const metas=await allBooks();
+    let storage=null,persisted=null;
+    try{storage=await navigator.storage.estimate()}catch(e){}
+    try{persisted=await navigator.storage.persisted()}catch(e){}
+    const counts={};
+    for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
+    counts.bookSources=await countBookSources();
+    let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
+    return {
+      appVersion:APP_VERSION,
+      dbName:DB_NAME,
+      dbVersion:DB_VERSION,
+      generatedAt:new Date().toISOString(),
+      userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
+      storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
+      counts,
+      migration:migration||null,
+      books:metas.map(m=>({
+        id:m.id,title:m.displayTitle||m.title||'',lang:m.lang,symbol:m.symbol,year:m.year,issue:m.issue,
+        category:Array.isArray(m.categoryPath)?m.categoryPath.join(' / '):'',
+        docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
+        hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
+        legacy:!m.gen,
+        importReport:m.importReport||null,
+        lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
+      })),
+      pinyin:pinyinDebug(),
+      perf:perfSummary(20),
+      events:diagEvents.slice(-120)
+    };
+  }finally{endPerf()}
 }
 async function cleanOldGenerations(){
   const metas=await allBooks();let cleaned=0;
@@ -2268,4 +2340,4 @@ function registerLanguagePack(code,meta,messages,persist=true){
   return true;
 }
 try{const saved=JSON.parse(localStorage.getItem('offlineLibraryLanguagePacks')||'{}');for(const [code,pack] of Object.entries(saved))registerLanguagePack(code,pack.meta,pack.messages,false);const wanted=localStorage.getItem('offlineLibraryUiLang');if(wanted&&UI_LANGS[wanted])uiLang=wanted}catch(e){}
-try{window.__offlineLibrary={version:APP_VERSION,cryptoMode:hasWebCrypto()?'webcrypto':'js-fallback',diagnostics:buildDiagnostics,cleanOldGenerations,pinyinDebug,registerLanguagePack,setUiLanguage:(code)=>setUiLang(code),events:()=>diagEvents.slice()} }catch(e){}
+try{window.__offlineLibrary={version:APP_VERSION,cryptoMode:hasWebCrypto()?'webcrypto':'js-fallback',diagnostics:buildDiagnostics,cleanOldGenerations,pinyinDebug,registerLanguagePack,setUiLanguage:(code)=>setUiLang(code),perf:perfSummary,perfReset,perfMarks:()=>perfMarks.slice(),events:()=>diagEvents.slice()} }catch(e){}
