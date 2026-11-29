@@ -1100,7 +1100,7 @@ function bibleRangeTitle(data,range){
 }
 const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
 let hlPendingRange=null,hlToolbarTimer=null,hlActiveId=null,hlOutlineEls=[],annotationState=null;
-let contextActionState=null,verseActionState=null,verseActionTarget=null,blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
+let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
 let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null;
 const bibleSearchCache=new Map();
@@ -1779,6 +1779,8 @@ function showHighlightOutline(id){
 function hideContextActions(){
   const bar=$('contextActions');
   if(bar){bar.classList.remove('show','mode-verse','mode-selection','mode-highlight','mode-block','colors-open');const ct=bar.querySelector('.ctx-color-toggle');if(ct)ct.setAttribute('aria-expanded','false');bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.remove('active'))}
+  for(const el of verseActionTargets)if(el&&el.classList)el.classList.remove('verse-action-active');
+  verseActionTargets=[];
   if(verseActionTarget&&verseActionTarget.classList)verseActionTarget.classList.remove('verse-action-active');
   if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.remove('block-action-active');
   removeHighlightOutline();
@@ -1836,8 +1838,10 @@ function showContextActions(state,rect){
   contextActionState=state;
   bar.classList.add('show','mode-'+state.kind);
   if(state.kind==='verse'){
-    verseActionState=state.ctx;verseActionTarget=state.ctx.el;
-    if(verseActionTarget&&verseActionTarget.classList)verseActionTarget.classList.add('verse-action-active');
+    verseActionState=state.ctx;
+    verseActionTargets=verseElementsForContext(state.ctx);
+    verseActionTarget=verseActionTargets[0]||state.ctx.el;
+    for(const el of verseActionTargets)if(el&&el.classList)el.classList.add('verse-action-active');
   }else if(state.kind==='highlight'){
     hlActiveId=String(state.highlightId);
     showHighlightOutline(state.highlightId);
@@ -2000,6 +2004,10 @@ async function setupAnswerFields(bookId,docId){
     el.placeholder='';el.removeAttribute('placeholder');el.removeAttribute('title');
     const fieldBox=el.closest&&(el.closest('.gen-field')||el.parentElement);
     if(fieldBox)fieldBox.querySelectorAll('label').forEach(l=>{l.style.display='none'});
+    // Keep the answer box close to the question or prompt above it. The
+    // previous block often carries the publication's normal bottom margin.
+    const prompt=fieldBox&&fieldBox.previousElementSibling;
+    if(prompt&&!prompt.querySelector('textarea,input,select')&&String(prompt.textContent||'').trim())prompt.classList.add('answer-prompt');
     const grow=()=>{
       if(el.tagName!=='TEXTAREA')return;
       el.rows=1;
@@ -2009,10 +2017,8 @@ async function setupAnswerFields(bookId,docId){
       const border=(parseFloat(cs.borderTopWidth)||0)+(parseFloat(cs.borderBottomWidth)||0);
       const line=(parseFloat(cs.lineHeight)||0)||(parseFloat(cs.fontSize)||16)*1.4;
       const pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
-      // Answer fields share a two-line note-like box; other publication
-      // textareas keep one line until typed into.
-      const lines=el.closest&&el.closest('.gen-field')?2:1;
-      const base=Math.ceil(line*lines+pad+border);
+      // Start at exactly one line; grow to fit the saved or typed answer.
+      const base=Math.ceil(line+pad+border);
       el.style.height=Math.max(base,Math.ceil(Number(el.scrollHeight||0)+border))+'px';
       el.style.minHeight=base+'px';
       el.style.overflowY='hidden';
@@ -2418,6 +2424,33 @@ function verseContext(el){
   const label=String(verseNum);
   return {el,d,data,bookNum,chapter,verseNum,label,key:`${bookNum}:${chapter}:${verseNum}`};
 }
+function verseNodeMatchesContext(node,ctx){
+  if(!node||!ctx)return false;
+  const wanted=`${ctx.bookNum}:${ctx.chapter}:${ctx.verseNum}`;
+  const raw=node.getAttribute&&node.getAttribute('data-bible-verse');
+  if(raw&&(node.classList&&node.classList.contains('bible-verse'))){
+    const loc=verseLocationForId(ctx.data,Number(raw));
+    return !!loc&&`${loc.b}:${loc.c}:${loc.v}`===wanted;
+  }
+  const m=String(node.id||'').match(/^v(\d+)-(\d+)-(\d+)(?:[^\d]|$)/);
+  if(m)return `${Number(m[1])}:${Number(m[2])}:${Number(m[3])}`===wanted;
+  if(raw){
+    const loc=verseLocationForId(ctx.data,Number(raw));
+    return !!loc&&`${loc.b}:${loc.c}:${loc.v}`===wanted;
+  }
+  return false;
+}
+// A verse can be split into several .v spans (poetry, line-by-line layout).
+// Selecting any line must mark and read the whole verse, not that line alone.
+function verseElementsForContext(ctx){
+  const fallback=ctx&&ctx.el?[ctx.el]:[];
+  if(!ctx)return fallback;
+  const scope=ctx.el&&ctx.el.closest?ctx.el.closest('.publication-content')||hlRoot()||$('article'):hlRoot()||$('article');
+  if(!scope)return fallback;
+  const out=[];
+  scope.querySelectorAll('.v,.bible-verse').forEach(node=>{if(verseNodeMatchesContext(node,ctx))out.push(node)});
+  return out.length?out:fallback;
+}
 function showVerseActions(el,rect){
   const region=el&&el.closest?el.closest('.bible-verse,.v')||el:el;
   const ctx=verseContext(region);if(!ctx)return;
@@ -2704,16 +2737,18 @@ async function showBlockInfo(block){
     const seenXref=new Set();
     for(const node of [...block.querySelectorAll('.m[data-mid]')].slice(0,8)){
       const mid=String(node.getAttribute('data-mid')||'');if(!mid||seenXref.has(mid))continue;seenXref.add(mid);
-      const refs=bookNum&&data?(data.blockRefs||{})[`${bookNum}:${mid}`]||[]:[];
+      const refs=sortBibleRefItems(bookNum&&data?(data.blockRefs||{})[`${bookNum}:${mid}`]||[]:[]);
       if(!refs.length)continue;
+      const shown=refs.slice(0,8);
       let out='';
-      for(const item of refs.slice(0,8)){
+      for(let i=0;i<shown.length;i++){
+        const item=shown[i];
         const range={book:item.b,chapter:item.c,verse:item.v,endChapter:Number(item.ec)||item.c,endVerse:Number(item.e)||item.v};
         const found=await localBibleRange(range,bibleState);
         const label=xrefLabel({data:found?found.book.bibleData:data||{}},item);
-        out+=`<div class="verse-ref-target"><p class="xref-ref"><a data-jwlink="${String(xrefHref({data:found?found.book.bibleData:data||{}},item)).replace(/"/g,'&quot;')}">${safeText(label)}</a></p>${found?found.html:'<p class="xref-empty">'+t('本地没有对应经文正文')+'</p>'}</div>`;
+        out+=`<div class="verse-ref-target"><p class="xref-ref">${xrefNumberHtml(i)}<a data-jwlink="${String(xrefHref({data:found?found.book.bibleData:data||{}},item)).replace(/"/g,'&quot;')}">${safeText(label)}</a></p>${found?found.html:'<p class="xref-empty">'+t('本地没有对应经文正文')+'</p>'}</div>`;
       }
-      sections.push({label:t('相关经文'),html:out});
+      sections.push({label:t('相关经文')+`（${refs.length}）`,html:out});
     }
     const links=[...block.querySelectorAll('a[data-jwlink]')].slice(0,12),seenLinks=new Set();
     for(const a of links){
@@ -2753,6 +2788,19 @@ async function doBlockAction(act){
     await openAnnotationEditor(h,note,true,{virtual:true,data:{kind:'paragraph',pid}});
   }
 }
+function bibleRefSortKey(item){
+  return [Number(item&&item.b)||0,Number(item&&item.c)||0,Number(item&&item.v)||0,Number(item&&item.ec)||Number(item&&item.c)||0,Number(item&&item.e)||Number(item&&item.v)||0];
+}
+function sortBibleRefItems(items){
+  return (Array.isArray(items)?items.slice():[]).sort((a,b)=>{
+    const x=bibleRefSortKey(a),y=bibleRefSortKey(b);
+    for(let i=0;i<x.length;i++)if(x[i]!==y[i])return x[i]-y[i];
+    return 0;
+  });
+}
+function xrefNumberHtml(index){
+  return `<span class="xref-num" aria-hidden="true">${Number(index)+1}</span>`;
+}
 function xrefLabel(ctx,item){
   if(!item)return '';
   const end=Number(item.ec)!==Number(item.c)?`–${item.ec}:${item.e}`:Number(item.e)!==Number(item.v)?`–${item.e}`:'';
@@ -2764,29 +2812,44 @@ function xrefHref(ctx,item){
   return `jwpub://b/${ver}/${item.b}:${item.c}:${item.v}${end}`;
 }
 async function showRefItems(ctx,items,emptyMessage){
-  if(!items||!items.length){say(t('相关经文'),emptyMessage||t('没有找到相关经文。'));return}
+  const ordered=sortBibleRefItems(items);
+  if(!ordered.length){say(t('相关经文'),emptyMessage||t('没有找到相关经文。'));return}
   let html='';
-  for(const item of items.slice(0,40)){
+  for(let i=0;i<ordered.slice(0,40).length;i++){
+    const item=ordered[i];
     const range={book:item.b,chapter:item.c,verse:item.v,endChapter:Number(item.ec)||item.c,endVerse:item.e};
     let body='';
     try{const r=await bibleRangeHtml(currentBook,range);body=r.html||''}catch(e){}
-    html+=`<div class="xref-block"><h3>${safeText(xrefLabel(ctx,item))}</h3>${body||'<p>'+t('没有经文正文')+'</p>'}</div>`;
+    html+=`<div class="xref-block"><h3>${xrefNumberHtml(i)}${safeText(xrefLabel(ctx,item))}</h3>${body||'<p>'+t('没有经文正文')+'</p>'}</div>`;
   }
-  await showLinkPopover(t('相关经文'),html,currentBook,ctx.el);
+  await showLinkPopover(t('相关经文')+`（${ordered.length}）`,html,currentBook,ctx.el);
 }
 function verseTextForCopy(el){
-  try{const clone=el.cloneNode(true);clone.querySelectorAll('rt,rp,sup,.tt,.cl,.m,.fn,.vl,.fcc').forEach(n=>n.remove());return String(clone.innerText||clone.textContent||'').replace(/[\u200b-\u200d]/g,'').replace(/\s+/g,' ').trim()}catch(e){return String(el.textContent||'').trim()}
+  try{
+    const region=el&&el.closest?el.closest('.v,.bible-verse')||el:el;
+    const ctx=verseContext(region);
+    const regions=ctx?verseElementsForContext(ctx):(region?[region]:[]);
+    const parts=[];
+    for(const node of regions){
+      const clone=node.cloneNode(true);
+      clone.querySelectorAll('rt,rp,sup,.tt,.cl,.m,.fn,.vl,.fcc').forEach(n=>n.remove());
+      const text=String(clone.innerText||clone.textContent||'').replace(/[\u200b-\u200d]/g,'').replace(/\s+/g,' ').trim();
+      if(text)parts.push(text);
+    }
+    return parts.join(' ').replace(/\s+/g,' ').trim();
+  }catch(e){return String(el&&el.textContent||'').trim()}
 }
 async function showBibleRefList(items,anchor,title){
   const data=currentBook&&currentBook.bibleData||{};
-  if(!items||!items.length){say(title,t('没有找到相关经文。'));return}
-  const shown=items.slice(0,20);
+  const ordered=sortBibleRefItems(items);
+  if(!ordered.length){say(title,t('没有找到相关经文。'));return}
+  const shown=ordered.slice(0,20);
   const out=shown.map((item,i)=>{
     const label=xrefLabel({data},item),href=xrefHref({data},item);
-    return `<div class="xref-entry"><p class="xref-ref"><a href="${String(href).replace(/"/g,'&quot;')}">${safeText(label)}</a></p><div class="xref-content" data-xref-index="${i}"><p class="xref-empty">${t('正在读取…')}</p></div></div>`;
+    return `<div class="xref-entry"><p class="xref-ref">${xrefNumberHtml(i)}<a href="${String(href).replace(/"/g,'&quot;')}">${safeText(label)}</a></p><div class="xref-content" data-xref-index="${i}"><p class="xref-empty">${t('正在读取…')}</p></div></div>`;
   });
-  if(items.length>20)out.push(`<p class="xref-more">${t('仅显示前 20 条')}</p>`);
-  const body=await showLinkPopover(title,out.join(''),currentBook,anchor);
+  if(ordered.length>20)out.push(`<p class="xref-more">${t('仅显示前 20 条')}</p>`);
+  const body=await showLinkPopover(title+`（${ordered.length}）`,out.join(''),currentBook,anchor);
   for(let i=0;i<shown.length;i++){
     if(!body||!body.isConnected||!linkPanelOpen())return;
     const item=shown[i];
@@ -2818,21 +2881,27 @@ async function showBibleVerseRefs(el){
     await showBlockInfo(el&&el.closest?el.closest('p,li,blockquote,[data-pid]')||el:el);
     return;
   }
-  const scope=region.closest('.publication-content')||$('article');
-  const sections=[],fillers=[],seenFn=new Set(),seenLinks=new Set();
+  // A verse may be drawn as several .v spans. Read markers and links from all
+  // of them so the open-book panel describes the whole verse.
+  const regions=verseElementsForContext(ctx);
+  const scope=(regions[0]||region).closest('.publication-content')||$('article');
+  const sections=[],fillers=[],seenFn=new Set(),seenXref=new Set(),seenLinks=new Set();
   const bibleState={loaded:new Map(),metas:null};
-  for(const node of region.querySelectorAll('.fn[data-fnid],.m[data-mid]')){
-    if(node.classList.contains('fn')){
-      const id=String(node.getAttribute('data-fnid')||'');if(!id||seenFn.has(id))continue;seenFn.add(id);
-      const target=footnoteTarget(scope,id);
-      sections.push({label:(node.dataset.fnSymbol||'*')+' '+t('脚注'),html:target?footnoteBodyHtml(target):'<p class="xref-empty">'+t('没有找到对应的脚注正文。')+'</p>'});
-    }else{
-      const mid=String(node.getAttribute('data-mid')||'');
-      const refs=((ctx.data.blockRefs||{})[`${ctx.bookNum}:${mid}`]||[]);
-      if(!refs.length)continue;
-      const label=(node.dataset.fnSymbol||String(node.textContent||'').trim())+' '+t('相关经文');
-      const idx=sections.length;sections.push({label,html:`<div data-verse-ref="${idx}"><p class="xref-empty">${t('正在读取…')}</p></div>`});
-      fillers.push({idx,refs});
+  for(const part of regions){
+    for(const node of part.querySelectorAll('.fn[data-fnid],.m[data-mid]')){
+      if(node.classList.contains('fn')){
+        const id=String(node.getAttribute('data-fnid')||'');if(!id||seenFn.has(id))continue;seenFn.add(id);
+        const target=footnoteTarget(scope,id);
+        sections.push({label:(node.dataset.fnSymbol||'*')+' '+t('脚注'),html:target?footnoteBodyHtml(target):'<p class="xref-empty">'+t('没有找到对应的脚注正文。')+'</p>'});
+      }else{
+        const mid=String(node.getAttribute('data-mid')||'');if(!mid||seenXref.has(mid))continue;seenXref.add(mid);
+        const refs=sortBibleRefItems((ctx.data.blockRefs||{})[`${ctx.bookNum}:${mid}`]||[]);
+        if(!refs.length)continue;
+        const markerLabel=String(node.dataset.fnSymbol||String(node.textContent||'')).replace(/\s+/g,' ').trim();
+        const label=(markerLabel?markerLabel+' · ':'')+t('相关经文')+`（${refs.length}）`;
+        const idx=sections.length;sections.push({label,html:`<div data-verse-ref="${idx}"><p class="xref-empty">${t('正在读取…')}</p></div>`});
+        fillers.push({idx,refs});
+      }
     }
   }
   // A citation row carries both its source verse and its margin block, so the
@@ -2840,16 +2909,21 @@ async function showBibleVerseRefs(el){
   // verse-level references that no marker covered, never a duplicate block.
   const refKey=x=>`${x.b}:${x.c}:${x.v}-${Number(x.ec)||x.c}:${Number(x.e)||x.v}`;
   const shownRefs=new Set();fillers.forEach(f=>f.refs.forEach(x=>shownRefs.add(refKey(x))));
-  const verseRefs=((ctx.data.crossRefs||{})[ctx.key]||[]).filter(x=>!shownRefs.has(refKey(x)));
-  if(verseRefs.length){const idx=sections.length;sections.push({label:t('相关经文'),html:`<div data-verse-ref="${idx}"><p class="xref-empty">${t('正在读取…')}</p></div>`});fillers.push({idx,refs:verseRefs});}
+  const verseRefs=sortBibleRefItems(((ctx.data.crossRefs||{})[ctx.key]||[]).filter(x=>!shownRefs.has(refKey(x))));
+  if(verseRefs.length){const idx=sections.length;sections.push({label:t('相关经文')+`（${verseRefs.length}）`,html:`<div data-verse-ref="${idx}"><p class="xref-empty">${t('正在读取…')}</p></div>`});fillers.push({idx,refs:verseRefs});}
   // Links written directly in this verse: Bible references and cited articles.
-  for(const a of [...region.querySelectorAll('a[data-jwlink]')].slice(0,12)){
+  const verseLinks=[],externalLinks=[];
+  for(const part of regions){
+    verseLinks.push(...part.querySelectorAll('a[data-jwlink]'));
+    externalLinks.push(...part.querySelectorAll('a[data-external-link]'));
+  }
+  for(const a of verseLinks.slice(0,12)){
     if(a.closest('.m[data-mid],.fn'))continue;
     const href=String(a.dataset.jwlink||'');if(!href||seenLinks.has(href))continue;seenLinks.add(href);
     const section=await publicationLinkSection(a,bibleState);
     if(section)sections.push(section);
   }
-  for(const a of [...region.querySelectorAll('a[data-external-link]')].slice(0,5)){
+  for(const a of externalLinks.slice(0,5)){
     const label=linkLabelText(a,t('相关链接'));
     sections.push({label:t('相关链接'),html:`<p>${safeText(label)}</p><p class="xref-empty">${t('这是一个外部网页链接，当前离线阅读器不会尝试联网打开。')}</p>`});
   }
@@ -2859,19 +2933,21 @@ async function showBibleVerseRefs(el){
   const tab=readerSessionTab||readerOriginSection||primarySection||'bible';
   const titleAction=async()=>{closeLinkPopover();await openBibleChapterReader(currentBook.id,ctx.bookNum,ctx.chapter,ctx.verseNum,tab)};
   const titleText=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.verseNum}`;
-  const body=await showLinkPopover(titleText,html,currentBook,region,'',{onTitleClick:titleAction});
+  const body=await showLinkPopover(titleText,html,currentBook,regions[0]||region,'',{onTitleClick:titleAction});
   for(const fill of fillers){
     if(!body||!body.isConnected||!linkPanelOpen())return;
+    const ordered=sortBibleRefItems(fill.refs),shown=ordered.slice(0,20);
     let out='';
-    for(const item of fill.refs.slice(0,20)){
+    for(let i=0;i<shown.length;i++){
+      const item=shown[i];
       const range={book:item.b,chapter:item.c,verse:item.v,endChapter:Number(item.ec)||item.c,endVerse:Number(item.e)||item.v};
       let content='';try{const r=await bibleRangeHtml(currentBook,range);content=r.html||''}catch(e){}
       // These links are inserted after showLinkPopover has sanitised the panel,
       // so write data-jwlink directly to keep them routed by the offline reader.
-      out+=`<div class="verse-ref-target"><p><a data-jwlink="${String(xrefHref({data},item)).replace(/"/g,'&quot;')}" role="link" style="cursor:pointer">${safeText(xrefLabel({data},item))}</a></p>${content||'<p class="xref-empty">'+t('没有找到经文正文。')+'</p>'}</div>`;
+      out+=`<div class="verse-ref-target"><p class="xref-ref">${xrefNumberHtml(i)}<a data-jwlink="${String(xrefHref({data},item)).replace(/"/g,'&quot;')}" role="link" style="cursor:pointer">${safeText(xrefLabel({data},item))}</a></p>${content||'<p class="xref-empty">'+t('没有找到经文正文。')+'</p>'}</div>`;
       await new Promise(r=>setTimeout(r,0));
     }
-    if(fill.refs.length>20)out+=`<p class="xref-more">${t('仅显示前 20 条')}</p>`;
+    if(ordered.length>20)out+=`<p class="xref-more">${t('仅显示前 20 条')}</p>`;
     const box=body.querySelector('[data-verse-ref="'+fill.idx+'"]');if(box){box.innerHTML=out||`<p class="xref-empty">${t('没有找到相关经文。')}</p>`;applyPinyinDom(box)}
   }
 }
