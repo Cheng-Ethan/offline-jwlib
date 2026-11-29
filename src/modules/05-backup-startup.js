@@ -539,6 +539,7 @@ function lockNow(){
   try{document.getElementById('vaultPanel')?.remove();document.getElementById('exportPanel')?.remove()}catch(e){}
   try{clearRecentReaderSearches()}catch(e){}
   bookLoadCache.clear();
+  try{lockSourceState.clear()}catch(e){}
   currentBook=null;currentIndex=0;
   studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
   try{CUSTOM_CATEGORIES.clear()}catch(e){}
@@ -581,6 +582,7 @@ async function enterAppFromLockCore(){
     const btn=$('lockUnlock');if(btn)btn.disabled=false;
     return;
   }
+  if(lockEnabled()&&vaultKey)await refreshLockSourceStates();
   hideLockScreen();
   const btn=$('lockUnlock');if(btn)btn.disabled=false;
   if(!appBooted){await bootApp();return}
@@ -687,7 +689,7 @@ async function showPlaintextBooksPanel(){
       enc.disabled=true;const old=enc.textContent;
       try{
         const r=await encryptExistingSources((n,total)=>{enc.textContent=`${t('正在加密')} ${n}/${total}`});
-        invalidateLockPlainCache();panel.remove();updateLockIndicators(true);
+        invalidateLockPlainCache();panel.remove();await refreshLockSourceStates();updateLockIndicators(true);
         say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
       }catch(e){enc.textContent=old;say(t('应用锁'),e.message||String(e))}
       finally{enc.disabled=false}
@@ -740,7 +742,7 @@ async function showLockSetup(firstRun=false){
         panel.dataset.busy='';panel.remove();
         setLockSkipped(false);setLockAttention(false);invalidateLockPlainCache();
         if(result.recovery)showRecoveryCode(result.recovery);else say(t('应用锁'),t('应用锁已启用。请用密码解锁后重新生成恢复码。'));
-        updateLockIndicators(true);await renderBooks();
+        await refreshLockSourceStates();updateLockIndicators(true);await renderBooks();
       }catch(e){
         panel.dataset.busy='';create.disabled=!!(warn&&ack&&!ack.checked);cancel.disabled=false;
         err.textContent=e.message||String(e);setLockAttention(true);updateLockIndicators(true);
@@ -748,7 +750,7 @@ async function showLockSetup(firstRun=false){
     };
   });
 }
-try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
+try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','未加密':'Not encrypted','旧包未加密':'Legacy package, not encrypted','原始包丢失':'Package missing','无原始包':'No package','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
 async function showLockSettings(){
   if(!lockEnabled()){showLockSetup(false);return}
   const plain=await getPlaintextBooks(true);
@@ -766,7 +768,7 @@ async function showLockSettings(){
       encBtn.disabled=true;const old=encBtn.textContent;
       try{
         const r=await encryptExistingSources((n,total)=>{encBtn.textContent=`${t('正在加密')} ${n}/${total}`});
-        invalidateLockPlainCache();await updateLockIndicators(true);
+        invalidateLockPlainCache();await refreshLockSourceStates();await updateLockIndicators(true);
         encBtn.textContent=t('加密完成');
         say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
       }catch(e){encBtn.textContent=old;say(t('应用锁'),e.message||String(e))}
@@ -804,6 +806,7 @@ async function bootApp(){
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
     step();
+    if(lockEnabled()&&vaultKey)await refreshLockSourceStates();
     if(lockEnabled()&&vaultKey){try{await sealLockedNames()}catch(e){logDiag('warn','加密遗留文件名失败',{message:e&&e.message||String(e)})}}
     step=perfStart('启动：读取阅读位置');
     await loadReaderCache();

@@ -1398,6 +1398,7 @@ async function saveBookSource(id,source){
   }
   // Metadata stores the readable file name; the sources store keeps the sealed one.
   await markBookSource(id,{name,size:rec.size});
+  lockSourceState.set(String(id),rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none')));
   return rec;
 }
 async function markBookSource(id,source){
@@ -1412,6 +1413,7 @@ async function deleteBookSource(id){
     const db=await openSourceDB();
     await new Promise((res,rej)=>{const t=db.transaction('sources','readwrite');t.objectStore('sources').delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包删除事务被中止'))});
   }catch(e){}
+  lockSourceState.delete(String(id));
 }
 async function countBookSources(){
   try{const db=await openSourceDB();return await reqP(db.transaction('sources','readonly').objectStore('sources').count())}catch(e){return 0}
@@ -1794,6 +1796,36 @@ async function auditPlaintextBooks(force){
     out.push({id:m.id,title,reason:rec.jwpub?'plaintext':'legacy'});
   }
   return out;
+}
+// Per-book source encryption state for the library cards. Filled when the app
+// is unlocked and after an import/repair, so rendering never has to read the
+// (large) source records synchronously.
+const lockSourceState=new Map();
+function lockSourceStateLabel(state){
+  if(state==='encrypted')return {text:t('已加密'),cls:'ok'};
+  if(state==='plaintext')return {text:t('未加密'),cls:'warn'};
+  if(state==='legacy')return {text:t('旧包未加密'),cls:'warn'};
+  if(state==='missing')return {text:t('原始包丢失'),cls:'warn'};
+  if(state==='none')return {text:t('无原始包'),cls:'warn'};
+  return null;
+}
+async function refreshLockSourceStates(){
+  lockSourceState.clear();
+  if(!lockEnabled())return lockSourceState;
+  try{
+    const metas=await allBooks();
+    const map=await sourceRecordsMap();
+    for(const m of metas){
+      const r=map.get(String(m.id));
+      const state=!r?(m.hasSource?'missing':'none'):r.jwpubEnc?'encrypted':(r.jwpub?'plaintext':(r.innerZip||r.db?'legacy':'none'));
+      lockSourceState.set(String(m.id),state);
+    }
+  }catch(e){logDiag('warn','读取原始包加密状态失败',{message:e&&e.message||String(e)})}
+  return lockSourceState;
+}
+function lockStateOf(book){
+  if(!lockEnabled())return '';
+  return lockSourceState.get(String(book&&book.id))||'';
 }
 async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);

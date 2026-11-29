@@ -188,6 +188,9 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 .book-title-block{min-width:0;flex:1}
 .book-compact h3{margin:0;font-size:var(--text-sm);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .book-compact .source-file{margin-top:4px;font-size:var(--text-2xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
+.book-lock-state{display:inline-block;margin-top:5px;padding:1px 7px;border-radius:999px;font-size:var(--text-2xs);font-weight:600;line-height:1.6}
+.book-lock-state.ok{color:#1b6b4a;background:#e5f5ec}
+.book-lock-state.warn{color:#8a4b00;background:#fff0d9}
 .book-more{flex:none;width:40px;height:40px;border-radius:var(--radius-sm);background:transparent;color:#344b56;font-size:var(--text-2xl);line-height:1;display:grid;place-items:center}
 .book-more:active{background:#e4eaed}
 .book-action-menu{position:fixed;z-index:45;min-width:170px;max-width:250px;background:#fff;border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-2);padding:6px;display:flex;flex-direction:column;gap:2px}
@@ -2878,6 +2881,7 @@ async function saveBookSource(id,source){
   }
   // Metadata stores the readable file name; the sources store keeps the sealed one.
   await markBookSource(id,{name,size:rec.size});
+  lockSourceState.set(String(id),rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none')));
   return rec;
 }
 async function markBookSource(id,source){
@@ -2892,6 +2896,7 @@ async function deleteBookSource(id){
     const db=await openSourceDB();
     await new Promise((res,rej)=>{const t=db.transaction('sources','readwrite');t.objectStore('sources').delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包删除事务被中止'))});
   }catch(e){}
+  lockSourceState.delete(String(id));
 }
 async function countBookSources(){
   try{const db=await openSourceDB();return await reqP(db.transaction('sources','readonly').objectStore('sources').count())}catch(e){return 0}
@@ -3274,6 +3279,36 @@ async function auditPlaintextBooks(force){
     out.push({id:m.id,title,reason:rec.jwpub?'plaintext':'legacy'});
   }
   return out;
+}
+// Per-book source encryption state for the library cards. Filled when the app
+// is unlocked and after an import/repair, so rendering never has to read the
+// (large) source records synchronously.
+const lockSourceState=new Map();
+function lockSourceStateLabel(state){
+  if(state==='encrypted')return {text:t('已加密'),cls:'ok'};
+  if(state==='plaintext')return {text:t('未加密'),cls:'warn'};
+  if(state==='legacy')return {text:t('旧包未加密'),cls:'warn'};
+  if(state==='missing')return {text:t('原始包丢失'),cls:'warn'};
+  if(state==='none')return {text:t('无原始包'),cls:'warn'};
+  return null;
+}
+async function refreshLockSourceStates(){
+  lockSourceState.clear();
+  if(!lockEnabled())return lockSourceState;
+  try{
+    const metas=await allBooks();
+    const map=await sourceRecordsMap();
+    for(const m of metas){
+      const r=map.get(String(m.id));
+      const state=!r?(m.hasSource?'missing':'none'):r.jwpubEnc?'encrypted':(r.jwpub?'plaintext':(r.innerZip||r.db?'legacy':'none'));
+      lockSourceState.set(String(m.id),state);
+    }
+  }catch(e){logDiag('warn','读取原始包加密状态失败',{message:e&&e.message||String(e)})}
+  return lockSourceState;
+}
+function lockStateOf(book){
+  if(!lockEnabled())return '';
+  return lockSourceState.get(String(book&&book.id))||'';
 }
 async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);
@@ -4903,7 +4938,9 @@ function makeBookCard(b){
   const block=document.createElement('div');block.className='book-title-block';
   const h=document.createElement('h3');h.textContent=b.displayTitle||b.title||t('未命名出版物');
   const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
-  block.append(h,file);main.append(cover,block);
+  block.append(h,file);
+  const lockState=lockStateOf(b),lockLabel=lockState?lockSourceStateLabel(lockState):null;
+  if(lockLabel){const badge=document.createElement('small');badge.className='book-lock-state '+(lockLabel.cls==='ok'?'ok':'warn');badge.textContent=lockLabel.text;block.appendChild(badge)}main.append(cover,block);
   const more=document.createElement('button');more.className='book-more';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));
   more.onclick=e=>{e.stopPropagation();openBookActions(b,more)};
   const open=()=>openBook(b.id);
@@ -5168,7 +5205,8 @@ function formatDiagnostics(d){
   if(!d.books.length)lines.push('  （无）');
   for(const b of d.books.slice(0,30)){
     const failed=b.importReport&&Number(b.importReport.failedDocs||0);
-    lines.push(`  ${b.legacy?'[旧格式] ':''}${b.title} · ${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
+    const enc=d.vault&&d.vault.enabled?(b.source?(b.source.encrypted?'[已加密] ':'[明文] '):'[无原始包] '):'';
+    lines.push(`  ${b.legacy?'[旧格式] ':''}${enc}${b.title} · ${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
   }
   if(d.books.length>30)lines.push(`  …另有 ${d.books.length-30} 份`);
   const ev=(d.events||[]).slice(-8);
@@ -9445,6 +9483,7 @@ async function importFiles(files,opts={}){
  let cleaned=0;
  try{cleaned=await cleanupOrphanedData()}catch(cleanErr){logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)})}
  endImport({books:ok.length,failed:bad.length});
+ try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
  $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();
@@ -10221,6 +10260,7 @@ function lockNow(){
   try{document.getElementById('vaultPanel')?.remove();document.getElementById('exportPanel')?.remove()}catch(e){}
   try{clearRecentReaderSearches()}catch(e){}
   bookLoadCache.clear();
+  try{lockSourceState.clear()}catch(e){}
   currentBook=null;currentIndex=0;
   studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
   try{CUSTOM_CATEGORIES.clear()}catch(e){}
@@ -10263,6 +10303,7 @@ async function enterAppFromLockCore(){
     const btn=$('lockUnlock');if(btn)btn.disabled=false;
     return;
   }
+  if(lockEnabled()&&vaultKey)await refreshLockSourceStates();
   hideLockScreen();
   const btn=$('lockUnlock');if(btn)btn.disabled=false;
   if(!appBooted){await bootApp();return}
@@ -10369,7 +10410,7 @@ async function showPlaintextBooksPanel(){
       enc.disabled=true;const old=enc.textContent;
       try{
         const r=await encryptExistingSources((n,total)=>{enc.textContent=`${t('正在加密')} ${n}/${total}`});
-        invalidateLockPlainCache();panel.remove();updateLockIndicators(true);
+        invalidateLockPlainCache();panel.remove();await refreshLockSourceStates();updateLockIndicators(true);
         say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
       }catch(e){enc.textContent=old;say(t('应用锁'),e.message||String(e))}
       finally{enc.disabled=false}
@@ -10422,7 +10463,7 @@ async function showLockSetup(firstRun=false){
         panel.dataset.busy='';panel.remove();
         setLockSkipped(false);setLockAttention(false);invalidateLockPlainCache();
         if(result.recovery)showRecoveryCode(result.recovery);else say(t('应用锁'),t('应用锁已启用。请用密码解锁后重新生成恢复码。'));
-        updateLockIndicators(true);await renderBooks();
+        await refreshLockSourceStates();updateLockIndicators(true);await renderBooks();
       }catch(e){
         panel.dataset.busy='';create.disabled=!!(warn&&ack&&!ack.checked);cancel.disabled=false;
         err.textContent=e.message||String(e);setLockAttention(true);updateLockIndicators(true);
@@ -10430,7 +10471,7 @@ async function showLockSetup(firstRun=false){
     };
   });
 }
-try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
+try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','未加密':'Not encrypted','旧包未加密':'Legacy package, not encrypted','原始包丢失':'Package missing','无原始包':'No package','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
 async function showLockSettings(){
   if(!lockEnabled()){showLockSetup(false);return}
   const plain=await getPlaintextBooks(true);
@@ -10448,7 +10489,7 @@ async function showLockSettings(){
       encBtn.disabled=true;const old=encBtn.textContent;
       try{
         const r=await encryptExistingSources((n,total)=>{encBtn.textContent=`${t('正在加密')} ${n}/${total}`});
-        invalidateLockPlainCache();await updateLockIndicators(true);
+        invalidateLockPlainCache();await refreshLockSourceStates();await updateLockIndicators(true);
         encBtn.textContent=t('加密完成');
         say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
       }catch(e){encBtn.textContent=old;say(t('应用锁'),e.message||String(e))}
@@ -10486,6 +10527,7 @@ async function bootApp(){
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
     step();
+    if(lockEnabled()&&vaultKey)await refreshLockSourceStates();
     if(lockEnabled()&&vaultKey){try{await sealLockedNames()}catch(e){logDiag('warn','加密遗留文件名失败',{message:e&&e.message||String(e)})}}
     step=perfStart('启动：读取阅读位置');
     await loadReaderCache();

@@ -120,6 +120,7 @@ async function importFiles(files,opts={}){
  let cleaned=0;
  try{cleaned=await cleanupOrphanedData()}catch(cleanErr){logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)})}
  endImport({books:ok.length,failed:bad.length});
+ try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
  $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();

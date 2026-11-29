@@ -179,6 +179,9 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 .book-title-block{min-width:0;flex:1}
 .book-compact h3{margin:0;font-size:var(--text-sm);line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .book-compact .source-file{margin-top:4px;font-size:var(--text-2xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
+.book-lock-state{display:inline-block;margin-top:5px;padding:1px 7px;border-radius:999px;font-size:var(--text-2xs);font-weight:600;line-height:1.6}
+.book-lock-state.ok{color:#1b6b4a;background:#e5f5ec}
+.book-lock-state.warn{color:#8a4b00;background:#fff0d9}
 .book-more{flex:none;width:40px;height:40px;border-radius:var(--radius-sm);background:transparent;color:#344b56;font-size:var(--text-2xl);line-height:1;display:grid;place-items:center}
 .book-more:active{background:#e4eaed}
 .book-action-menu{position:fixed;z-index:45;min-width:170px;max-width:250px;background:#fff;border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-2);padding:6px;display:flex;flex-direction:column;gap:2px}
