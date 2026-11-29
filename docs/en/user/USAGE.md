@@ -7,7 +7,8 @@
 1. Open `offline_library.html`.
 2. Go to **More → Import PUB** (or use the main import button).
 3. Select one or more `.jwpub` / `.pub` files. Batch import is supported.
-4. Open material from the Bible / Publications / Daily Text / Meetings sections.
+4. In the confirmation dialog you can tick files individually, use Select all, or Select all new; ticking an already imported file overwrites and re-parses it.
+5. Open material from the Bible / Publications / Daily Text / Meetings sections.
 
 Import happens entirely locally: ZIP read (with repair for a missing central directory) → manifest → SQLite → decryption → document/asset extraction → saved on device. Large imports show per-book progress; a single failing document is isolated and only a high failure rate aborts the run.
 

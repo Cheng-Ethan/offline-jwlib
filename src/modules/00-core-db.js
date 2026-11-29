@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.4.0';
+const APP_VERSION='2.5.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -381,8 +381,8 @@ Object.assign(I18N.en,{
 Object.assign(I18N.ja,{
  '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
 });
-Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file','错误':'Error','原始包保存失败，这本书暂时仍以明文保存正文。':'Saving the original package failed; this book currently keeps its text in plaintext.','存储空间不足，无法保存原始包。请先删除不用的出版物或原始包，释放空间后再重新导入；重复导入同一文件不会解决空间不足。':'Not enough storage to save the original package. Delete unused publications or packages first, then re-import; importing the same file again will not fix the lack of space.','请关闭其他打开本应用的页面或项目，检查本地存储后再重新导入。':'Close other pages/projects of this app, check local storage, then re-import.','清理旧版本和残留数据':'Clean old versions and leftovers','清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。':'Remove old versions, deleted publications and leftovers from failed imports? Current books and notes are kept.','清理':'Clean','清理完成':'Cleanup complete','清理失败':'Cleanup failed','没有发现可清理的数据。':'No cleanable data was found.','释放约':'freed about','条记录':'records','已清理':'Cleaned','条旧版本/残留记录':'old/leftover records'});
-Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル','清理旧版本和残留数据':'古い版と残りデータを整理','清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。':'古い版、削除した出版物、失敗したインポートの残りデータを整理しますか？現在の本とメモは残ります。','清理':'整理','清理完成':'整理完了','清理失败':'整理に失敗しました','没有发现可清理的数据。':'整理するデータは見つかりませんでした。','释放约':'約','条记录':'件','已清理':'整理しました','条旧版本/残留记录':'件の古い/残りデータ'});
+Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file','错误':'Error','原始包保存失败，这本书暂时仍以明文保存正文。':'Saving the original package failed; this book currently keeps its text in plaintext.','存储空间不足，无法保存原始包。请先删除不用的出版物或原始包，释放空间后再重新导入；重复导入同一文件不会解决空间不足。':'Not enough storage to save the original package. Delete unused publications or packages first, then re-import; importing the same file again will not fix the lack of space.','请关闭其他打开本应用的页面或项目，检查本地存储后再重新导入。':'Close other pages/projects of this app, check local storage, then re-import.','清理旧版本和残留数据':'Clean old versions and leftovers','全选':'Select all','清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。':'Remove old versions, deleted publications and leftovers from failed imports? Current books and notes are kept.','清理':'Clean','清理完成':'Cleanup complete','清理失败':'Cleanup failed','没有发现可清理的数据。':'No cleanable data was found.','释放约':'freed about','条记录':'records','已清理':'Cleaned','条旧版本/残留记录':'old/leftover records'});
+Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル','清理旧版本和残留数据':'古い版と残りデータを整理','全选':'すべて選択','清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。':'古い版、削除した出版物、失敗したインポートの残りデータを整理しますか？現在の本とメモは残ります。','清理':'整理','清理完成':'整理完了','清理失败':'整理に失敗しました','没有发现可清理的数据。':'整理するデータは見つかりませんでした。','释放约':'約','条记录':'件','已清理':'整理しました','条旧版本/残留记录':'件の古い/残りデータ'});
 Object.assign(I18N.en,{
  '查看图片':'View image','缩小':'Zoom out','放大':'Zoom in','适应屏幕':'Fit to screen','双指缩放 · 拖动移动 · 双击放大':'Pinch to zoom · Drag to move · Double-tap to zoom'
 });

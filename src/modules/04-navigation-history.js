@@ -143,6 +143,7 @@ async function openImportDialog(files){
 function closeImportDialog(){const p=$('importDialog');p.style.display='none';importStagingFiles=[];restorePanelFocus(p)}
 $('importDialogClose').onclick=closeImportDialog;
 $('importCancel').onclick=closeImportDialog;
+$('importSelectAll').onclick=()=>{document.querySelectorAll('#importFileList input').forEach(cb=>cb.checked=true)};
 $('importSelectNew').onclick=()=>{document.querySelectorAll('#importFileList input:not([data-imported="1"])').forEach(cb=>cb.checked=true)};
 $('importConfirm').onclick=async()=>{
  const chosen=[...document.querySelectorAll('#importFileList input:checked')].map(cb=>({file:importStagingFiles[Number(cb.dataset.index)],overwrite:cb.dataset.imported==='1'})).filter(x=>x.file);

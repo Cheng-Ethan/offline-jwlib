@@ -1,7 +1,10 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.4.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.5.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
+
+## 2.5.0（2026-11-29）
+- 新增：导入 PUB 的文件勾选窗口增加「全选」，可一次勾选全部文件（包括已导入、可覆盖的文件）；保留原有「全选未导入」。
 
 ## 2.4.0（2026-11-29）
 - 修复：回答问题的输入框高度和上下间距不一致。现在所有出版物的答案框统一为全宽、两行高、相同边框与间距，输入后自动增高。
@@ -153,8 +156,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.4.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.5.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.5.0** — the import file picker gains a Select all action for every file, alongside the existing Select all new.
 - **2.4.0** — stability and storage maintenance: reopen a closed IndexedDB connection, keep sections usable when one record is damaged, stop the app-lock prompt and long import dialogs from blocking the first screen, accept the same issued JWPUB on re-import, show import decisions above the progress dialog, and add a cleanup action for old generations/orphaned packages plus automatic cleanup after imports.
 - **2.3.0** — publication layout layer: boxes, the end-of-article review box, study questions, indents, songs, footnote groups, floating pictures and Research Guide collapsible entries get their own background, border, heading and spacing. `du-*` design classes (spacing, font size/weight, colour, background, border, width, float, alignment) are resolved on demand and cached, restoring the Watchtower/Meeting Workbook section colours and source lines. A publication's own `<style>` is now scoped with `@scope` to its own article/panel instead of reaching the whole app. The look uses this app's blue-green/paper theme, and existing books need no re-import.
 - **2.2.0** — full-screen image viewer: tap an image in an article to open it; the overlay re-fits after device rotation and supports pinch zoom, drag panning, double-tap zoom, wheel zoom and zoom/fit buttons. Captions come from the image's alt text or figure caption, images wrapped in working internal links keep their link behaviour, and small icons are ignored.
