@@ -381,7 +381,7 @@ Object.assign(I18N.en,{
 Object.assign(I18N.ja,{
  '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
 });
-Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file'});
+Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file','错误':'Error','原始包保存失败，这本书暂时仍以明文保存正文。':'Saving the original package failed; this book currently keeps its text in plaintext.','存储空间不足，无法保存原始包。请先删除不用的出版物或原始包，释放空间后再重新导入；重复导入同一文件不会解决空间不足。':'Not enough storage to save the original package. Delete unused publications or packages first, then re-import; importing the same file again will not fix the lack of space.','请关闭其他打开本应用的页面或项目，检查本地存储后再重新导入。':'Close other pages/projects of this app, check local storage, then re-import.'});
 Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル'});
 Object.assign(I18N.en,{
  '查看图片':'View image','缩小':'Zoom out','放大':'Zoom in','适应屏幕':'Fit to screen','双指缩放 · 拖动移动 · 双击放大':'Pinch to zoom · Drag to move · Double-tap to zoom'
@@ -1202,10 +1202,20 @@ let sourceDbPromise=null;
 function openSourceDB(){
   if(sourceDbPromise)return sourceDbPromise;
   sourceDbPromise=new Promise((res,rej)=>{
+    let settled=false;
+    const fail=e=>{sourceDbPromise=null;if(!settled){settled=true;rej(e)}};
     const req=indexedDB.open(SOURCE_DB_NAME,SOURCE_DB_VERSION);
     req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('sources'))d.createObjectStore('sources',{keyPath:'id'});};
-    req.onsuccess=()=>{const d=req.result;d.onversionchange=()=>d.close();res(d)};
-    req.onerror=()=>rej(req.error);
+    req.onsuccess=()=>{
+      const d=req.result;
+      // If another page upgrades or the container closes the connection, drop
+      // the cached promise so the next save can open a fresh one.
+      d.onversionchange=()=>{try{d.close()}catch(e){};sourceDbPromise=null};
+      d.onclose=()=>{sourceDbPromise=null};
+      if(!settled){settled=true;res(d)}
+    };
+    req.onerror=()=>fail(req.error);
+    req.onblocked=()=>fail(new Error('原始包数据库被其他页面占用'));
   });
   return sourceDbPromise;
 }
@@ -1250,12 +1260,23 @@ async function saveBookSource(id,source){
     rec={id,name,size,dbName:source.dbName||'publication.db',innerZip:innerZipBlob,manifestBytes,outerFiles:source.outerFiles||[],importedAt:source.importedAt||Date.now()};
     if(!innerZipBlob){if(dbBlob)rec.db=dbBlob;rec.files=files}
   }
-  const db=await openSourceDB();
-  await new Promise((res,rej)=>{
-    const t=db.transaction('sources','readwrite');
-    t.objectStore('sources').put(rec);
-    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包保存事务被中止'));
-  });
+  const write=async()=>{
+    const db=await openSourceDB();
+    await new Promise((res,rej)=>{
+      const t=db.transaction('sources','readwrite');
+      t.objectStore('sources').put(rec);
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包保存事务被中止'));
+    });
+  };
+  try{await write()}
+  catch(e){
+    // A connection closed by the container is retryable; a quota error is not.
+    if(/closing|InvalidState|数据库被其他页面占用|connection/i.test(String(e&&e.name||'')+' '+String(e&&e.message||''))){
+      sourceDbPromise=null;
+      await new Promise(r=>setTimeout(r,300));
+      await write();
+    }else throw e;
+  }
   // Metadata stores the readable file name; the sources store keeps the sealed one.
   await markBookSource(id,{name,size:rec.size});
   return rec;

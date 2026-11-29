@@ -68,19 +68,24 @@ async function importFiles(files,opts={}){
      if(/quota/i.test(msg)){await new Promise(r=>setTimeout(r,1800));await saveBook(b)}
      else throw saveErr;
    }
-   let sourceSaved=false;
+   let sourceSaved=false,sourceError='';
    if(keepSource&&b.source){
      try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
-     catch(srcErr){logDiag('warn','保存原始包失败',{id:b.id,message:srcErr.message||String(srcErr)})}
+     catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
    }
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
    if(lockEnabled()&&!sourceSaved){
      // The app lock relies on the sealed original package. A new book without
      // it would only have plaintext/derived data, so cancel it cleanly.
-     if(old){logDiag('warn','应用锁启用时原始包保存失败，保留本次导入的正文',{id:b.id});say(t('应用锁'),t('原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。'))}
+     const sourceReason=sourceError?`\n\n${t('错误')}：${sourceError}`:'';
+     const quota=/quota|storage|space|空间|储存|磁盘/i.test(sourceError);
+     const sourceHint=quota
+       ?t('存储空间不足，无法保存原始包。请先删除不用的出版物或原始包，释放空间后再重新导入；重复导入同一文件不会解决空间不足。')
+       :t('请关闭其他打开本应用的页面或项目，检查本地存储后再重新导入。');
+     if(old){logDiag('warn','应用锁启用时原始包保存失败，保留本次导入的正文',{id:b.id});say(t('应用锁'),t('原始包保存失败，这本书暂时仍以明文保存正文。')+sourceReason+'\n\n'+sourceHint)}
      else{
        try{await deleteBookRecord(b.id)}catch(cleanupErr){}
-       throw new Error(t('应用锁已启用，但原始包保存失败，已取消导入。'));
+       throw new Error(t('应用锁已启用，但原始包保存失败，已取消导入。')+sourceReason+'\n\n'+sourceHint);
      }
    }
    if(isIndex){
