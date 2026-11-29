@@ -37,6 +37,17 @@ src/index.template.html
 
 These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. The reader split only moves adjacent code into separate files; the concatenation order is identical to the old file, so runtime behaviour is unchanged.
 
+### Caches
+
+| Cache | Content | Policy |
+|---|---|---|
+| `bookMeta.bibleIndex` | Book names and chapter numbers | Always resident, tens of KB; generated once from old aux data and saved |
+| `sourceDocCache` (`ContentCache`) | Decoded chapter/article HTML | 2Q: first read goes to probation, second to protected; byte-budgeted, 32MB on phones / 64MB on desktop |
+| `bookLoadCache` | Whole publications | Non-Bible only; same byte budget; small brochures/magazines usually hit as a whole |
+| `sourceDbCache` | Original SQLite | At most one; the old package is closed before a new one opens |
+
+The body cache holds decoded HTML only, never writes to IndexedDB, and is cleared on lock or page close. Diagnostics exposes hits, misses, evictions and bytes under `cache`.
+
 ## 3. Startup
 
 At the end of `05-backup-startup.js`:

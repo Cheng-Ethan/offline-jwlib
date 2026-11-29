@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="offline-library-version" content="2.6.0">
+<meta name="offline-library-version" content="2.7.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -1485,7 +1485,7 @@ else if (typeof exports === 'object'){
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.6.0';
+const APP_VERSION='2.7.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -1535,7 +1535,11 @@ let allBooksCache=null;
 const BOOK_LOAD_CACHE_MAX=3;
 // Parsed books are cached by total estimated size, not only by count, so
 // opening three large reference works cannot pin hundreds of megabytes.
-const BOOK_LOAD_CACHE_BYTES=64*1024*1024;
+function bookCacheLimit(){return (typeof window!=='undefined'&&window.innerWidth>=1100?64:32)*1024*1024}
+function bookCacheStats(){
+  let bytes=0;for(const e of bookLoadCache.values())bytes+=Number(e.bytes||0);
+  return {entries:bookLoadCache.size,bytes,limit:bookCacheLimit()};
+}
 
 const UI_LANGS={
  zh:{name:'中文',locale:'zh-CN',button:'中'},
@@ -2910,8 +2914,38 @@ async function bookSourceTotalBytes(){
 }
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
-const sourceDbCache=new Map(),sourceDocCache=new Map(),sourceAssetCache=new Map();
-const SOURCE_DB_CACHE_MAX=1,SOURCE_DOC_CACHE_MAX=8,SOURCE_ASSET_CACHE_MAX=16;
+const sourceDbCache=new Map(),sourceAssetCache=new Map();
+const SOURCE_DB_CACHE_MAX=1,SOURCE_ASSET_CACHE_MAX=16;
+// Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
+// read promotes it to "protected", so often-read chapters survive while a
+// one-off lookup is evicted first. Eviction is by bytes, not item count.
+const CONTENT_CACHE_LIMIT=(typeof window!=='undefined'&&window.innerWidth>=1100?64:32)*1024*1024;
+class ContentCache{
+  constructor(limit){this.limit=limit;this.probation=new Map();this.protected=new Map();this.bytes=0;this.hits=0;this.misses=0;this.evictions=0}
+  _b(v){return String(v||'').length*2+96}
+  has(k){return this.protected.has(k)||this.probation.has(k)}
+  get(k){
+    if(this.protected.has(k)){const e=this.protected.get(k);this.protected.delete(k);this.protected.set(k,e);this.hits++;return e.v}
+    if(this.probation.has(k)){const e=this.probation.get(k);this.probation.delete(k);this.protected.set(k,e);this.hits++;return e.v}
+    this.misses++;return undefined
+  }
+  set(k,v){
+    if(this.has(k)){const q=this.protected.has(k)?this.protected:this.probation;const e=q.get(k);this.bytes-=e.b;e.v=v;e.b=this._b(v);this.bytes+=e.b;q.delete(k);q.set(k,e);return}
+    const e={v,b:this._b(v)};this.probation.set(k,e);this.bytes+=e.b;this._trim()
+  }
+  delete(k){for(const q of [this.probation,this.protected]){const e=q.get(k);if(e){q.delete(k);this.bytes-=e.b;return true}}return false}
+  clear(){this.probation.clear();this.protected.clear();this.bytes=0}
+  _trim(){
+    while(this.bytes>this.limit){
+      const q=this.probation.size?this.probation:this.protected;
+      const first=q.keys().next();if(first.done)break;
+      const e=q.get(first.value);q.delete(first.value);this.bytes-=e.b;this.evictions++;
+    }
+  }
+  get size(){return this.probation.size+this.protected.size}
+  stats(){return {entries:this.size,probation:this.probation.size,protected:this.protected.size,bytes:this.bytes,limit:this.limit,hits:this.hits,misses:this.misses,evictions:this.evictions}}
+}
+const sourceDocCache=new ContentCache(CONTENT_CACHE_LIMIT);
 function sourceReadEnabled(){try{return localStorage.getItem('offlineLibrarySourceRead')==='1'}catch(e){return false}}
 function setSourceRead(on){try{localStorage.setItem('offlineLibrarySourceRead',on?'1':'0')}catch(e){}}
 function sourceFirstEnabled(){try{return lockEnabled()||localStorage.getItem('offlineLibrarySourceFirst')==='1'}catch(e){return false}}
@@ -3021,7 +3055,7 @@ async function openBookSourceDb(bookId){
 async function sourceDocHtml(bookId,docId){
   const cacheKey=String(bookId)+':'+String(docId);
   if(sourceDocCache.has(cacheKey)){
-    const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
+    return sourceDocCache.get(cacheKey);
   }
   const endPerf=perfStart('原始包取正文',{bookId,docId,from:'doc'});
   const {db,ki}=await openBookSourceDb(bookId);
@@ -3033,7 +3067,6 @@ async function sourceDocHtml(bookId,docId){
   if(!blob){endPerf({ok:0});return ''}
   const decoded=await decryptContentAny(blob,ki);
   sourceDocCache.set(cacheKey,decoded.html);
-  while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
   endPerf({ok:1});
   return decoded.html;
 }
@@ -3041,7 +3074,7 @@ async function sourceExtractHtml(bookId,extractId){
   const id=normId(extractId);
   const cacheKey=`extract:${bookId}:${id}`;
   if(sourceDocCache.has(cacheKey)){
-    const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
+    return sourceDocCache.get(cacheKey);
   }
   const {db,ki}=await openBookSourceDb(bookId);
   let row=sourceRowById(db,'Extract',['ExtractId','Id'],id);
@@ -3051,14 +3084,13 @@ async function sourceExtractHtml(bookId,extractId){
   if(!blob)return '';
   const html=(await decryptContentAny(blob,ki)).html;
   sourceDocCache.set(cacheKey,html);
-  while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
   return html;
 }
 async function sourceDatedTextHtml(bookId,datedTextId){
   const id=normId(datedTextId);
   const cacheKey=`dated:${bookId}:${id}`;
   if(sourceDocCache.has(cacheKey)){
-    const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
+    return sourceDocCache.get(cacheKey);
   }
   const endPerf=perfStart('原始包取正文',{bookId,docId:id,from:'dated'});
   const {db,ki}=await openBookSourceDb(bookId);
@@ -3069,7 +3101,6 @@ async function sourceDatedTextHtml(bookId,datedTextId){
   if(!blob){endPerf({ok:0});return ''}
   const html=(await decryptContentAny(blob,ki)).html;
   sourceDocCache.set(cacheKey,html);
-  while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
   endPerf({ok:1});
   return html;
 }
@@ -3096,7 +3127,7 @@ async function sourceCommentaryHtml(bookId,commentary){
   const kind=commentary&&commentary.kind==='verse'?'verse':'paragraph';
   const cacheKey=`commentary:${bookId}:${kind}:${id}`;
   if(sourceDocCache.has(cacheKey)){
-    const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
+    return sourceDocCache.get(cacheKey);
   }
   const {db,ki}=await openBookSourceDb(bookId);
   const table=kind==='verse'?'VerseCommentary':'ParagraphCommentary';
@@ -3108,7 +3139,6 @@ async function sourceCommentaryHtml(bookId,commentary){
   if(!blob)return '';
   const html=(await decryptContentAny(blob,ki)).html;
   sourceDocCache.set(cacheKey,html);
-  while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
   return html;
 }
 async function stripBookAuxHtml(bookId){
@@ -3336,7 +3366,7 @@ async function sourceBibleRangeHtml(bookId,first,last){
 async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   const cacheKey=`bible:${bookId}:${bookNum}:${chapter}`;
   if(sourceDocCache.has(cacheKey)){
-    const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
+    return sourceDocCache.get(cacheKey);
   }
   const endPerf=perfStart('原始包取圣经章节',{bookId,docId:`${bookNum}:${chapter}`});
   const {db,ki}=await openBookSourceDb(bookId);
@@ -3369,7 +3399,6 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
     }
   }
   sourceDocCache.set(cacheKey,html);
-  while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
   endPerf({ok:html?1:0});
   return html;
 }
@@ -3438,7 +3467,8 @@ function buildBookMeta(book,gen,docs,assets){
   const bibleVersions=book.bibleData&&Array.isArray(book.bibleData.versionCodes)?book.bibleData.versionCodes:[];
   const verseIndexCount=Number(book.verseIndexCount||(book.verseIndex?Object.keys(book.verseIndex).length:0))||0;
   const extractCount=Number(book.extractCount||(book.extractIndex?Object.keys(book.extractIndex).length:0))||0;
-  return {...rest,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
+  const bibleIndex=book.bibleData?{bookNames:book.bibleData.bookNames||{},chapterKeys:Object.keys(book.bibleData.chapterIndex||book.bibleData.chapters||{})}:(rest.bibleIndex||null);
+  return {...rest,bibleIndex,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
 }
 async function persistBook(book){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
@@ -3522,16 +3552,15 @@ async function loadBook(id,opts={}){
   }
   const aux=await getBookAux(id,gen)||{};
   const book=normalizeDailyBook({...meta,docs,assets,...aux});
-  // Cache ordinary publications by a size budget. Bible/cipher content is a
-  // single book's working set; three large reference works must not pin
-  // hundreds of megabytes at once.
-  if(!opts.assets&&!book.hasBible&&!book.bibleData){
-    const docBytes=(book.docs||[]).reduce((n,d)=>n+String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0),0);
-    const auxBytes=(book.extracts||[]).length*1500+(book.commentaries||[]).length*1500+Number(book.verseIndexCount||0)*45+Number(book.extractCount||0)*50;
-    const cacheBytes=docBytes+auxBytes;
+  // Small publications are cheap to keep whole; a large reference work only
+  // caches the article being read (ContentCache), never the whole body.
+  const docBytes=(book.docs||[]).reduce((n,d)=>n+String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0),0);
+  const auxBytes=(book.extracts||[]).length*1500+(book.commentaries||[]).length*1500+Number(book.verseIndexCount||0)*45+Number(book.extractCount||0)*50;
+  const cacheBytes=docBytes+auxBytes;
+  if(!opts.assets&&!book.hasBible&&!book.bibleData&&cacheBytes<=6*1024*1024){
     bookLoadCache.set(cacheKey,{gen:book.gen,book,bytes:cacheBytes});
     let total=0;for(const e of bookLoadCache.values())total+=Number(e.bytes||0);
-    while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX||(total>BOOK_LOAD_CACHE_BYTES&&bookLoadCache.size>1)){
+    while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX||(total>bookCacheLimit()&&bookLoadCache.size>1)){
       const [oldKey,old]=bookLoadCache.entries().next().value;
       if(oldKey===cacheKey&&bookLoadCache.size===1)break;
       bookLoadCache.delete(oldKey);total-=Number(old&&old.bytes||0);
@@ -3615,6 +3644,23 @@ async function loadAssetsForHtml(bookId,gen,html){
     }
   }
   return out;
+}
+// The Bible home only needs book names and chapter numbers. Existing imports
+// have no compact index, so derive it once from the full aux and keep it in the
+// small metadata record; later renders never load verse/chapter bodies.
+async function loadBibleIndexBook(id){
+  const meta=await getBookMeta(id)||await reqP(tx('books').get(id));
+  if(!meta)return null;
+  let idx=meta.bibleIndex;
+  if(!idx){
+    const aux=await getBookAux(id,meta.gen)||{};
+    const data=aux.bibleData||{};
+    idx={bookNames:data.bookNames||{},chapterKeys:Object.keys(data.chapterIndex||data.chapters||{})};
+    try{const row=await getBookMeta(id);if(row){row.bibleIndex=idx;await saveBookMeta(row)}}catch(e){}
+  }
+  const chapterIndex={};const chapters={};
+  for(const k of idx.chapterKeys||[]){chapterIndex[k]=0;chapters[k]={}}
+  return {...meta,bibleData:{bookNames:idx.bookNames||{},chapterIndex,chapters},bibleStructure:meta.bibleStructure||null};
 }
 async function loadBookAuxOnly(id){
   const meta=await getBookMeta(id)||await reqP(tx('books').get(id));
@@ -3917,6 +3963,7 @@ async function buildDiagnostics(){
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),
       pinyin:pinyinDebug(),
+      cache:{content:sourceDocCache.stats(),books:bookCacheStats()},
       perf:perfSummary(20),
       events:diagEvents.slice(-120)
     };
@@ -5201,6 +5248,10 @@ function formatDiagnostics(d){
   lines.push(`记录：元数据 ${d.counts.bookMeta} · 正文 ${d.counts.bookDocs} · 媒体 ${d.counts.bookAssets} · 辅助 ${d.counts.bookAux} · ${t('原始包')} ${d.counts.bookSources||0}`);
   lines.push(`迁移：${d.migration&&d.migration.done?'已完成':'未完成'}${d.migration&&d.migration.failed&&d.migration.failed.length?` · 失败 ${d.migration.failed.length}`:''}`);
   if(d.pinyin)lines.push(`拼音：开关 ${d.pinyin.enabled?'开':'关'} · 页面 ${d.pinyin.domRt} rt · 当前正文 ${d.pinyin.storedRt??'—'} rt · display ${d.pinyin.computedDisplay||'—'}`);
+  if(d.cache){
+    const c=d.cache.content||{},b=d.cache.books||{};
+    lines.push(`缓存：正文 ${c.entries||0} 条 / ${fmtMb(c.bytes)}（命中 ${c.hits||0} · 未命中 ${c.misses||0} · 淘汰 ${c.evictions||0}） · 整本 ${b.entries||0} 本 / ${fmtMb(b.bytes)}`);
+  }
   lines.push('出版物：');
   if(!d.books.length)lines.push('  （无）');
   for(const b of d.books.slice(0,30)){
@@ -5418,7 +5469,7 @@ async function renderBibleHome(books){
   const searchBtn=document.createElement('button');searchBtn.className='section-help-btn bible-search-btn';searchBtn.title=t('搜索');searchBtn.setAttribute('aria-label',t('搜索'));searchBtn.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg>';
   searchBtn.onclick=e=>{e.stopPropagation();openReaderSearch({kind:'bible',bookId:target.id,tab:'bible'})};
   if(helpBtn)head.insertBefore(searchBtn,helpBtn);else head.appendChild(searchBtn);
-  const full=await loadBookAuxOnly(target.id);
+  const full=await loadBibleIndexBook(target.id);
   if(!full){say('无法打开圣经','找不到该出版物的数据。');return;}
   const structure=full.bibleStructure||null;
   const available=new Set(['正文']);
@@ -10207,6 +10258,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '2.7 · 圣经索引分离/正文 2Q 缓存/小书整本缓存',
   '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
   '2.0.1 · 安全加固/恢复顺序/构建检查/分享修复',
   '2.0 · 原始包分享/重新导入/备份 v2/搜索范围分组/source-first',
@@ -10260,6 +10312,7 @@ function lockNow(){
   try{document.getElementById('vaultPanel')?.remove();document.getElementById('exportPanel')?.remove()}catch(e){}
   try{clearRecentReaderSearches()}catch(e){}
   bookLoadCache.clear();
+  try{sourceDocCache.clear()}catch(e){}
   try{lockSourceState.clear()}catch(e){}
   currentBook=null;currentIndex=0;
   studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};

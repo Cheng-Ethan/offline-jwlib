@@ -37,6 +37,17 @@ src/index.template.html
 
 这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。阅读器的拆分只是把相邻代码段移到独立文件，**拼接顺序与原文件完全一致**，运行时行为不变。
 
+### 缓存
+
+| 缓存 | 内容 | 策略 |
+|---|---|---|
+| `bookMeta.bibleIndex` | 书卷名、章节号 | 常驻，几十 KB；旧书首次进入时从旧辅助数据生成并保存 |
+| `sourceDocCache`（`ContentCache`） | 已解密的章节/文章 HTML | 2Q：首次进试用区，第二次进保护区；按字节淘汰，手机 32MB / 桌面 64MB |
+| `bookLoadCache` | 整本出版物 | 仅非圣经书；同样按字节预算；小册子/杂志通常整本命中 |
+| `sourceDbCache` | 原始 SQLite | 最多 1 个；打开新包前先关闭旧包 |
+
+正文缓存只存已解密 HTML，不写 IndexedDB；锁定或页面关闭时清空。诊断的 `cache` 字段给出命中、未命中、淘汰和占用。
+
 ## 3. 启动流程
 
 `05-backup-startup.js` 末尾：

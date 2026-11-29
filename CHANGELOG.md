@@ -1,7 +1,12 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.6.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.7.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
+
+## 2.7.0（2026-11-29）
+- 新增：分层缓存。圣经栏目只读取精简索引（书卷名、章节号），不再加载整本经文内容；已读正文按“频率 + 最近使用”（2Q）缓存，常读的章节留得久，不常读的先淘汰；按字节预算（手机 32MB、桌面 64MB），不按固定章数；正文不超过约 6MB 的册子/杂志整本缓存；从原始包读取的大书只缓存当前文章/章节。
+- 新增：诊断显示缓存命中、未命中、淘汰次数和占用；锁定或关闭页面时清空正文缓存。
+- 新增：旧版导入的圣经首次进入时自动生成精简索引并保存，之后不再重复读取整本内容。
 
 ## 2.6.0（2026-11-29）
 - 新增：系统诊断增加性能计时。切换栏目、打开出版物、显示文章、解密正文、从原始包取正文、读取媒体、应用标注、导入各阶段都会记录耗时，按最慢排序显示；“重置计时”后可回到出问题的位置复现一次再查看，用于定位卡顿发生在哪一步。
@@ -174,8 +179,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.6.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.7.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.7.0** — tiered caches: the Bible section reads only a compact index (book names and chapter numbers) instead of the whole text; decoded articles/chapters use a byte-budgeted 2Q cache (frequency + recency, 32MB on phones, 64MB on desktop) instead of a fixed chapter count; small brochures/magazines (up to about 6MB of body text) are cached as a whole while large source-first books cache one article/chapter at a time. Diagnostics shows hits, misses, evictions and bytes, and the body cache is cleared on lock or page close. Older Bible imports build and store the compact index once.
 - **2.6.0** — performance timing in Diagnostics: tab switches, opening a publication, rendering an article, decrypting text, reading from the original package, loading media, applying annotations and each import stage record how long they take, sorted slowest first. "Reset timings" then reproduce the slow action once and reopen Diagnostics to see which step is slow. Only step names and milliseconds are stored — no text, titles or file names — and reading/import/storage behaviour is unchanged. Also caches the decrypted book list after unlocking so tab switches stop re-reading every publication. The reader source is split by responsibility (core, publication layout, image viewer, document rendering, annotations/search, link routing) with the concatenation order unchanged, and unused functions are removed. Opening a Bible chapter no longer reads the whole `BibleVerse` table into memory: rows are fetched by id (likewise `Document`/`Extract`), and the previous source database is closed before a new package opens. Uncaught errors and page navigation type/count are logged in recent events. App-lock diagnostics now show whether each stored package is encrypted, and each library card carries an Encrypted / Not encrypted / Legacy / Missing / No package badge; a package is never stored as plaintext while the lock is on, and app-lock settings can encrypt existing plaintext packages in place without re-importing.
 - **2.5.0** — the import file picker gains a Select all action for every file, alongside the existing Select all new.
 - **2.4.0** — stability and storage maintenance: reopen a closed IndexedDB connection, keep sections usable when one record is damaged, stop the app-lock prompt and long import dialogs from blocking the first screen, accept the same issued JWPUB on re-import, show import decisions above the progress dialog, and add a cleanup action for old generations/orphaned packages plus automatic cleanup after imports.

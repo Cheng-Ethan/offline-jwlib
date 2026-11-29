@@ -573,6 +573,10 @@ function formatDiagnostics(d){
   lines.push(`记录：元数据 ${d.counts.bookMeta} · 正文 ${d.counts.bookDocs} · 媒体 ${d.counts.bookAssets} · 辅助 ${d.counts.bookAux} · ${t('原始包')} ${d.counts.bookSources||0}`);
   lines.push(`迁移：${d.migration&&d.migration.done?'已完成':'未完成'}${d.migration&&d.migration.failed&&d.migration.failed.length?` · 失败 ${d.migration.failed.length}`:''}`);
   if(d.pinyin)lines.push(`拼音：开关 ${d.pinyin.enabled?'开':'关'} · 页面 ${d.pinyin.domRt} rt · 当前正文 ${d.pinyin.storedRt??'—'} rt · display ${d.pinyin.computedDisplay||'—'}`);
+  if(d.cache){
+    const c=d.cache.content||{},b=d.cache.books||{};
+    lines.push(`缓存：正文 ${c.entries||0} 条 / ${fmtMb(c.bytes)}（命中 ${c.hits||0} · 未命中 ${c.misses||0} · 淘汰 ${c.evictions||0}） · 整本 ${b.entries||0} 本 / ${fmtMb(b.bytes)}`);
+  }
   lines.push('出版物：');
   if(!d.books.length)lines.push('  （无）');
   for(const b of d.books.slice(0,30)){
@@ -790,7 +794,7 @@ async function renderBibleHome(books){
   const searchBtn=document.createElement('button');searchBtn.className='section-help-btn bible-search-btn';searchBtn.title=t('搜索');searchBtn.setAttribute('aria-label',t('搜索'));searchBtn.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg>';
   searchBtn.onclick=e=>{e.stopPropagation();openReaderSearch({kind:'bible',bookId:target.id,tab:'bible'})};
   if(helpBtn)head.insertBefore(searchBtn,helpBtn);else head.appendChild(searchBtn);
-  const full=await loadBookAuxOnly(target.id);
+  const full=await loadBibleIndexBook(target.id);
   if(!full){say('无法打开圣经','找不到该出版物的数据。');return;}
   const structure=full.bibleStructure||null;
   const available=new Set(['正文']);
