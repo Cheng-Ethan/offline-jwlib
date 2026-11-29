@@ -109,10 +109,12 @@ async function importFiles(files,opts={}){
   finally{b=null;}
   await new Promise(r=>setTimeout(r,1000));
  }
+ let cleaned=0;
+ try{cleaned=await cleanupOrphanedData()}catch(cleanErr){logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)})}
  importBusy=false;
  $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();
- say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}`);
+ say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
  if(lockEnabled()&&vaultKey&&lockHiddenAt){
    const mins=Number((lockMeta()||{}).timeout||5);
    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();

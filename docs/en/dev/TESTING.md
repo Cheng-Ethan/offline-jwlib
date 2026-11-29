@@ -65,6 +65,7 @@ Prepare at least:
 11. article images open full screen; pinch, drag, double-tap, wheel and button zoom; portrait/landscape rotation re-fits; closing keeps the reading position; small icons do not open.
 12. boxes, the end-of-article review box, `p.qu` study questions, `details` entries and `du-*` spacing/colour/border/width render as expected; a publication's own `<style>` does not affect anything outside its article.
 13. answer fields are full width, two lines high and keep an even gap from the surrounding text; they grow as more lines are typed.
+14. imports clean old generations/orphans; manual cleanup removes only unreferenced records and current books still open with notes intact.
 
 ### Data
 

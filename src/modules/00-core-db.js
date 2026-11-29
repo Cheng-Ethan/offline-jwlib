@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.3.0';
+const APP_VERSION='2.4.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -381,8 +381,8 @@ Object.assign(I18N.en,{
 Object.assign(I18N.ja,{
  '应用锁启用期间不能删除原始包；原始包是加密的数据来源。':'アプリロック有効中は元のパッケージを削除できません。元のパッケージが暗号化されたデータの保存元です。'
 });
-Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file','错误':'Error','原始包保存失败，这本书暂时仍以明文保存正文。':'Saving the original package failed; this book currently keeps its text in plaintext.','存储空间不足，无法保存原始包。请先删除不用的出版物或原始包，释放空间后再重新导入；重复导入同一文件不会解决空间不足。':'Not enough storage to save the original package. Delete unused publications or packages first, then re-import; importing the same file again will not fix the lack of space.','请关闭其他打开本应用的页面或项目，检查本地存储后再重新导入。':'Close other pages/projects of this app, check local storage, then re-import.'});
-Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル'});
+Object.assign(I18N.en,{'栏目加载失败':'This section could not load','重试':'Retry','原始文件':'Original file','资料名称':'Publication','数据库文件':'Database file','错误':'Error','原始包保存失败，这本书暂时仍以明文保存正文。':'Saving the original package failed; this book currently keeps its text in plaintext.','存储空间不足，无法保存原始包。请先删除不用的出版物或原始包，释放空间后再重新导入；重复导入同一文件不会解决空间不足。':'Not enough storage to save the original package. Delete unused publications or packages first, then re-import; importing the same file again will not fix the lack of space.','请关闭其他打开本应用的页面或项目，检查本地存储后再重新导入。':'Close other pages/projects of this app, check local storage, then re-import.','清理旧版本和残留数据':'Clean old versions and leftovers','清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。':'Remove old versions, deleted publications and leftovers from failed imports? Current books and notes are kept.','清理':'Clean','清理完成':'Cleanup complete','清理失败':'Cleanup failed','没有发现可清理的数据。':'No cleanable data was found.','释放约':'freed about','条记录':'records','已清理':'Cleaned','条旧版本/残留记录':'old/leftover records'});
+Object.assign(I18N.ja,{'栏目加载失败':'この欄を読み込めませんでした','重试':'再試行','原始文件':'元のファイル','资料名称':'資料名','数据库文件':'データベースファイル','清理旧版本和残留数据':'古い版と残りデータを整理','清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。':'古い版、削除した出版物、失敗したインポートの残りデータを整理しますか？現在の本とメモは残ります。','清理':'整理','清理完成':'整理完了','清理失败':'整理に失敗しました','没有发现可清理的数据。':'整理するデータは見つかりませんでした。','释放约':'約','条记录':'件','已清理':'整理しました','条旧版本/残留记录':'件の古い/残りデータ'});
 Object.assign(I18N.en,{
  '查看图片':'View image','缩小':'Zoom out','放大':'Zoom in','适应屏幕':'Fit to screen','双指缩放 · 拖动移动 · 双击放大':'Pinch to zoom · Drag to move · Double-tap to zoom'
 });
@@ -1968,6 +1968,50 @@ async function touchedBookMeta(book,patch){
   if(!meta)return;
   Object.assign(meta,patch||{});Object.assign(book,patch||{});
   await saveBookMeta(meta);
+}
+// Remove document/asset generations no longer referenced by the current book,
+// plus records left behind by deleted books or failed imports. Runs after an
+// import and from the More → settings repair button.
+async function cleanupOrphanedData(){
+  await ensureDatabase();
+  const metas=await reqP(tx('bookMeta').getAll());
+  const map=new Map(metas.map(m=>[String(m.id),m]));
+  try{const legacy=await reqP(tx('books').getAll());for(const b of legacy)if(!map.has(String(b.id)))map.set(String(b.id),b)}catch(e){}
+  const ids=new Set(map.keys());
+  const genOf=id=>String((map.get(id)&&map.get(id).gen)??'');
+  let removed=0;
+  const cleanStore=name=>new Promise((res,rej)=>{
+    const t=idb.transaction(name,'readwrite');
+    const req=t.objectStore(name).openCursor();
+    req.onsuccess=e=>{
+      const c=e.target.result;if(!c)return;
+      const rec=c.value||{},id=String(rec.bookId||'');
+      const keep=ids.has(id)&&String(rec.gen??'')===genOf(id);
+      if(!keep){t.objectStore(name).delete(c.primaryKey);removed++}
+      c.continue();
+    };
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理旧数据事务被中止'));
+  });
+  await cleanStore('bookDocs');
+  await cleanStore('bookAssets');
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookAux','readwrite');
+    const req=t.objectStore('bookAux').openCursor();
+    req.onsuccess=e=>{const c=e.target.result;if(!c)return;if(!ids.has(String((c.value||{}).id||''))){t.objectStore('bookAux').delete(c.primaryKey);removed++}c.continue()};
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理辅助数据事务被中止'));
+  });
+  try{
+    const db=await openSourceDB();
+    const keys=await reqP(db.transaction('sources','readonly').objectStore('sources').getAllKeys());
+    await new Promise((res,rej)=>{
+      const t=db.transaction('sources','readwrite');
+      for(const id of keys)if(!ids.has(String(id))){t.objectStore('sources').delete(id);removed++}
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理原始包事务被中止'));
+    });
+  }catch(e){logDiag('warn','清理原始包库失败',{message:e&&e.message||String(e)})}
+  bookLoadCache.clear();
+  try{closeSourceDbs()}catch(e){}
+  return removed;
 }
 function deleteBookData(bookId){
   bookLoadCache.delete(String(bookId));

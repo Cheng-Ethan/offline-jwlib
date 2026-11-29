@@ -1,9 +1,9 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.3.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.4.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
 
-## 未发布
+## 2.4.0（2026-11-29）
 - 修复：回答问题的输入框高度和上下间距不一致。现在所有出版物的答案框统一为全宽、两行高、相同边框与间距，输入后自动增高。
 - 修复：旧版留下的栏目阅读位置缓存可能指向文章/页面失效，导致栏目显示首页或空白且点不进去；阅读位置缓存增加版本号，升级后一次性忽略旧缓存。书、笔记、高亮、书签和阅读历史不受影响。
 - 修复：单本损坏的出版物或用户记录不再让整个栏目列表失败；读取时跳过损坏记录并写入诊断日志，其余书和笔记仍可显示。
@@ -153,8 +153,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.3.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.4.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.4.0** — stability and storage maintenance: reopen a closed IndexedDB connection, keep sections usable when one record is damaged, stop the app-lock prompt and long import dialogs from blocking the first screen, accept the same issued JWPUB on re-import, show import decisions above the progress dialog, and add a cleanup action for old generations/orphaned packages plus automatic cleanup after imports.
 - **2.3.0** — publication layout layer: boxes, the end-of-article review box, study questions, indents, songs, footnote groups, floating pictures and Research Guide collapsible entries get their own background, border, heading and spacing. `du-*` design classes (spacing, font size/weight, colour, background, border, width, float, alignment) are resolved on demand and cached, restoring the Watchtower/Meeting Workbook section colours and source lines. A publication's own `<style>` is now scoped with `@scope` to its own article/panel instead of reaching the whole app. The look uses this app's blue-green/paper theme, and existing books need no re-import.
 - **2.2.0** — full-screen image viewer: tap an image in an article to open it; the overlay re-fits after device rotation and supports pinch zoom, drag panning, double-tap zoom, wheel zoom and zoom/fit buttons. Captions come from the image's alt text or figure caption, images wrapped in working internal links keep their link behaviour, and small icons are ignored.
 - **2.1.0** — optional app lock with PBKDF2/AES-GCM password protection, a one-time recovery code, background auto-lock, encrypted source packages, user-data fields and portable `.olvault` backups. Books without an encryptable original package stay readable in plaintext, are listed behind a warning badge, and are encrypted once re-imported. Encryption is resumable after an interruption; changing the password or recovery code requires the current password.

@@ -108,6 +108,10 @@ Full-library restore uses `file.stream()`; unsupported browsers show an error �
 
 See [../dev/BACKUP_FORMAT.md](../dev/BACKUP_FORMAT.md).
 
+### Clean up old data
+
+Imports automatically remove old generations and leftovers from failed imports. You can also run **More → Settings & diagnostics → Clean old versions and leftovers**. Only records no current book references are removed; current books and notes are kept.
+
 ## 6. Language and categories
 
 ### UI language
