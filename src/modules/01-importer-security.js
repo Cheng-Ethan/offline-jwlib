@@ -127,9 +127,10 @@ async function readJwpubManifestIdentity(file){
     if(!bytes)return null;
     const manifest=JSON.parse(new TextDecoder('utf-8').decode(bytes));
     const mp=manifest.publication||{};
-    const pub={lang:Number(mp.language??mp.languageIndex??0),symbol:String(mp.symbol||mp.uniqueSymbol||'unknown'),year:Number(mp.year||0),issue:Number(mp.issueNumber||0)};
+    const pub={lang:Number(mp.language??mp.languageIndex??0),symbol:String(mp.symbol||mp.uniqueSymbol||'unknown'),undatedSymbol:String(mp.undatedSymbol||''),year:Number(mp.year||0),issue:Number(mp.issueId||0)};
     return {
       id:idFor(pub),
+      undatedSymbol:pub.undatedSymbol,
       title:String(mp.title||manifest.name||file.name||''),
       displayTitle:String(mp.displayTitle||mp.title||manifest.name||file.name||''),
       symbol:pub.symbol,

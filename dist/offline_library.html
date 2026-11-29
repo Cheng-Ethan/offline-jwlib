@@ -3798,9 +3798,10 @@ async function readJwpubManifestIdentity(file){
     if(!bytes)return null;
     const manifest=JSON.parse(new TextDecoder('utf-8').decode(bytes));
     const mp=manifest.publication||{};
-    const pub={lang:Number(mp.language??mp.languageIndex??0),symbol:String(mp.symbol||mp.uniqueSymbol||'unknown'),year:Number(mp.year||0),issue:Number(mp.issueNumber||0)};
+    const pub={lang:Number(mp.language??mp.languageIndex??0),symbol:String(mp.symbol||mp.uniqueSymbol||'unknown'),undatedSymbol:String(mp.undatedSymbol||''),year:Number(mp.year||0),issue:Number(mp.issueId||0)};
     return {
       id:idFor(pub),
+      undatedSymbol:pub.undatedSymbol,
       title:String(mp.title||manifest.name||file.name||''),
       displayTitle:String(mp.displayTitle||mp.title||manifest.name||file.name||''),
       symbol:pub.symbol,
@@ -4560,7 +4561,7 @@ function supplementBookSource(book){
       say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
       let info=await readJwpubManifestIdentity(f);
       if(!info)info=await readJwpubIdentity(f);
-      if(!info||String(info.id)!==String(book.id)||(Number(info.year||0)&&Number(book.year||0)&&Number(info.year)!==Number(book.year)))throw new Error(t('这不是同一本出版物，无法补充原始包。'));
+      if(!samePublicationIdentity(book,info))throw new Error(t('这不是同一本出版物，无法补充原始包。'));
       await saveBookSource(book.id,{file:f,name:f.name,size:f.size});
       const meta=await getBookMeta(book.id);
       if(meta){meta.derived=false;await saveBookMeta(meta)}
@@ -4589,6 +4590,16 @@ function openExportMenu(book,anchor){
   add(t('返回'),()=>openShareMenu(book,anchor),'left');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
 }
+function samePublicationIdentity(book,info){
+  if(!book||!info)return false;
+  const ids=new Set([String(book.id),String(idFor(book))]);
+  if(ids.has(String(info.id)))return true;
+  if(String(info.lang||'')!==String(book.lang||''))return false;
+  if(Number(info.year||0)!==Number(book.year||0))return false;
+  if(Number(info.issue||0)!==Number(book.issue||0))return false;
+  const symbols=[book.symbol,book.uniqueSymbol,book.uniqueEnglishSymbol,book.englishSymbol].filter(Boolean).map(String);
+  return symbols.includes(String(info.symbol||''))||symbols.includes(String(info.uniqueEnglishSymbol||''));
+}
 function updatePublication(book){
   const input=document.createElement('input');
   input.type='file';input.accept='.jwpub,.pub,application/zip';input.style.display='none';
@@ -4603,8 +4614,7 @@ function updatePublication(book){
       const fileTitle=String(info.displayTitle||info.title||info.fileName||'');
       const currentFile=String(book.originalFilename||book.sourceName||book.manifestName||'');
       const selectedFile=String(info.fileName||f.name||'');
-      const targetIds=new Set([String(book.id),String(idFor(book))]);
-      if(!targetIds.has(String(info.id))){
+      if(!samePublicationIdentity(book,info)){
         try{$('modal').style.display='none'}catch(e){}
         say(t('文件不匹配'),`${t('当前资料')}：${targetTitle}\n${t('当前文件')}：${currentFile||'—'}\n\n${t('所选资料')}：${fileTitle}\n${t('所选文件')}：${selectedFile||'—'}\n\n${t('请选择同一出版物的 JWPUB 文件。')}`);
         return;
