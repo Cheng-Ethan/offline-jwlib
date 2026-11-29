@@ -597,10 +597,13 @@ let renderQueue=Promise.resolve();
 function showSectionError(e){
   try{
     const dash=$('sectionDashboard');if(!dash)return;
+    // The error belongs to the section page; do not leave a dead reader on top.
+    try{$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(err){}
     dash.innerHTML='';dash.style.display='block';
     const panel=sectionPanel(t('栏目加载失败'),'');
     const p=document.createElement('p');p.className='section-empty';p.textContent=String(e&&e.message||e||'');
-    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=t('重试');retry.onclick=()=>renderSection();
+    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent=t('重试');
+    retry.onclick=()=>{try{location.reload()}catch(err){}};
     panel.append(p,retry);dash.appendChild(panel);
     $('libraryTitle').textContent=t('栏目加载失败');
   }catch(err){}

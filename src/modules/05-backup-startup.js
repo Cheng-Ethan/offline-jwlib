@@ -766,6 +766,7 @@ async function bootApp(){
     if(startTab!=='home')await setPrimaryNav(startTab,{});
     else if(sectionViews.home)await activateTab('home',false,{});
     appBooted=true;
+    try{sessionStorage.removeItem('offlineLibraryDbRecoveryAt');sessionStorage.removeItem('offlineLibraryDbRecoveryCount')}catch(e){}
     updateLockIndicators(true);
     // Never block the first screen with the app-lock setup. A new project or a
     // cleared store starts with no lock; an auto-opened modal made the whole

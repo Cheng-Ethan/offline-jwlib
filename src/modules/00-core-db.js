@@ -612,6 +612,48 @@ function logDiag(level,message,detail){
   }catch(e){}
 }
 
+let dbReopening=null,dbReopenFailures=0;
+function isDbConnectionError(e){
+  return !e||/closing|InvalidState|database connection/i.test(String(e.name||'')+' '+String(e.message||''));
+}
+function refreshAfterDbReopen(){
+  try{
+    // Keep a visible article untouched; the next action will use the new connection.
+    if($('reader')&&$('reader').style.display==='block')return;
+    renderSection().catch(()=>{});
+  }catch(e){}
+  try{updateLockIndicators(true)}catch(e){}
+}
+function scheduleDbReopen(reason){
+  if(dbReopening)return dbReopening;
+  // Mark the recovery before closing, so the closing event cannot re-enter.
+  try{idb&&idb.close()}catch(e){}
+  idb=null;
+  dbReopening=openDB().then(db=>{
+    dbReopening=null;dbReopenFailures=0;
+    logDiag('info','本地数据库连接已重新打开',{reason});
+    refreshAfterDbReopen();
+    return db;
+  }).catch(e=>{
+    dbReopening=null;dbReopenFailures++;
+    logDiag('error','重新打开本地数据库失败',{reason,message:e&&e.message||String(e)});
+    if(dbReopenFailures>=2){
+      try{say('本地数据库不可用','无法重新打开本地数据库。请关闭其他正在打开本应用的页面或 Sitecase 项目，然后重新打开这个 HTML。\n\n'+(e&&e.message||e))}catch(err){}
+    }else{
+      setTimeout(()=>scheduleDbReopen(reason),400);
+    }
+  });
+  return dbReopening;
+}
+function recoverDbConnection(reason){scheduleDbReopen(reason)}
+async function ensureDatabase(){
+  if(idb){
+    try{const t=idb.transaction('system');t.abort();return}
+    catch(e){if(!isDbConnectionError(e))throw e}
+  }
+  await scheduleDbReopen('ensure');
+  if(!idb)throw new Error('数据库连接不可用');
+}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{
   const d=req.result;
   for(const name of ['books','notes','bookmarks','history']) if(!d.objectStoreNames.contains(name)) d.createObjectStore(name,{keyPath:'id'});
@@ -623,8 +665,12 @@ function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open
   if(!d.objectStoreNames.contains('categories')) d.createObjectStore('categories',{keyPath:'id'});
   if(!d.objectStoreNames.contains('tags')){const s=d.createObjectStore('tags',{keyPath:'id'});s.createIndex('byName','name',{unique:false});}
   if(!d.objectStoreNames.contains('highlights')){const s=d.createObjectStore('highlights',{keyPath:'id'});s.createIndex('byBook','bookId',{unique:false});s.createIndex('byBookDoc',['bookId','docId'],{unique:false});s.createIndex('byNote','noteId',{unique:false});}
-};req.onsuccess=()=>{idb=req.result;idb.onversionchange=()=>idb.close();try{navigator.storage?.persist?.().catch(()=>{})}catch(e){}resolve(idb)};req.onerror=()=>reject(req.error)})}
-function tx(store,mode='readonly'){return idb.transaction(store,mode).objectStore(store)}
+};req.onsuccess=()=>{idb=req.result;idb.onversionchange=()=>{try{idb.close()}catch(e){};idb=null;recoverDbConnection('versionchange')};idb.onclose=()=>{idb=null;recoverDbConnection('close')};try{navigator.storage?.persist?.().catch(()=>{})}catch(e){}resolve(idb)};req.onerror=()=>reject(req.error)})}
+function tx(store,mode='readonly'){
+  if(!idb){recoverDbConnection('missing');throw new Error('数据库连接已关闭')}
+  try{return idb.transaction(store,mode).objectStore(store)}
+  catch(e){if(isDbConnectionError(e))recoverDbConnection('transaction');throw e}
+}
 function reqP(r){return new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 const USER_ENC_FIELDS={
   notes:['title','text','quote'],
@@ -1072,6 +1118,7 @@ async function deleteTagCascade(id){
 // the old `books` store is retained as a lightweight compatibility mirror.
 async function getBookMeta(id){return openUserRecord('bookMeta',await reqP(tx('bookMeta').get(id)))}
 async function allBooks(){
+  await ensureDatabase();
   await ensureMigrated();
   const metas=await reqP(tx('bookMeta').getAll());
   // Include any legacy record whose migration failed so the user can still
