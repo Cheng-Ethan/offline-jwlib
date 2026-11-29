@@ -497,7 +497,9 @@ async function showFootnote(el){
   // footnote block outside the popover.
   if(!target&&scope!==$('article'))target=footnoteTarget($('article'),id);
   if(!target){say(t('脚注'),t('没有找到对应的脚注正文。'));return}
-  await showLinkPopover(t('脚注'),footnoteBodyHtml(target),currentBook,el);
+  const symbol=String(el.dataset&&el.dataset.fnSymbol||'*');
+  const html=`<div class="verse-ref-section"><p class="verse-ref-label">${safeText(symbol+' '+t('脚注'))}</p>${footnoteBodyHtml(target)}</div>`;
+  await showLinkPopover(t('脚注'),html,currentBook,el);
 }
 function setReaderHeading(d){
   const box=$('readerTitle');if(!box)return;
@@ -1170,35 +1172,59 @@ function highlightBlockForSegment(seg,content,blocks){
   return null;
 }
 // A selection can cover several lines of one verse or several paragraphs.
-// Keep one highlight record but store one offset range per visual block so the
-// colour is restored exactly after reopening the publication.
-function highlightSegmentsForRange(range){
+// Work from the live range's text nodes instead of guessing block boundaries:
+// every selected character is wrapped, and the same runs become the persisted
+// per-block offsets used after reopening the publication.
+function highlightTextRunsForRange(range){
   const content=hlRoot();if(!content||!range)return [];
-  const blocks=hlBlocks(content);
-  const startBlock=hlBlockForNode(range.startContainer),endBlock=hlBlockForNode(range.endContainer);
-  if(!startBlock||!endBlock)return [];
-  const startIndex=blocks.indexOf(startBlock),endIndex=blocks.indexOf(endBlock);
-  if(startIndex<0||endIndex<0)return [];
-  const first=Math.min(startIndex,endIndex),last=Math.max(startIndex,endIndex);
-  const picked=blocks.slice(first,last+1).filter(block=>{try{return range.intersectsNode(block)}catch(e){return false}});
-  // A block can contain another selected block (for example li > p). Keep the
-  // inner block only, otherwise its text would be wrapped twice.
-  const selected=picked.filter(block=>!picked.some(other=>other!==block&&block.contains(other)));
-  const segments=[];
-  for(const block of selected){
-    const text=visibleText(block);
-    let start=block===startBlock?offsetInBlock(block,range.startContainer,range.startOffset):0;
-    let end=block===endBlock?offsetInBlock(block,range.endContainer,range.endOffset):text.length;
-    if(start===null)start=0;
-    if(end===null)end=text.length;
-    start=Math.max(0,Math.min(start,text.length));
-    end=Math.max(0,Math.min(end,text.length));
+  const runs=[];
+  for(const node of visibleTextNodes(content)){
+    let intersects=false;try{intersects=range.intersectsNode(node)}catch(e){}
+    if(!intersects)continue;
+    const parent=node.parentElement;
+    if(parent&&parent.closest&&parent.closest('.hl,rt,rp,script,style,.hl-note-mark'))continue;
+    let start=range.startContainer===node?range.startOffset:0;
+    let end=range.endContainer===node?range.endOffset:node.data.length;
+    start=Math.max(0,Math.min(start,node.data.length));
+    end=Math.max(0,Math.min(end,node.data.length));
     if(end<=start)continue;
-    const quote=text.slice(start,end);
-    if(!quote.trim())continue;
-    segments.push({pid:block.getAttribute('data-pid')||'',blockIndex:blocks.indexOf(block),startOffset:start,endOffset:end,quote});
+    const block=hlBlockForNode(node);if(!block)continue;
+    runs.push({node,block,start,end,text:node.data.slice(start,end)});
   }
-  return segments;
+  return runs;
+}
+function wrapTextRun(run,id,color){
+  if(!run||!run.node||!(run.end>run.start))return false;
+  let target=run.node;
+  if(run.end<target.data.length)target.splitText(run.end);
+  if(run.start>0)target=target.splitText(run.start);
+  const parent=target.parentNode;if(!parent)return false;
+  const span=document.createElement('span');span.className='hl';span.dataset.hlId=id;span.style.backgroundColor=safeHighlightColor(color);span.style.borderRadius='3px';span.style.cursor='pointer';
+  parent.insertBefore(span,target);span.appendChild(target);
+  return true;
+}
+function highlightSegmentsFromRuns(runs){
+  const content=hlRoot();if(!content)return [];
+  const blocks=hlBlocks(content);
+  const groups=new Map();
+  for(const run of runs){
+    const block=run.block,index=blocks.indexOf(block);
+    if(index<0)continue;
+    if(!groups.has(block))groups.set(block,{pid:block.getAttribute('data-pid')||'',blockIndex:index,runs:new Map()});
+    groups.get(block).runs.set(run.node,run);
+  }
+  const segments=[];
+  for(const [block,group] of groups){
+    let pos=0,start=null,end=null,quote='';
+    for(const node of visibleTextNodes(block)){
+      const run=group.runs.get(node);
+      if(run){if(start===null)start=pos+run.start;end=pos+run.end;quote+=run.text}
+      pos+=node.data.length;
+    }
+    if(start===null||end===null||end<=start)continue;
+    segments.push({pid:group.pid,blockIndex:group.blockIndex,startOffset:start,endOffset:end,quote});
+  }
+  return segments.sort((a,b)=>a.blockIndex-b.blockIndex||a.startOffset-b.startOffset);
 }
 function gutterHost(el){
   if(!el)return null;
@@ -1855,6 +1881,16 @@ function dismissRegionSelection(){
 }
 function hideVerseActions(){hideContextActions()}
 function hideHighlightToolbar(){hideContextActions()}
+function currentArticleSelectionRange(fallback){
+  try{
+    const sel=window.getSelection();
+    if(sel&&sel.rangeCount&&!sel.isCollapsed){
+      const live=sel.getRangeAt(0);
+      if($('article')&&$('article').contains(live.commonAncestorContainer))return live.cloneRange();
+    }
+  }catch(e){}
+  return fallback;
+}
 function rangePlacementRect(range,fallback){
   let rects=[];try{rects=[...range.getClientRects()].filter(r=>r.width||r.height)}catch(e){}
   if(!rects.length)return fallback;
@@ -1965,21 +2001,19 @@ async function createHighlightFromRange(range,color){
   if(!currentBook||currentIndex<0)return;
   const d=currentBook.docs[currentIndex];if(!d)return;
   const content=hlRoot();if(!content)return;
-  const segments=highlightSegmentsForRange(range);
-  if(!segments.length)return;
   const existing=[...content.querySelectorAll('.hl')];
   try{if(existing.some(el=>range.intersectsNode(el))){say('已有高亮','这个范围已经有高亮。');return}}catch(e){}
+  const runs=highlightTextRunsForRange(range);
+  if(!runs.length)return;
+  const segments=highlightSegmentsFromRuns(runs);
+  if(!segments.length)return;
   const first=segments[0],last=segments[segments.length-1];
   const quote=segments.map(s=>s.quote).join(' ').replace(/\s+/g,' ').trim();
   if(!quote)return;
   const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||'#ffe58a',noteId:null,createdAt:Date.now()};
   if(segments.length>1)h.segments=segments;
   try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
-  const blocks=hlBlocks(content);
-  for(const seg of segments){
-    const block=highlightBlockForSegment(seg,content,blocks);
-    if(block)wrapHighlight(block,seg.startOffset,seg.endOffset,h.id,h.color);
-  }
+  for(const run of runs)wrapTextRun(run,h.id,h.color);
   hideHighlightToolbar();
   try{window.getSelection().removeAllRanges()}catch(e){}
   return h;
@@ -2754,7 +2788,7 @@ async function publicationLinkSection(a,bibleState){
     const found=await localBibleRange(range,bibleState);
     const labelData=found?found.book.bibleData:null;
     const label=labelData?bibleRangeTitle(labelData,range):`${bible.book}:${bible.chapter}:${bible.verse}`;
-    return {label:t('相关经文'),html:`<p class="xref-ref"><a data-jwlink="${href.replace(/"/g,'&quot;')}">${safeText(label)}</a></p>${found?found.html:'<p class="xref-empty">'+t('本地没有对应经文正文')+'</p>'}`};
+    return {label:t('相关经文'),html:`<div class="verse-ref-target"><p class="xref-ref"><a data-jwlink="${href.replace(/"/g,'&quot;')}">${safeText(label)}</a></p>${found?found.html:'<p class="xref-empty">'+t('本地没有对应经文正文')+'</p>'}</div>`};
   }
   const preview=await publicationLinkPreview(href);
   if(preview){
@@ -2875,7 +2909,7 @@ async function showRefItems(ctx,items,emptyMessage){
     const range={book:item.b,chapter:item.c,verse:item.v,endChapter:Number(item.ec)||item.c,endVerse:item.e};
     let body='';
     try{const r=await bibleRangeHtml(currentBook,range);body=r.html||''}catch(e){}
-    html+=`<div class="xref-block"><h3>${xrefNumberHtml(i)}${safeText(xrefLabel(ctx,item))}</h3>${body||'<p>'+t('没有经文正文')+'</p>'}</div>`;
+    html+=`<div class="verse-ref-section"><p class="verse-ref-label">${xrefNumberHtml(i)}${safeText(xrefLabel(ctx,item))}</p>${body||'<p>'+t('没有经文正文')+'</p>'}</div>`;
   }
   await showLinkPopover(t('相关经文')+`（${ordered.length}）`,html,currentBook,ctx.el);
 }
@@ -2894,17 +2928,19 @@ function verseTextForCopy(el){
     return parts.join(' ').replace(/\s+/g,' ').trim();
   }catch(e){return String(el&&el.textContent||'').trim()}
 }
-async function showBibleRefList(items,anchor,title){
+async function showBibleRefList(items,anchor,title,markerLabel){
   const data=currentBook&&currentBook.bibleData||{};
   const ordered=sortBibleRefItems(items);
   if(!ordered.length){say(title,t('没有找到相关经文。'));return}
   const shown=ordered.slice(0,20);
   const out=shown.map((item,i)=>{
     const label=xrefLabel({data},item),href=xrefHref({data},item);
-    return `<div class="xref-entry"><p class="xref-ref">${xrefNumberHtml(i)}<a href="${String(href).replace(/"/g,'&quot;')}">${safeText(label)}</a></p><div class="xref-content" data-xref-index="${i}"><p class="xref-empty">${t('正在读取…')}</p></div></div>`;
+    return `<div class="verse-ref-target"><p class="xref-ref">${xrefNumberHtml(i)}<a href="${String(href).replace(/"/g,'&quot;')}">${safeText(label)}</a></p><div class="xref-content" data-xref-index="${i}"><p class="xref-empty">${t('正在读取…')}</p></div></div>`;
   });
   if(ordered.length>20)out.push(`<p class="xref-more">${t('仅显示前 20 条')}</p>`);
-  const body=await showLinkPopover(title+`（${ordered.length}）`,out.join(''),currentBook,anchor);
+  const label=(markerLabel?markerLabel+' · ':'')+title+`（${ordered.length}）`;
+  const html=`<div class="verse-ref-section"><p class="verse-ref-label">${safeText(label)}</p>${out.join('')}</div>`;
+  const body=await showLinkPopover(title,html,currentBook,anchor);
   for(let i=0;i<shown.length;i++){
     if(!body||!body.isConnected||!linkPanelOpen())return;
     const item=shown[i];
@@ -2925,7 +2961,8 @@ async function showBibleBlockRefs(el,mid){
   if(!bookNum){say(t('相关经文'),t('无法确定当前经卷。'));return}
   const refs=(data.blockRefs||{})[`${bookNum}:${String(mid)}`];
   if(!refs){say(t('相关经文'),t('这份圣经没有串珠索引，请重新导入该圣经 PUB。'));return}
-  await showBibleRefList(refs,el,t('相关经文'));
+  const markerLabel=String(el.dataset.fnSymbol||el.textContent||'').replace(/\s+/g,' ').trim();
+  await showBibleRefList(refs,el,t('相关经文'),markerLabel);
 }
 async function showBibleVerseRefs(el){
   const region=el&&el.closest?el.closest('.bible-verse,.v')||el:el;
@@ -3233,7 +3270,7 @@ $('contextActions').querySelectorAll('[data-context-color]').forEach(btn=>btn.on
   const state=contextActionState;if(!state)return;
   const color=btn.getAttribute('data-context-color');
   if(state.kind==='selection'){
-    const range=state.range;hideContextActions();if(range)createHighlightFromRange(range,color);
+    const range=currentArticleSelectionRange(state.range);hideContextActions();if(range)createHighlightFromRange(range,color);
   }else if(state.kind==='highlight'){
     const id=state.highlightId;hideContextActions();updateHighlightColor(id,color);
   }
@@ -3258,7 +3295,7 @@ $('contextActions').querySelectorAll('[data-context-act]').forEach(btn=>btn.oncl
   if(act==='copy'){
     let text='';
     if(state.kind==='verse')text=verseTextForCopy(state.ctx.el);
-    else if(state.kind==='selection'){text=plainTextFromRange(state.range)}
+    else if(state.kind==='selection'){text=plainTextFromRange(currentArticleSelectionRange(state.range))}
     else if(state.kind==='block'){text=blockText(state.el)}
     else if(state.kind==='highlight'){const h=await getOne('highlights',state.highlightId);text=String(h&&h.quote||'')}
     text=text.replace(/[\u200b-\u200d]/g,'').trim();
@@ -3278,7 +3315,7 @@ $('contextActions').querySelectorAll('[data-context-act]').forEach(btn=>btn.oncl
       await doBlockAction('note');return;
     }
     if(state.kind==='selection'){
-      const range=state.range;hideContextActions();
+      const range=currentArticleSelectionRange(state.range);hideContextActions();
       const h=await createHighlightFromRange(range,'#ffe58a');if(h)await openHighlightNote(h.id);
     }
   }

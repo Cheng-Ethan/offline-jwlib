@@ -142,7 +142,7 @@ applyI18n()
 - `sectionViews` 与 `sectionPageHistory` 保存在 IndexedDB `system` store 的 `readerPanelCache` 记录中，按栏目隔离；启动时先 `loadReaderCache()` 再渲染，并恢复上次所在栏目与段落。
 - 相关链接浮窗的题头可点击，通过 `openPublicationDocument()` 打开目标文章段落；`openDocInBook()` 会把当前文章压入当前栏目的返回历史。
 - 浮窗内的离线警告使用 `#modal`，层级高于链接浮窗；关闭警告不会触发浮窗的 outside-click 关闭。
-- 笔记边栏铅笔标记、选中经文/段落的整块高亮由 CSS 实现；`verseElementsForContext()` 把同一节经文拆成的多个 `.v` 行合并为一个选区，点击任一行会高亮、复制和读取整节。选中文字跨多个块时，`highlightSegmentsForRange()` 为每个块记录一段偏移，`createHighlightFromRange()` 保存到同一条高亮的 `segments` 字段，`applyHighlightsForDoc()` 逐段恢复。点击已上色文字时 `showHighlightOutline()` 按视觉行合并为一个绝对定位圆角框。
+- 笔记边栏铅笔标记、选中经文/段落的整块高亮由 CSS 实现；`verseElementsForContext()` 把同一节经文拆成的多个 `.v` 行合并为一个选区，点击任一行会高亮、复制和读取整节。选中文字跨多个块时，`highlightTextRunsForRange()` 直接按选区覆盖的文字节点上色，`highlightSegmentsFromRuns()` 再为每个块生成偏移并存入同一条高亮的 `segments` 字段，`applyHighlightsForDoc()` 逐段恢复。点击已上色文字时 `showHighlightOutline()` 按视觉行合并为一个绝对定位圆角框。
 - 阅读器搜索范围由 `readerSearchScope` 控制：`publication` / `category` / `selected` / `all`。`searchScopeMetas()` 按 `categoryPath()` 和 `BOOK_CATEGORIES` 顺序排序后逐本遍历；`renderReaderSearchHits()` 按 `groupKey` 分组，每组默认显示 5 条，其余折叠。所选出版物 ID 保存在 `localStorage` 的 `offlineLibrarySearchSelectedBooks`。
 - 正文版式：官方 JWPUB 只带类名、不带样式表，`applyPublicationDesignClasses()` 在渲染时按实际出现的 `du-*` 类生成一次间距/字号/颜色/边框/宽度/浮动规则并缓存；`src/styles.css` 再补充附栏、末尾问答、研读问题、缩进、诗歌、脚注组和折叠条目；答案输入框统一为全宽、一行高，并由 `setupAnswerFields()` 在输入时按内容增高；`sortBibleRefItems()` 和 `xrefNumberHtml()` 为经文信息面板中的参考经文排序并编号。出版物自带的 `<style>` 由 `applyPublicationStyles()` 用 `@scope` 限制在所属文章/面板内；不支持 `@scope` 的旧内核会放弃这段自定义样式，而不是让它影响整个应用。
 

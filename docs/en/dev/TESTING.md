@@ -61,11 +61,11 @@ Prepare at least:
 7. TOC, search, paging, bookmark, notes, language, pronunciation and font size in the three-dot menu;
 8. switching tabs resumes the same paragraph, and reload/reopen/import preserves position and history;
 9. link-preview titles navigate to the target article and back returns to the source publication;
-10. pencil note markers, active block highlight, and one merged outline per highlighted line; a verse laid out on several lines highlights, copies and reads the whole verse from any line; a selection across several lines or paragraphs of one verse creates a highlight that is restored per block after reload.
+10. pencil note markers, active block highlight, and one merged outline per highlighted line; a verse laid out on several lines is highlighted, copied and read as a whole from any line; a selection across several lines or paragraphs of one verse colours every selected character and is restored per block after reload.
 11. article images open full screen; pinch, drag, double-tap, wheel and button zoom; portrait/landscape rotation re-fits; closing keeps the reading position; small icons do not open.
 12. boxes, the end-of-article review box, `p.qu` study questions, `details` entries and `du-*` spacing/colour/border/width render as expected; a publication's own `<style>` does not affect anything outside its article.
 13. answer fields are full width, one line high and close to the question above; they grow to fit all typed text.
-14. the verse-information panel (open book) lists references in Bible order with numbers, and every entry shows book, chapter and verse; concordance, paragraph-information and related-link popovers are equally clear.
+14. the verse-information panel (open book) lists references in Bible order with numbers, and every entry shows book, chapter and verse; paragraph footnotes, concordance markers, paragraph information and related-link popovers use the same section, count and numbering style.
 15. imports clean old generations/orphans; manual cleanup removes only unreferenced records and current books still open with notes intact.
 
 ### Data
