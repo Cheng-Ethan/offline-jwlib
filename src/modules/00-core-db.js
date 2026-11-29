@@ -580,6 +580,12 @@ function pinyinDebug(){
 
 $('modalOk').onclick=closeModal;
 const _modalClose=$('modalClose');if(_modalClose)_modalClose.onclick=closeModal;
+$('modal').addEventListener('click',e=>{
+  if(e.target!==$('modal'))return;
+  // The import result can be long; tapping the dark backdrop must always be a way out.
+  if($('modalOk')&&$('modalOk').style.display==='none')return;
+  closeModal();
+});
 document.addEventListener('keydown',e=>{
   const cm=$('confirmModal'),m=$('modal');
   if(e.key==='Escape'){
