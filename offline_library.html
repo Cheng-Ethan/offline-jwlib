@@ -2835,6 +2835,9 @@ async function saveBookSource(id,source){
   // the only way to guarantee the outer ZIP matches the original JWPUB.
   const jwpub=source.jwpub instanceof Blob?source.jwpub:(source.file instanceof Blob?source.file:(source.bytes?new Blob([source.bytes]):null));
   if(!jwpub&&!source.innerZip&&!source.db)return null;
+  // While the lock is on, a package must never be stored as readable plaintext.
+  // A missing key here means the app locked mid-import; fail loudly instead.
+  if(lockEnabled()&&!vaultKey)throw new Error('应用锁已锁定，无法保存原始包。请解锁后重新导入。');
   let rec=null;
   const name=source.name||`${id}.jwpub`;
   if(jwpub){
@@ -3856,6 +3859,8 @@ async function buildDiagnostics(){
     for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
+    let sourceMap=new Map();try{sourceMap=await sourceRecordsMap()}catch(e){}
+    let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
     return {
       appVersion:APP_VERSION,
       dbName:DB_NAME,
@@ -3865,12 +3870,14 @@ async function buildDiagnostics(){
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       counts,
       migration:migration||null,
+      vault:{enabled:lockEnabled(),unlocked:!!vaultKey,migrationDone:!!vaultMigration},
       books:metas.map(m=>({
         id:m.id,title:m.displayTitle||m.title||'',lang:m.lang,symbol:m.symbol,year:m.year,issue:m.issue,
         category:Array.isArray(m.categoryPath)?m.categoryPath.join(' / '):'',
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
         hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
         legacy:!m.gen,
+        source:(()=>{const r=sourceMap.get(String(m.id));if(!r)return null;return {kind:r.jwpubEnc?'encrypted-jwpub':r.jwpub?'plaintext-jwpub':r.innerZip?'inner-zip':r.db?'db':'none',encrypted:!!r.jwpubEnc,size:Number(r.size||0)||null}})(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),
@@ -5151,6 +5158,9 @@ function formatDiagnostics(d){
   const lines=[];
   lines.push(`应用 ${d.appVersion} · 数据库 ${d.dbName} v${d.dbVersion}`);
   if(d.storage)lines.push(`存储：已用 ${fmtMb(d.storage.usage)} / 配额 ${fmtMb(d.storage.quota)}${d.storage.persisted?' · 已持久化':' · 未持久化'}`);
+  if(d.vault)lines.push(`应用锁：${d.vault.enabled?'已启用':'未启用'} · ${d.vault.unlocked?'已解锁':'未解锁'} · ${d.vault.migrationDone?'加密迁移已完成':'加密迁移未完成'}`);
+  const srcs=(d.books||[]).map(b=>b.source).filter(Boolean);
+  if(srcs.length)lines.push(`原始包：已加密 ${srcs.filter(s=>s.encrypted).length} · 明文 ${srcs.filter(s=>!s.encrypted).length}`);
   lines.push(`记录：元数据 ${d.counts.bookMeta} · 正文 ${d.counts.bookDocs} · 媒体 ${d.counts.bookAssets} · 辅助 ${d.counts.bookAux} · ${t('原始包')} ${d.counts.bookSources||0}`);
   lines.push(`迁移：${d.migration&&d.migration.done?'已完成':'未完成'}${d.migration&&d.migration.failed&&d.migration.failed.length?` · 失败 ${d.migration.failed.length}`:''}`);
   if(d.pinyin)lines.push(`拼音：开关 ${d.pinyin.enabled?'开':'关'} · 页面 ${d.pinyin.domRt} rt · 当前正文 ${d.pinyin.storedRt??'—'} rt · display ${d.pinyin.computedDisplay||'—'}`);
@@ -10347,8 +10357,23 @@ async function showPlaintextBooksPanel(){
   const rows=list.length
     ?list.map(b=>`<li class="lock-plain-item"><span>${safeText(b.title)}<small>${safeText(lockReasonLabel(b.reason))}</small></span><button class="btn secondary" data-reimport="${safeText(b.id)}">${t('重新导入')}</button></li>`).join('')
     :`<li class="sub">${t('全部出版物都已加密。')}</li>`;
-  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。')}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions"><button class="btn" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
+  const plainCount=list.filter(b=>b.reason==='plaintext').length;
+  const status=plainCount
+    ?t('这些书的原始包目前以明文保存，可直接加密，不需要重新导入。')
+    :t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。');
+  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${status}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions">${plainCount?`<button class="btn" id="lockPlainEncrypt">${t('加密现有原始包')}</button>`:''}<button class="btn secondary" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
     box.querySelector('#lockPlainClose').onclick=()=>panel.remove();
+    const enc=box.querySelector('#lockPlainEncrypt');
+    if(enc)enc.onclick=async()=>{
+      if(!vaultKey){say(t('应用锁'),t('请先解锁后再加密。'));return}
+      enc.disabled=true;const old=enc.textContent;
+      try{
+        const r=await encryptExistingSources((n,total)=>{enc.textContent=`${t('正在加密')} ${n}/${total}`});
+        invalidateLockPlainCache();panel.remove();updateLockIndicators(true);
+        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
+      }catch(e){enc.textContent=old;say(t('应用锁'),e.message||String(e))}
+      finally{enc.disabled=false}
+    };
     box.querySelectorAll('[data-reimport]').forEach(btn=>{
       btn.onclick=()=>{
         const book=map.get(btn.getAttribute('data-reimport'));if(!book)return;
@@ -10405,16 +10430,30 @@ async function showLockSetup(firstRun=false){
     };
   });
 }
+try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
 async function showLockSettings(){
   if(!lockEnabled()){showLockSetup(false);return}
   const plain=await getPlaintextBooks(true);
+  const plainNeedsEncrypt=plain.some(b=>b.reason==='plaintext');
   const meta=lockMeta()||{};
   const opts=[5,15,30,60].map(m=>`<option value="${m}"${Number(meta.timeout||5)===m?' selected':''}>${m} ${t('分钟')}</option>`).join('');
-  showVaultPanel(`<h2 style="margin:0 0 8px">${t('应用锁')}</h2><div class="status">${t('数据已加密。密码和恢复码只保存在本机。')}</div><label class="sub lock-row">${t('后台自动锁定')}<select id="vaultTimeout2">${opts}</select></label><button class="btn secondary lock-full" id="vaultPlainList">${t('未加密的出版物')}${plain.length?' ('+plain.length+')':''}</button><div class="modal-actions" style="flex-direction:column"><button class="btn secondary" id="vaultChangePw">${t('更改密码')}</button><button class="btn secondary" id="vaultNewRecovery">${t('重新生成恢复码')}</button><button class="btn secondary" id="vaultLockNow">${t('立即锁定')}</button><button class="btn ghost" id="vaultClose">${t('关闭')}</button></div>`,(box,panel)=>{
+  showVaultPanel(`<h2 style="margin:0 0 8px">${t('应用锁')}</h2><div class="status">${t('数据已加密。密码和恢复码只保存在本机。')}</div><label class="sub lock-row">${t('后台自动锁定')}<select id="vaultTimeout2">${opts}</select></label><button class="btn secondary lock-full" id="vaultPlainList">${t('未加密的出版物')}${plain.length?' ('+plain.length+')':''}</button>${plainNeedsEncrypt?`<button class="btn secondary lock-full" id="vaultEncryptPlain">${t('加密未加密的原始包')}</button>`:''}<div class="modal-actions" style="flex-direction:column"><button class="btn secondary" id="vaultChangePw">${t('更改密码')}</button><button class="btn secondary" id="vaultNewRecovery">${t('重新生成恢复码')}</button><button class="btn secondary" id="vaultLockNow">${t('立即锁定')}</button><button class="btn ghost" id="vaultClose">${t('关闭')}</button></div>`,(box,panel)=>{
     box.querySelector('#vaultClose').onclick=()=>panel.remove();
     const timeout=box.querySelector('#vaultTimeout2');
     if(timeout)timeout.onchange=async()=>{try{await setVaultTimeout(Number(timeout.value));say(t('应用锁'),t('后台锁定时间已更新。'))}catch(e){say(t('应用锁'),e.message||String(e))}};
     box.querySelector('#vaultPlainList').onclick=()=>showPlaintextBooksPanel();
+    const encBtn=box.querySelector('#vaultEncryptPlain');
+    if(encBtn)encBtn.onclick=async()=>{
+      if(!vaultKey){say(t('应用锁'),t('请先解锁后再加密。'));return}
+      encBtn.disabled=true;const old=encBtn.textContent;
+      try{
+        const r=await encryptExistingSources((n,total)=>{encBtn.textContent=`${t('正在加密')} ${n}/${total}`});
+        invalidateLockPlainCache();await updateLockIndicators(true);
+        encBtn.textContent=t('加密完成');
+        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
+      }catch(e){encBtn.textContent=old;say(t('应用锁'),e.message||String(e))}
+      finally{encBtn.disabled=false}
+    };
     box.querySelector('#vaultLockNow').onclick=()=>{panel.remove();lockNow()};
     box.querySelector('#vaultChangePw').onclick=async()=>{
       const cur=prompt(t('当前密码'));if(cur===null)return;

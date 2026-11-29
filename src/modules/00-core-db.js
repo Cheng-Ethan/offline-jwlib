@@ -1355,6 +1355,9 @@ async function saveBookSource(id,source){
   // the only way to guarantee the outer ZIP matches the original JWPUB.
   const jwpub=source.jwpub instanceof Blob?source.jwpub:(source.file instanceof Blob?source.file:(source.bytes?new Blob([source.bytes]):null));
   if(!jwpub&&!source.innerZip&&!source.db)return null;
+  // While the lock is on, a package must never be stored as readable plaintext.
+  // A missing key here means the app locked mid-import; fail loudly instead.
+  if(lockEnabled()&&!vaultKey)throw new Error('应用锁已锁定，无法保存原始包。请解锁后重新导入。');
   let rec=null;
   const name=source.name||`${id}.jwpub`;
   if(jwpub){
@@ -2376,6 +2379,8 @@ async function buildDiagnostics(){
     for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
+    let sourceMap=new Map();try{sourceMap=await sourceRecordsMap()}catch(e){}
+    let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
     return {
       appVersion:APP_VERSION,
       dbName:DB_NAME,
@@ -2385,12 +2390,14 @@ async function buildDiagnostics(){
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       counts,
       migration:migration||null,
+      vault:{enabled:lockEnabled(),unlocked:!!vaultKey,migrationDone:!!vaultMigration},
       books:metas.map(m=>({
         id:m.id,title:m.displayTitle||m.title||'',lang:m.lang,symbol:m.symbol,year:m.year,issue:m.issue,
         category:Array.isArray(m.categoryPath)?m.categoryPath.join(' / '):'',
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
         hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
         legacy:!m.gen,
+        source:(()=>{const r=sourceMap.get(String(m.id));if(!r)return null;return {kind:r.jwpubEnc?'encrypted-jwpub':r.jwpub?'plaintext-jwpub':r.innerZip?'inner-zip':r.db?'db':'none',encrypted:!!r.jwpubEnc,size:Number(r.size||0)||null}})(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),

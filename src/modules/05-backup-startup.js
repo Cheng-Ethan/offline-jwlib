@@ -675,8 +675,23 @@ async function showPlaintextBooksPanel(){
   const rows=list.length
     ?list.map(b=>`<li class="lock-plain-item"><span>${safeText(b.title)}<small>${safeText(lockReasonLabel(b.reason))}</small></span><button class="btn secondary" data-reimport="${safeText(b.id)}">${t('重新导入')}</button></li>`).join('')
     :`<li class="sub">${t('全部出版物都已加密。')}</li>`;
-  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。')}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions"><button class="btn" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
+  const plainCount=list.filter(b=>b.reason==='plaintext').length;
+  const status=plainCount
+    ?t('这些书的原始包目前以明文保存，可直接加密，不需要重新导入。')
+    :t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。');
+  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${status}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions">${plainCount?`<button class="btn" id="lockPlainEncrypt">${t('加密现有原始包')}</button>`:''}<button class="btn secondary" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
     box.querySelector('#lockPlainClose').onclick=()=>panel.remove();
+    const enc=box.querySelector('#lockPlainEncrypt');
+    if(enc)enc.onclick=async()=>{
+      if(!vaultKey){say(t('应用锁'),t('请先解锁后再加密。'));return}
+      enc.disabled=true;const old=enc.textContent;
+      try{
+        const r=await encryptExistingSources((n,total)=>{enc.textContent=`${t('正在加密')} ${n}/${total}`});
+        invalidateLockPlainCache();panel.remove();updateLockIndicators(true);
+        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
+      }catch(e){enc.textContent=old;say(t('应用锁'),e.message||String(e))}
+      finally{enc.disabled=false}
+    };
     box.querySelectorAll('[data-reimport]').forEach(btn=>{
       btn.onclick=()=>{
         const book=map.get(btn.getAttribute('data-reimport'));if(!book)return;
@@ -733,16 +748,30 @@ async function showLockSetup(firstRun=false){
     };
   });
 }
+try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
 async function showLockSettings(){
   if(!lockEnabled()){showLockSetup(false);return}
   const plain=await getPlaintextBooks(true);
+  const plainNeedsEncrypt=plain.some(b=>b.reason==='plaintext');
   const meta=lockMeta()||{};
   const opts=[5,15,30,60].map(m=>`<option value="${m}"${Number(meta.timeout||5)===m?' selected':''}>${m} ${t('分钟')}</option>`).join('');
-  showVaultPanel(`<h2 style="margin:0 0 8px">${t('应用锁')}</h2><div class="status">${t('数据已加密。密码和恢复码只保存在本机。')}</div><label class="sub lock-row">${t('后台自动锁定')}<select id="vaultTimeout2">${opts}</select></label><button class="btn secondary lock-full" id="vaultPlainList">${t('未加密的出版物')}${plain.length?' ('+plain.length+')':''}</button><div class="modal-actions" style="flex-direction:column"><button class="btn secondary" id="vaultChangePw">${t('更改密码')}</button><button class="btn secondary" id="vaultNewRecovery">${t('重新生成恢复码')}</button><button class="btn secondary" id="vaultLockNow">${t('立即锁定')}</button><button class="btn ghost" id="vaultClose">${t('关闭')}</button></div>`,(box,panel)=>{
+  showVaultPanel(`<h2 style="margin:0 0 8px">${t('应用锁')}</h2><div class="status">${t('数据已加密。密码和恢复码只保存在本机。')}</div><label class="sub lock-row">${t('后台自动锁定')}<select id="vaultTimeout2">${opts}</select></label><button class="btn secondary lock-full" id="vaultPlainList">${t('未加密的出版物')}${plain.length?' ('+plain.length+')':''}</button>${plainNeedsEncrypt?`<button class="btn secondary lock-full" id="vaultEncryptPlain">${t('加密未加密的原始包')}</button>`:''}<div class="modal-actions" style="flex-direction:column"><button class="btn secondary" id="vaultChangePw">${t('更改密码')}</button><button class="btn secondary" id="vaultNewRecovery">${t('重新生成恢复码')}</button><button class="btn secondary" id="vaultLockNow">${t('立即锁定')}</button><button class="btn ghost" id="vaultClose">${t('关闭')}</button></div>`,(box,panel)=>{
     box.querySelector('#vaultClose').onclick=()=>panel.remove();
     const timeout=box.querySelector('#vaultTimeout2');
     if(timeout)timeout.onchange=async()=>{try{await setVaultTimeout(Number(timeout.value));say(t('应用锁'),t('后台锁定时间已更新。'))}catch(e){say(t('应用锁'),e.message||String(e))}};
     box.querySelector('#vaultPlainList').onclick=()=>showPlaintextBooksPanel();
+    const encBtn=box.querySelector('#vaultEncryptPlain');
+    if(encBtn)encBtn.onclick=async()=>{
+      if(!vaultKey){say(t('应用锁'),t('请先解锁后再加密。'));return}
+      encBtn.disabled=true;const old=encBtn.textContent;
+      try{
+        const r=await encryptExistingSources((n,total)=>{encBtn.textContent=`${t('正在加密')} ${n}/${total}`});
+        invalidateLockPlainCache();await updateLockIndicators(true);
+        encBtn.textContent=t('加密完成');
+        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
+      }catch(e){encBtn.textContent=old;say(t('应用锁'),e.message||String(e))}
+      finally{encBtn.disabled=false}
+    };
     box.querySelector('#vaultLockNow').onclick=()=>{panel.remove();lockNow()};
     box.querySelector('#vaultChangePw').onclick=async()=>{
       const cur=prompt(t('当前密码'));if(cur===null)return;
