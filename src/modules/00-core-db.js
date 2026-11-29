@@ -672,6 +672,13 @@ function watchLongTasks(){
     perfLongTaskObserver.observe({type:'longtask',buffered:true});
   }catch(e){perfLongTaskObserver=null}
 }
+// If a chapter makes the page disappear, the next start must leave a trace.
+// Uncaught errors and the navigation type are recorded so Diagnostics can tell
+// a script error apart from the browser reloading a killed page.
+try{
+  window.addEventListener('error',e=>logDiag('error','页面脚本错误',{message:String(e&&e.message||'').slice(0,300),line:Number(e&&e.lineno||0),col:Number(e&&e.colno||0)}));
+  window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;logDiag('error','未处理的异步错误',{message:String(r&&r.message||r||'').slice(0,300)})});
+}catch(e){}
 
 let dbReopening=null,dbReopenFailures=0;
 function isDbConnectionError(e){
@@ -1073,6 +1080,47 @@ async function decryptContentAny(blob,ki){
   throw aesErr||new Error('无法解码内容');
 }
 function rows(db,table){try{const q=db.exec('SELECT * FROM "'+table.replace(/"/g,'""')+'"');if(!q.length)return [];const cols=q[0].columns;return q[0].values.map(vals=>Object.fromEntries(cols.map((c,i)=>[c,vals[i]])))}catch(e){return []}}
+// Runtime reads must never materialise a whole table. Document, Extract,
+// BibleVerse and Commentary rows carry compressed content blobs, so
+// `SELECT *` copies an entire publication (tens of megabytes) into JS just to
+// find one row. On a phone that peak memory is what kills the page and sends
+// the user back to the app-lock screen. Ask SQLite for the single row instead.
+const sourceSchemaCache=new WeakMap();
+function sourceColumns(db,table){
+  try{
+    let cache=sourceSchemaCache.get(db);
+    if(!cache){cache=new Map();sourceSchemaCache.set(db,cache)}
+    if(cache.has(table))return cache.get(table);
+    const q=db.exec('PRAGMA table_info("'+String(table).replace(/"/g,'""')+'")');
+    const cols=q.length?q[0].values.map(v=>String(v[1])):[];
+    cache.set(table,cols);
+    return cols;
+  }catch(e){return []}
+}
+function sourceColumn(db,table,names){
+  const cols=sourceColumns(db,table);
+  for(const n of names){const hit=cols.find(c=>c.toLowerCase()===String(n).toLowerCase());if(hit)return hit}
+  return '';
+}
+function sourceRowsWhere(db,sql,params){
+  const out=[];let stmt=null;
+  try{
+    stmt=db.prepare(sql);
+    if(params&&params.length)stmt.bind(params);
+    while(stmt.step())out.push(stmt.getAsObject());
+  }catch(e){}
+  finally{try{stmt&&stmt.free()}catch(e){}}
+  return out;
+}
+function sourceRowById(db,table,idNames,id){
+  const col=sourceColumn(db,table,idNames);
+  if(!col)return null;
+  const value=/^\d+$/.test(String(id))?Number(id):String(id);
+  const row=sourceRowsWhere(db,'SELECT * FROM "'+table+'" WHERE "'+col+'"=? LIMIT 1',[value])[0];
+  if(row)return row;
+  // Some databases store numeric ids as text with leading zeros.
+  return sourceRowsWhere(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)])[0]||null;
+}
 function pick(o,names,def=null){
   for(const n of names){if(o&&o[n]!==undefined&&o[n]!==null)return o[n]}
   if(o){const keys=Object.keys(o);for(const n of names){const k=keys.find(x=>x.toLowerCase()===String(n).toLowerCase());if(k&&o[k]!==undefined&&o[k]!==null)return o[k]}}
@@ -1427,26 +1475,38 @@ async function openBookSourceDb(bookId){
   if(cached){sourceDbCache.delete(key);sourceDbCache.set(key,cached);return cached}
   const endPerf=perfStart('打开原始包',{bookId});
   try{
+    // Close the previous package before building the next one. Keeping both
+    // SQLite databases alive at once doubles peak memory, which is what makes
+    // a large Bible kill the page on a phone.
+    while(sourceDbCache.size>=SOURCE_DB_CACHE_MAX){
+      const [oldKey,old]=sourceDbCache.entries().next().value;
+      try{old.db.close()}catch(e){}
+      sourceDbCache.delete(oldKey);
+    }
     const rec=await getBookSource(bookId);
     if(!rec)throw new Error('没有保存原始包');
-    let innerBytes=null,manifest={},dbBytes=null;
+    let inner=null,innerBytes=null,manifest={},dbBytes=null;
     if(rec.jwpub){
-      const outer=await JSZip.loadAsync(new Uint8Array(await rec.jwpub.arrayBuffer()));
+      // JSZip reads the Blob itself, so the encrypted package is not copied
+      // into an extra ArrayBuffer first.
+      const outer=await JSZip.loadAsync(rec.jwpub);
       const contents=outer.file('contents');
       if(!contents)throw new Error('原始包缺少 contents');
       innerBytes=await contents.async('uint8array');
       const mf=outer.file('manifest.json');
       if(mf){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(await mf.async('uint8array')))}catch(e){}}
     }else if(rec.innerZip){
-      innerBytes=await rec.innerZip.arrayBuffer();
+      inner=await JSZip.loadAsync(rec.innerZip);
       if(rec.manifestBytes){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(rec.manifestBytes))}catch(e){}}
     }else if(rec.db){
       dbBytes=await rec.db.arrayBuffer();
     }
-    let inner=null;
     if(!dbBytes){
-      if(!innerBytes)throw new Error('原始包缺少 SQLite');
-      inner=await JSZip.loadAsync(new Uint8Array(innerBytes));
+      if(!inner){
+        if(!innerBytes)throw new Error('原始包缺少 SQLite');
+        inner=await JSZip.loadAsync(new Uint8Array(innerBytes));
+        innerBytes=null;
+      }
       const preferred=manifest.publication&&manifest.publication.fileName;
       let dbEntry=preferred?inner.file(preferred):null;
       if(!dbEntry){for(const [name,entry] of Object.entries(inner.files)){if(!entry.dir&&/\.(db|sqlite|sqlite3)$/i.test(name)){dbEntry=entry;break}}}
@@ -1455,6 +1515,7 @@ async function openBookSourceDb(bookId){
     }
     SQL=SQL||await initSqlJs();
     const db=new SQL.Database(dbBytes);
+    dbBytes=null;
     const pub=sourcePubMeta(db);
     const ki=await keyIv(pub);
     const assetIndex=new Map();
@@ -1477,7 +1538,8 @@ async function sourceDocHtml(bookId,docId){
   const endPerf=perfStart('原始包取正文',{bookId,docId,from:'doc'});
   const {db,ki}=await openBookSourceDb(bookId);
   const target=normId(docId);
-  const row=rows(db,'Document').find(r=>normId(pick(r,['DocumentId','Id','RowId'],''))===target);
+  let row=sourceRowById(db,'Document',['DocumentId','Id','RowId'],target);
+  if(!row&&!sourceColumn(db,'Document',['DocumentId','Id','RowId']))row=rows(db,'Document').find(r=>normId(pick(r,['DocumentId','Id','RowId'],''))===target);
   if(!row){endPerf({ok:0});return ''}
   const blob=bytes(pick(row,['Content'],null));
   if(!blob){endPerf({ok:0});return ''}
@@ -1494,7 +1556,8 @@ async function sourceExtractHtml(bookId,extractId){
     const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
   }
   const {db,ki}=await openBookSourceDb(bookId);
-  const row=rows(db,'Extract').find(r=>normId(pick(r,['ExtractId','Id'],''))===id);
+  let row=sourceRowById(db,'Extract',['ExtractId','Id'],id);
+  if(!row&&!sourceColumn(db,'Extract',['ExtractId','Id']))row=rows(db,'Extract').find(r=>normId(pick(r,['ExtractId','Id'],''))===id);
   if(!row)return '';
   const blob=bytes(pick(row,['Content'],null));
   if(!blob)return '';
@@ -1511,7 +1574,8 @@ async function sourceDatedTextHtml(bookId,datedTextId){
   }
   const endPerf=perfStart('原始包取正文',{bookId,docId:id,from:'dated'});
   const {db,ki}=await openBookSourceDb(bookId);
-  const row=rows(db,'DatedText').find(r=>normId(pick(r,['DatedTextId','Id'],''))===id);
+  let row=sourceRowById(db,'DatedText',['DatedTextId','Id'],id);
+  if(!row&&!sourceColumn(db,'DatedText',['DatedTextId','Id']))row=rows(db,'DatedText').find(r=>normId(pick(r,['DatedTextId','Id'],''))===id);
   if(!row){endPerf({ok:0});return ''}
   const blob=bytes(pick(row,['Content'],null));
   if(!blob){endPerf({ok:0});return ''}
@@ -1549,7 +1613,8 @@ async function sourceCommentaryHtml(bookId,commentary){
   const {db,ki}=await openBookSourceDb(bookId);
   const table=kind==='verse'?'VerseCommentary':'ParagraphCommentary';
   const idNames=kind==='verse'?['VerseCommentaryId','Id']:['ParagraphCommentaryId','Id'];
-  const row=rows(db,table).find(r=>normId(pick(r,idNames,''))===id);
+  let row=sourceRowById(db,table,idNames,id);
+  if(!row&&!sourceColumn(db,table,idNames))row=rows(db,table).find(r=>normId(pick(r,idNames,''))===id);
   if(!row)return '';
   const blob=bytes(pick(row,['Content'],null));
   if(!blob)return '';
@@ -1755,8 +1820,13 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   if(sourceDocCache.has(cacheKey)){
     const v=sourceDocCache.get(cacheKey);sourceDocCache.delete(cacheKey);sourceDocCache.set(cacheKey,v);return v;
   }
+  const endPerf=perfStart('原始包取圣经章节',{bookId,docId:`${bookNum}:${chapter}`});
   const {db,ki}=await openBookSourceDb(bookId);
-  const chapterRow=rows(db,'BibleChapter').find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+  const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
+  const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
+  const chapterRow=(bookCol&&chapterCol)
+    ? sourceRowsWhere(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)])[0]||null
+    : rows(db,'BibleChapter').find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
   let html='';
   if(chapterRow){
     const blob=bytes(pick(chapterRow,['Content'],null));
@@ -1764,9 +1834,12 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
     if(!html){
       const first=Number(pick(chapterRow,['FirstVerseId'],0)),last=Number(pick(chapterRow,['LastVerseId'],0));
       if(first&&last){
-        for(const v of rows(db,'BibleVerse')){
+        const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
+        const verseRows=verseIdCol
+          ? sourceRowsWhere(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
+          : rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
+        for(const v of verseRows){
           const id=Number(pick(v,['BibleVerseId','Id'],0));
-          if(id<first||id>last)continue;
           const vb=bytes(pick(v,['Content'],null));if(!vb)continue;
           try{
             const text=(await decryptContentAny(vb,ki)).html;
@@ -1779,6 +1852,7 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   }
   sourceDocCache.set(cacheKey,html);
   while(sourceDocCache.size>SOURCE_DOC_CACHE_MAX)sourceDocCache.delete(sourceDocCache.keys().next().value);
+  endPerf({ok:html?1:0});
   return html;
 }
 function closeSourceDbs(){

@@ -757,7 +757,17 @@ async function showLockSettings(){
     };
   });
 }
+function bootNavigationInfo(){
+  try{
+    const nav=(typeof performance!=='undefined'&&performance.getEntriesByType)?performance.getEntriesByType('navigation')[0]:null;
+    const count=Number(sessionStorage.getItem('offlineLibraryBootCount')||0)+1;
+    sessionStorage.setItem('offlineLibraryBootCount',String(count));
+    return {type:nav&&nav.type?nav.type:'',count};
+  }catch(e){return {count:0}}
+}
 async function bootApp(){
+  const bootInfo=bootNavigationInfo();
+  logDiag('info','打开页面',bootInfo);
   const endBoot=perfStart('启动');
   watchLongTasks();
   try{
