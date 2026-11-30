@@ -543,6 +543,7 @@ function lockNow(){
   bookLoadCache.clear();
   try{sourceDocCache.clear()}catch(e){}
   try{lockSourceState.clear()}catch(e){}
+  try{invalidateNotesCache()}catch(e){}
   currentBook=null;currentIndex=0;
   studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
   try{CUSTOM_CATEGORIES.clear()}catch(e){}

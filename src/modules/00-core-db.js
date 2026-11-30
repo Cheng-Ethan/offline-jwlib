@@ -833,7 +833,23 @@ async function getAllUserIndex(store,index,key){
   return out;
 }
 async function getOne(store,key){return openUserRecord(store,await reqP(tx(store).get(key)))}
-async function saveOne(store,v){const sealed=await sealUserRecord(store,v);return reqP(tx(store,'readwrite').put(sealed))}
+// Notes are read when an article opens and when the study list renders. Load
+// them once per session and invalidate on every write instead of fetching the
+// whole notes store two or three times per article.
+const notesCache={rows:null};
+function invalidateNotesCache(){notesCache.rows=null}
+async function allNotesCached(){
+  if(notesCache.rows)return notesCache.rows;
+  try{notesCache.rows=await getAllUser('notes')}catch(e){notesCache.rows=[]}
+  return notesCache.rows;
+}
+async function saveOne(store,v){
+  if(store==='notes')invalidateNotesCache();
+  const sealed=await sealUserRecord(store,v);
+  const result=await reqP(tx(store,'readwrite').put(sealed));
+  if(store==='notes')invalidateNotesCache();
+  return result;
+}
 // The long-term identity follows the same idea as JW Library's own user data:
 // language + key symbol + issue. The year is only needed to derive the content
 // encryption key, so a new yearly edition of the same publication keeps the
@@ -1256,7 +1272,7 @@ async function deleteNoteCascade(id){
     const idx=t.objectStore('highlights').index('byNote');
     const r=idx.openCursor(IDBKeyRange.only(String(id)));
     r.onsuccess=e=>{const c=e.target.result;if(c){const h=c.value;h.noteId=null;t.objectStore('highlights').put(h);c.continue();}};
-    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除笔记事务被中止'));
+    t.oncomplete=()=>{invalidateNotesCache();res()};t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除笔记事务被中止'));
   });
 }
 async function deleteTagCascade(id){
@@ -1265,7 +1281,7 @@ async function deleteTagCascade(id){
     t.objectStore('tags').delete(id);
     const r=t.objectStore('notes').openCursor();
     r.onsuccess=e=>{const c=e.target.result;if(c){const n=c.value;if(Array.isArray(n.tagIds)&&n.tagIds.includes(id)){n.tagIds=n.tagIds.filter(x=>x!==id);t.objectStore('notes').put(n)}c.continue();}};
-    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除标签事务被中止'));
+    t.oncomplete=()=>{invalidateNotesCache();res()};t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除标签事务被中止'));
   });
 }
 // ---- split storage (v3) ----------------------------------------------------
@@ -1863,9 +1879,12 @@ async function sealLockedNames(){
   }
   try{
     const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    for(const rec of rows){
-      if(typeof rec.name!=='string'||!rec.name||rec.name.startsWith('enc:v1:'))continue;
+    // One package at a time: loading every Blob at once is what used to make
+    // the page reload on unlock with a large library.
+    const keys=await reqP(db.transaction('sources','readonly').objectStore('sources').getAllKeys());
+    for(const key of keys){
+      const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(key));
+      if(!rec||typeof rec.name!=='string'||!rec.name||rec.name.startsWith('enc:v1:'))continue;
       const name=await sealVaultString(rec.name,'source:'+rec.id);
       await new Promise((res,rej)=>{
         const t=db.transaction('sources','readwrite');

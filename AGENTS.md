@@ -77,6 +77,8 @@
 
 ## 6. 安全规则
 
+- 大存储（`sources`、`bookDocs`、`bookAssets`、`bookAux`、`bookMeta`）禁止 `getAll()`：只能 `getAllKeys()` + 单条 `get()` 或游标顺序处理，且不要保留 Blob。用户数据（笔记/划线/历史）优先走索引或会话缓存，并在写入后失效。
+
 - 不提交真实 JWPUB 样本、个人备份、Token 或密钥。
 - 发现漏洞走 `SECURITY.md`，不要在公开 issue 放可利用细节。
 - 导入的 JWPUB 是不可信输入；修改清洗/解析/恢复逻辑必须补验证。

@@ -1271,7 +1271,7 @@ async function renderStudy(books){
   studyState.books=books;
   try{$('libraryTitle').textContent=t('个人研读');$('librarySubtitle').textContent=''}catch(e){}
   const dash=$('sectionDashboard');dash.innerHTML='';
-  const [tags,notes]=await Promise.all([allTags(),getAllUser('notes')]);
+  const [tags,notes]=await Promise.all([allTags(),allNotesCached()]);
   studyState.tags=tags||[];
   studyState.notes=(notes||[]).filter(n=>n.kind!=='answer');
   const shell=document.createElement('section');shell.className='study-shell';
@@ -1338,11 +1338,12 @@ function showSystemMenu(anchor,view){
 }
 
 async function deletePublication(book){
- const [notes,marks,history]=await Promise.all([getAllUser('notes'),getAllUser('bookmarks'),getAllUser('history')]);
+ const [notes,marks,history]=await Promise.all([allNotesCached(),getAllUser('bookmarks'),getAllUser('history')]);
  const stores=['books','bookMeta','bookAux','notes','bookmarks','history'];const t=idb.transaction(stores,'readwrite');
  t.objectStore('books').delete(book.id);t.objectStore('bookMeta').delete(book.id);t.objectStore('bookAux').delete(book.id);for(const n of notes)if(n.bookId===book.id)t.objectStore('notes').delete(n.id);
  for(const m of marks)if(m.bookId===book.id)t.objectStore('bookmarks').delete(m.id);for(const h of history)if(h.bookId===book.id)t.objectStore('history').delete(h.id);
  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error)});
+ invalidateNotesCache();
  try{await deleteBookData(book.id)}catch(e){console.warn('删除正文/媒体记录失败',e)}
  try{await deleteBookSource(book.id)}catch(e){console.warn('删除原始包失败',e)}
  clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
