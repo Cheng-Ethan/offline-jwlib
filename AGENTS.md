@@ -35,18 +35,28 @@
 2. 中英双语同步；
 3. 更新 README 的两张文档表；
 4. 跑本地 Markdown 链接校验，确保 0 失效；
-5. 每次新增或改变用户可见行为，必须同步更新 `CHANGELOG.md`、对应的用户/开发文档及英文镜像，不能只改代码。
+5. 每次新增或改变用户可见行为，必须同步更新 `CHANGELOG.md`、对应的用户/开发文档及英文镜像，不能只改代码；`CHANGELOG.md` 只写升级要点，细则按第 4 节处理。
 
 `README_使用说明.md`、`验证记录.md`、`rollback/README_回滚说明.md` 是历史文档，只保留指针，不作为规则来源。
 
 ## 4. 版本规则
 
-| 变更类型 | 版本动作 | 例子 |
-|---|---|---|
-| 破坏性变更：备份格式、模块 API、数据结构或插件 API 不兼容 | 升 major：`x.0.0` | 备份格式 v2、模块顺序改变 |
-| 新功能 / 新用户可见能力 / 新扩展点 / 新平台支持 | 升 minor：`0.x.0` | 新增搜索、语言包 v1、Android 正式支持 |
-| 非破坏性的文档或构建改进，不新增用户功能 | 升 patch：`0.x.y` | 文档重构、构建加固、依赖台账 |
-| 纯 bug 修复 | **不升版本** | 修 XSS、修导入失败、修错字 |
+先判断改动的实际影响，再决定升哪一位；一组改动只升一次，不因为中途又加了一点东西而连续升版。
+
+| 影响 | 版本动作 | 判断标准 | 例子 |
+|---|---|---|---|
+| 破坏性变更 | 升 major：`x.0.0` | 旧数据、旧备份、旧插件或旧调用方式不能继续用 | 备份格式 v2、模块 API 改变 |
+| 有分量的能力或架构变化 | 升 minor：`0.x.0` | 用户能感知的新能力，或交互、存储、缓存、导入流程发生改变，值得在更新提示里说一句 | 分层缓存、沉浸阅读、应用锁、搜索 |
+| 非破坏性维护 | 升 patch：`0.x.y` | 用户不会称为“新功能”：文档、构建、内部重构、依赖台账、小幅视觉统一 | 文档重构、构建加固 |
+| 纯 bug 修复 | **不升版本** | 行为回到预期即可 | 修 XSS、修导入失败、修错字 |
+
+判断“分量”看三件事：用户是否感知、是否改变日常操作、是否动到数据/存储/兼容性。三条都不沾的，不升版本。
+
+版本信息（`CHANGELOG.md` 与应用内更新提示）只写用户升级前需要知道的：
+
+- 新能力、交互变化、隐私/安全、兼容性或数据迁移、明显性能变化；
+- 一次版本按主题合并成几条，用用户语言，不写文件名、函数名、模块拆分、计时埋点等实现细节；
+- 内部重构、纯修复、构建/文档改动只写在提交信息或开发文档里，不占版本信息。
 
 版本号唯一源头是 `project.json` 的 `appVersion`。升版时必须同步：
 
@@ -95,7 +105,7 @@
 - Initial baseline is **0.13.0**; the current version is `appVersion` in `project.json`.
 - `develop` is the development stream; `master` is published periodically by the user; `main` is only an upstream reference.
 - User docs live in `docs/user/`; developer docs in `docs/dev/`; both have English mirrors. Every user-visible change must update `CHANGELOG.md` and the relevant docs in both languages.
-- Version rules: major for breaking changes, minor for new capabilities, patch for non-breaking improvements, **no bump for pure bug fixes**. `project.json` → version constant → CHANGELOG → READMEs must stay in sync.
+- Version rules: judge impact before bumping — major for breaking changes, minor for a capability or architecture change users can notice, patch for non-breaking maintenance, **no bump for pure bug fixes**. Bump once per group of changes. Version notes only carry what users need before upgrading (new capabilities, interaction/security/compatibility/performance changes), grouped by theme; refactors, pure fixes and build/docs work belong in commit messages. `project.json` → version constant → CHANGELOG → READMEs must stay in sync.
 - Language JSON is **user language pack (plugin v0)** — a data-only extension, not a code plugin API.
 - Never commit personal JWPUB samples/backups or secrets. Report vulnerabilities privately per `SECURITY.md`.
 - Commit to `develop`; never force-push; agents do not push `master`.

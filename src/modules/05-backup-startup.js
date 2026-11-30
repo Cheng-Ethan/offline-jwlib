@@ -487,7 +487,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
-  '2.7 · 圣经索引分离/正文 2Q 缓存/小书整本缓存',
+  '2.7 · 分层缓存省内存/沉浸阅读/弹窗完整可见/原始包加密状态',
   '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
   '2.0.1 · 安全加固/恢复顺序/构建检查/分享修复',
   '2.0 · 原始包分享/重新导入/备份 v2/搜索范围分组/source-first',

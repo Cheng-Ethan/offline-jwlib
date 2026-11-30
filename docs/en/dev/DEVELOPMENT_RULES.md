@@ -6,19 +6,23 @@ This is a quick reference for people. **Agents and automation must use [`AGENTS.
 
 ## Current baseline
 
-- Version: **2.5.0** (initial baseline 0.13.0)
+- Version: **2.7.0** (initial baseline 0.13.0)
 - Development branch: `develop`
 - Release branch: `master` (published periodically by the user; agents do not push it)
 - `main`: upstream import reference, not used for new work
 
 ## Version quick rules
 
-| Change | Version |
-|---|---|
-| Breaking change (backup format, module API, data structure) | `x.0.0` |
-| New feature / capability / extension point / platform support | `0.x.0` |
-| Non-breaking docs or build improvement | `0.x.y` |
-| Pure bug fix | **no bump** |
+| Change | Version | How to judge |
+|---|---|---|
+| Breaking change (backup format, module API, data structure) | `x.0.0` | Old data/backups/plugins stop working |
+| Capability or architecture change with weight | `0.x.0` | Users notice a new capability, or interaction/storage/cache/import flow changes |
+| Non-breaking maintenance | `0.x.y` | Docs, build, internal refactor, small visual consistency |
+| Pure bug fix | **no bump** | Behaviour returns to what it should be |
+
+Bump once per group of changes. Judge by user visibility, daily workflow and data/compatibility impact.
+
+Version notes only carry what users need before upgrading: new capabilities, interaction changes, security/privacy, compatibility or migration, noticeable performance changes. Group them by theme and avoid file names, function names, module splits and other implementation detail; refactors and pure fixes belong in commit messages.
 
 When bumping, sync: `project.json` → version constant in `src/modules/00-core-db.js` → `CHANGELOG.md` → `README.md` / `README.en.md`. HTML meta is injected by the build.
 
