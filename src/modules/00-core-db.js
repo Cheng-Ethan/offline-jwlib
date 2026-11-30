@@ -457,6 +457,56 @@ function closeModal(){
   restoreFocus(modalReturnFocus);modalReturnFocus=null;
 }
 function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
+// The visible area on iOS is the visual viewport: it shrinks when the keyboard
+// opens and moves when Safari's toolbars collapse. Keep it in CSS variables so
+// overlays can size themselves to what the user can actually see and tap.
+function viewportBox(){
+  const vv=window.visualViewport;
+  return {left:vv?vv.offsetLeft:0,top:vv?vv.offsetTop:0,width:vv?vv.width:window.innerWidth,height:vv?vv.height:window.innerHeight};
+}
+let viewportFitBound=false;
+function installViewportFit(){
+  const root=document.documentElement;
+  let queued=false;
+  const apply=()=>{
+    queued=false;
+    const vb=viewportBox();
+    root.style.setProperty('--vvh',Math.round(vb.height)+'px');
+    root.style.setProperty('--vvw',Math.round(vb.width)+'px');
+    root.style.setProperty('--vv-top',Math.round(vb.top)+'px');
+    root.style.setProperty('--vv-left',Math.round(vb.left)+'px');
+  };
+  const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(apply)};
+  apply();
+  if(viewportFitBound)return;
+  viewportFitBound=true;
+  try{
+    if(window.visualViewport){
+      visualViewport.addEventListener('resize',schedule,{passive:true});
+      visualViewport.addEventListener('scroll',schedule,{passive:true});
+    }
+    window.addEventListener('resize',schedule,{passive:true});
+    window.addEventListener('orientationchange',()=>setTimeout(schedule,150),{passive:true});
+    document.addEventListener('focusin',()=>setTimeout(schedule,250),true);
+  }catch(e){}
+}
+// Nudge an anchored menu/popover back inside the visible area after it has been
+// measured. Menus are position:fixed, so a stale layout height (keyboard open,
+// toolbar expanded) used to push them off screen.
+function clampToViewport(el,pad){
+  if(!el||!el.getBoundingClientRect)return;
+  const r=el.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const p=pad==null?8:pad,vb=viewportBox();
+  let left=r.left,top=r.top;
+  if(left+r.width>vb.left+vb.width-p)left=vb.left+vb.width-p-r.width;
+  if(left<vb.left+p)left=vb.left+p;
+  if(top+r.height>vb.top+vb.height-p)top=vb.top+vb.height-p-r.height;
+  if(top<vb.top+p)top=vb.top+p;
+  el.style.left=Math.round(left)+'px';
+  el.style.top=Math.round(top)+'px';
+  if(r.height>vb.height-p*2){el.style.maxHeight=Math.round(vb.height-p*2)+'px';el.style.overflow='auto'}
+}
 function rememberPanelFocus(panel){if(panel&&!panel._returnFocus)panel._returnFocus=document.activeElement}
 function restorePanelFocus(panel){if(!panel)return;const el=panel._returnFocus;panel._returnFocus=null;restoreFocus(el)}
 function askConfirm(title,message,okLabel){

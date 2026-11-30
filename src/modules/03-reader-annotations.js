@@ -790,8 +790,8 @@ function rangePlacementRect(range,fallback){
 }
 function placeSelectionToolbar(bar,rect){
   const w=bar.offsetWidth||180,h=bar.offsetHeight||44;
-  const vv=window.visualViewport;
-  const vw=vv?vv.width:window.innerWidth,vh=vv?vv.height:window.innerHeight;
+  const vb=viewportBox();
+  const vw=vb.width,vh=vb.height,vx=vb.left,vy=vb.top;
   // Keep one line of space plus enough room for the native selection menu.
   // We cannot read the system menu's position, so reserve its height on the
   // chosen side: whether the system menu opens above or below the selection,
@@ -802,14 +802,14 @@ function placeSelectionToolbar(bar,rect){
   // laptops where `(pointer:coarse)` can still report false.
   const nativeMenu=88;
   const clear=line+nativeMenu;
-  const minTop=8,maxTop=Math.max(minTop,vh-h-12);
+  const minTop=vy+8,maxTop=Math.max(minTop,vy+vh-h-12);
   const above=rect.top-h-clear,below=rect.bottom+clear;
   const roomAbove=rect.top-minTop,roomBelow=maxTop-rect.bottom;
   let top;
   if(above>=minTop)top=above;
   else if(below+h<=maxTop)top=below;
   else top=roomAbove>=roomBelow?Math.max(minTop,above):Math.min(maxTop,below);
-  const left=Math.max(8,Math.min(rect.left+rect.width/2-w/2,vw-w-8));
+  const left=Math.max(vx+8,Math.min(rect.left+rect.width/2-w/2,vx+vw-w-8));
   bar.style.left=left+'px';bar.style.top=top+'px';
 }
 function showContextActions(state,rect){

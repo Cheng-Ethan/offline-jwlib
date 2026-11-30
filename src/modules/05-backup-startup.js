@@ -417,9 +417,10 @@ function showExportPanel(blob,name,book,exact){
   closeExportPanel();
   const mobileShare=isMobileWebView();
   const panel=document.createElement('div');panel.id='exportPanel';
-  panel.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px';
+  panel.className='vv-overlay';
+  panel.style.cssText='z-index:100001;background:rgba(0,0,0,.35)';
   panel.onclick=e=>{if(e.target===panel)closeExportPanel()};
-  const box=document.createElement('div');box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
+  const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
   const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('分享 / 保存');
   const fileLabel=document.createElement('div');fileLabel.style.cssText='font-size:12px;color:#5d7079;word-break:break-all;margin-bottom:12px';fileLabel.textContent=name;
   const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。'):'';
@@ -645,9 +646,10 @@ async function enableVault(password,timeout,onProgress){
 function showVaultPanel(html,onReady){
   document.getElementById('vaultPanel')?.remove();
   const panel=document.createElement('div');panel.id='vaultPanel';
-  panel.style.cssText='position:fixed;inset:0;z-index:200001;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;padding:20px';
+  panel.className='vv-overlay';
+  panel.style.cssText='z-index:200001;background:rgba(0,0,0,.38)';
   panel.onclick=e=>{if(e.target===panel&&!panel.dataset.busy)panel.remove()};
-  const box=document.createElement('div');box.style.cssText='background:#fff;color:#172026;border-radius:16px;padding:22px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.28);font:14px/1.55 system-ui,-apple-system,sans-serif';
+  const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:16px;padding:22px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.28);font:14px/1.55 system-ui,-apple-system,sans-serif';
   box.innerHTML=html;panel.appendChild(box);document.body.appendChild(panel);
   if(onReady)onReady(box,panel);
 }
@@ -799,6 +801,7 @@ function bootNavigationInfo(){
   }catch(e){return {count:0}}
 }
 async function bootApp(){
+  installViewportFit();
   const bootInfo=bootNavigationInfo();
   logDiag('info','打开页面',bootInfo);
   const endBoot=perfStart('启动');

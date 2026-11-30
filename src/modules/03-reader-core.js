@@ -220,7 +220,7 @@ async function showReaderLangMenu(anchor){
     btn.onclick=e=>{e.stopPropagation();switchReaderLanguage(b)};menu.appendChild(btn);
   });
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.right-200,window.innerWidth-220))+'px';menu.style.top=(rect.bottom+6)+'px';
-  document.body.appendChild(menu);
+  document.body.appendChild(menu);clampToViewport(menu);
 }
 async function switchReaderLanguage(sibling){
   if(!currentBook||!sibling)return;
@@ -358,7 +358,7 @@ function positionLinkPopover(anchorEl,index){
   const root=(index!==undefined&&linkPopovers[index]&&linkPopovers[index].root)||$('linkPopover');
   if(!root)return;
   const w=root.offsetWidth,h=root.offsetHeight;
-  const vw=window.innerWidth,vh=window.innerHeight;
+  const vb=viewportBox(),vw=vb.width,vh=vb.height;
   const rect=anchorEl?.getBoundingClientRect?.();
   const prev=(index!==undefined&&index>0&&linkPopovers[index-1])?linkPopovers[index-1].root:null;
   let left=0,top=0;
@@ -369,13 +369,13 @@ function positionLinkPopover(anchorEl,index){
     left=pr.left+20;
     top=pr.top-18;
   }else{
-    left=rect?rect.left:Math.max(12,(vw-w)/2);
-    top=rect?rect.bottom+8:Math.max(70,(vh-h)/2);
-    if(rect&&top+h>vh-12)top=rect.top-h-8;
+    left=rect?rect.left:Math.max(vb.left+12,vb.left+(vw-w)/2);
+    top=rect?rect.bottom+8:Math.max(vb.top+70,vb.top+(vh-h)/2);
+    if(rect&&top+h>vb.top+vh-12)top=rect.top-h-8;
   }
-  left=Math.max(10,Math.min(left,vw-w-10));
-  top=Math.max(62,Math.min(top,vh-h-10));
-  root.style.left=left+'px';root.style.top=top+'px';
+  left=Math.max(vb.left+10,Math.min(left,vb.left+vw-w-10));
+  top=Math.max(vb.top+62,Math.min(top,vb.top+vh-h-10));
+  root.style.left=left+'px';root.style.top=top+'px';clampToViewport(root,10);
 }
 function setLinkPanelTitle(title,onClick,disabled){
   const el=linkPanelTitleEl();if(!el)return;

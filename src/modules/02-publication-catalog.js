@@ -156,7 +156,7 @@ async function showCategoryManager(anchor){
     closeCategoryManager();renderSection();say(t('分类管理'),t('已重新分类')+' '+n+' '+t('项'));
   };menu.appendChild(re);
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.right-240,window.innerWidth-260))+'px';menu.style.top=Math.max(8,Math.min(rect.bottom+6,window.innerHeight-320))+'px';
-  document.body.appendChild(menu);
+  document.body.appendChild(menu);clampToViewport(menu);
 }
 let bookMenuOpenedAt=0,langMenuOpenedAt=0;
 function closeBookActions(){const m=document.getElementById('bookActionMenu');if(m)m.remove()}
@@ -166,7 +166,7 @@ function positionBookMenu(menu,anchor){
   let left=Math.max(8,Math.min(rect.right-w,window.innerWidth-w-8));
   let top=rect.bottom+6;
   if(top+240>window.innerHeight)top=Math.max(8,rect.top-246);
-  menu.style.left=left+'px';menu.style.top=top+'px';
+  menu.style.left=left+'px';menu.style.top=top+'px';clampToViewport(menu);
 }
 function openBookActions(book,anchor){
   closeBookActions();
@@ -504,7 +504,7 @@ function showLangMenu(anchor){
   const add=document.createElement('button');add.className='book-action';add.innerHTML=svgIcon('plus',18);add.title=t('导入语言包');add.setAttribute('aria-label',t('导入语言包'));
   add.onclick=e=>{e.stopPropagation();closeLangMenu();const f=$('languagePackInput');if(f)f.click()};menu.appendChild(add);
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,rect.right-160)+'px';menu.style.top=(rect.bottom+6)+'px';
-  document.body.appendChild(menu);langMenuOpenedAt=Date.now();
+  document.body.appendChild(menu);clampToViewport(menu);langMenuOpenedAt=Date.now();
 }
 async function contentLanguageList(){
   const all=await allBooks(),map=new Map();
@@ -528,7 +528,7 @@ async function showContentLangMenu(anchor){
     b.onclick=e=>{e.stopPropagation();setContentLangFilter(item.lang)};menu.appendChild(b);
   });
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-220))+'px';menu.style.top=(rect.bottom+6)+'px';
-  document.body.appendChild(menu);
+  document.body.appendChild(menu);clampToViewport(menu);
 }
 async function renderContentLangBar(){
   const bar=$('contentLangBar');if(!bar)return;

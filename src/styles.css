@@ -793,3 +793,42 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
   min-height:0;height:auto;margin:0;padding:.3em .45em;border:0;
   border-bottom:1px solid var(--line);border-radius:0;background:transparent
 }
+
+/* Viewport fitting for dialogs, sheets and anchored menus.
+   --vvh/--vvw/--vv-top/--vv-left are kept in sync with window.visualViewport
+   (see installViewportFit). iOS keeps the layout viewport at full height when
+   the keyboard opens or Safari's toolbars expand, so a fixed, centred dialog
+   could be half hidden. Sizing overlays to the visual viewport keeps the whole
+   box and its buttons on screen. */
+.modal,.import-dialog,.annotation-editor,.drawer,.image-viewer,.lock-screen{
+  top:var(--vv-top,0px);left:var(--vv-left,0px);right:auto;bottom:auto;
+  width:var(--vvw,100vw);height:var(--vvh,100dvh)
+}
+.modal,.import-dialog,.annotation-editor,.drawer{
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  overflow:auto;overscroll-behavior:contain
+}
+.modalbox,.import-dialog-box,.annotation-box{
+  max-height:100%;overflow:auto;overscroll-behavior:contain
+}
+.modalbox{max-width:min(460px,100%)}
+.import-dialog-box{max-height:100%}
+.import-dialog-head,.import-dialog-actions{flex:none}
+.import-file-list{flex:1 1 auto;min-height:0}
+.import-dialog-actions{position:sticky;bottom:0;z-index:1;background:#fff;padding-top:8px}
+.annotation-box{max-height:100%}
+.drawer-panel{height:100%;max-height:100%}
+
+/* Generic overlay/box used by panels built in JavaScript (app lock, export). */
+.vv-overlay{position:fixed;top:var(--vv-top,0px);left:var(--vv-left,0px);right:auto;bottom:auto;width:var(--vvw,100vw);height:var(--vvh,100dvh);display:flex;align-items:center;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.vv-box{max-height:100%;overflow:auto;overscroll-behavior:contain;width:100%}
+
+/* Anchored menus must never open under the keyboard or off the visible edge. */
+.reader-tools-menu{max-height:calc(var(--vvh,100dvh) - 76px)}
+.link-popover{max-height:min(62vh,calc(var(--vvh,100dvh) - 24px))}
+.link-popover-body{max-height:min(calc(62vh - 46px),calc(var(--vvh,100dvh) - 70px))}
+.annotations-panel{max-height:min(60vh,calc(var(--vvh,100dvh) - 150px))}
+.history-panel{max-height:calc(var(--vvh,100dvh) - 150px)}
+.vv-box>.modal-actions,.annotation-box>.modal-actions,.import-dialog-box>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}
+.reader-search{top:calc(var(--vv-top,0px) + 56px)}
+.reader-search-box{max-height:min(72vh,580px,calc(var(--vvh,100dvh) - 76px))}

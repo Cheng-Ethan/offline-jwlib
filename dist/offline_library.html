@@ -802,6 +802,45 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
   min-height:0;height:auto;margin:0;padding:.3em .45em;border:0;
   border-bottom:1px solid var(--line);border-radius:0;background:transparent
 }
+
+/* Viewport fitting for dialogs, sheets and anchored menus.
+   --vvh/--vvw/--vv-top/--vv-left are kept in sync with window.visualViewport
+   (see installViewportFit). iOS keeps the layout viewport at full height when
+   the keyboard opens or Safari's toolbars expand, so a fixed, centred dialog
+   could be half hidden. Sizing overlays to the visual viewport keeps the whole
+   box and its buttons on screen. */
+.modal,.import-dialog,.annotation-editor,.drawer,.image-viewer,.lock-screen{
+  top:var(--vv-top,0px);left:var(--vv-left,0px);right:auto;bottom:auto;
+  width:var(--vvw,100vw);height:var(--vvh,100dvh)
+}
+.modal,.import-dialog,.annotation-editor,.drawer{
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  overflow:auto;overscroll-behavior:contain
+}
+.modalbox,.import-dialog-box,.annotation-box{
+  max-height:100%;overflow:auto;overscroll-behavior:contain
+}
+.modalbox{max-width:min(460px,100%)}
+.import-dialog-box{max-height:100%}
+.import-dialog-head,.import-dialog-actions{flex:none}
+.import-file-list{flex:1 1 auto;min-height:0}
+.import-dialog-actions{position:sticky;bottom:0;z-index:1;background:#fff;padding-top:8px}
+.annotation-box{max-height:100%}
+.drawer-panel{height:100%;max-height:100%}
+
+/* Generic overlay/box used by panels built in JavaScript (app lock, export). */
+.vv-overlay{position:fixed;top:var(--vv-top,0px);left:var(--vv-left,0px);right:auto;bottom:auto;width:var(--vvw,100vw);height:var(--vvh,100dvh);display:flex;align-items:center;justify-content:center;overflow:auto;overscroll-behavior:contain;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.vv-box{max-height:100%;overflow:auto;overscroll-behavior:contain;width:100%}
+
+/* Anchored menus must never open under the keyboard or off the visible edge. */
+.reader-tools-menu{max-height:calc(var(--vvh,100dvh) - 76px)}
+.link-popover{max-height:min(62vh,calc(var(--vvh,100dvh) - 24px))}
+.link-popover-body{max-height:min(calc(62vh - 46px),calc(var(--vvh,100dvh) - 70px))}
+.annotations-panel{max-height:min(60vh,calc(var(--vvh,100dvh) - 150px))}
+.history-panel{max-height:calc(var(--vvh,100dvh) - 150px)}
+.vv-box>.modal-actions,.annotation-box>.modal-actions,.import-dialog-box>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}
+.reader-search{top:calc(var(--vv-top,0px) + 56px)}
+.reader-search-box{max-height:min(72vh,580px,calc(var(--vvh,100dvh) - 76px))}
 </style>
 </head>
 <body>
@@ -1940,6 +1979,56 @@ function closeModal(){
   restoreFocus(modalReturnFocus);modalReturnFocus=null;
 }
 function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
+// The visible area on iOS is the visual viewport: it shrinks when the keyboard
+// opens and moves when Safari's toolbars collapse. Keep it in CSS variables so
+// overlays can size themselves to what the user can actually see and tap.
+function viewportBox(){
+  const vv=window.visualViewport;
+  return {left:vv?vv.offsetLeft:0,top:vv?vv.offsetTop:0,width:vv?vv.width:window.innerWidth,height:vv?vv.height:window.innerHeight};
+}
+let viewportFitBound=false;
+function installViewportFit(){
+  const root=document.documentElement;
+  let queued=false;
+  const apply=()=>{
+    queued=false;
+    const vb=viewportBox();
+    root.style.setProperty('--vvh',Math.round(vb.height)+'px');
+    root.style.setProperty('--vvw',Math.round(vb.width)+'px');
+    root.style.setProperty('--vv-top',Math.round(vb.top)+'px');
+    root.style.setProperty('--vv-left',Math.round(vb.left)+'px');
+  };
+  const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(apply)};
+  apply();
+  if(viewportFitBound)return;
+  viewportFitBound=true;
+  try{
+    if(window.visualViewport){
+      visualViewport.addEventListener('resize',schedule,{passive:true});
+      visualViewport.addEventListener('scroll',schedule,{passive:true});
+    }
+    window.addEventListener('resize',schedule,{passive:true});
+    window.addEventListener('orientationchange',()=>setTimeout(schedule,150),{passive:true});
+    document.addEventListener('focusin',()=>setTimeout(schedule,250),true);
+  }catch(e){}
+}
+// Nudge an anchored menu/popover back inside the visible area after it has been
+// measured. Menus are position:fixed, so a stale layout height (keyboard open,
+// toolbar expanded) used to push them off screen.
+function clampToViewport(el,pad){
+  if(!el||!el.getBoundingClientRect)return;
+  const r=el.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const p=pad==null?8:pad,vb=viewportBox();
+  let left=r.left,top=r.top;
+  if(left+r.width>vb.left+vb.width-p)left=vb.left+vb.width-p-r.width;
+  if(left<vb.left+p)left=vb.left+p;
+  if(top+r.height>vb.top+vb.height-p)top=vb.top+vb.height-p-r.height;
+  if(top<vb.top+p)top=vb.top+p;
+  el.style.left=Math.round(left)+'px';
+  el.style.top=Math.round(top)+'px';
+  if(r.height>vb.height-p*2){el.style.maxHeight=Math.round(vb.height-p*2)+'px';el.style.overflow='auto'}
+}
 function rememberPanelFocus(panel){if(panel&&!panel._returnFocus)panel._returnFocus=document.activeElement}
 function restorePanelFocus(panel){if(!panel)return;const el=panel._returnFocus;panel._returnFocus=null;restoreFocus(el)}
 function askConfirm(title,message,okLabel){
@@ -4831,7 +4920,7 @@ async function showCategoryManager(anchor){
     closeCategoryManager();renderSection();say(t('分类管理'),t('已重新分类')+' '+n+' '+t('项'));
   };menu.appendChild(re);
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.right-240,window.innerWidth-260))+'px';menu.style.top=Math.max(8,Math.min(rect.bottom+6,window.innerHeight-320))+'px';
-  document.body.appendChild(menu);
+  document.body.appendChild(menu);clampToViewport(menu);
 }
 let bookMenuOpenedAt=0,langMenuOpenedAt=0;
 function closeBookActions(){const m=document.getElementById('bookActionMenu');if(m)m.remove()}
@@ -4841,7 +4930,7 @@ function positionBookMenu(menu,anchor){
   let left=Math.max(8,Math.min(rect.right-w,window.innerWidth-w-8));
   let top=rect.bottom+6;
   if(top+240>window.innerHeight)top=Math.max(8,rect.top-246);
-  menu.style.left=left+'px';menu.style.top=top+'px';
+  menu.style.left=left+'px';menu.style.top=top+'px';clampToViewport(menu);
 }
 function openBookActions(book,anchor){
   closeBookActions();
@@ -5179,7 +5268,7 @@ function showLangMenu(anchor){
   const add=document.createElement('button');add.className='book-action';add.innerHTML=svgIcon('plus',18);add.title=t('导入语言包');add.setAttribute('aria-label',t('导入语言包'));
   add.onclick=e=>{e.stopPropagation();closeLangMenu();const f=$('languagePackInput');if(f)f.click()};menu.appendChild(add);
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,rect.right-160)+'px';menu.style.top=(rect.bottom+6)+'px';
-  document.body.appendChild(menu);langMenuOpenedAt=Date.now();
+  document.body.appendChild(menu);clampToViewport(menu);langMenuOpenedAt=Date.now();
 }
 async function contentLanguageList(){
   const all=await allBooks(),map=new Map();
@@ -5203,7 +5292,7 @@ async function showContentLangMenu(anchor){
     b.onclick=e=>{e.stopPropagation();setContentLangFilter(item.lang)};menu.appendChild(b);
   });
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.left,window.innerWidth-220))+'px';menu.style.top=(rect.bottom+6)+'px';
-  document.body.appendChild(menu);
+  document.body.appendChild(menu);clampToViewport(menu);
 }
 async function renderContentLangBar(){
   const bar=$('contentLangBar');if(!bar)return;
@@ -6249,7 +6338,7 @@ async function showReaderLangMenu(anchor){
     btn.onclick=e=>{e.stopPropagation();switchReaderLanguage(b)};menu.appendChild(btn);
   });
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.right-200,window.innerWidth-220))+'px';menu.style.top=(rect.bottom+6)+'px';
-  document.body.appendChild(menu);
+  document.body.appendChild(menu);clampToViewport(menu);
 }
 async function switchReaderLanguage(sibling){
   if(!currentBook||!sibling)return;
@@ -6387,7 +6476,7 @@ function positionLinkPopover(anchorEl,index){
   const root=(index!==undefined&&linkPopovers[index]&&linkPopovers[index].root)||$('linkPopover');
   if(!root)return;
   const w=root.offsetWidth,h=root.offsetHeight;
-  const vw=window.innerWidth,vh=window.innerHeight;
+  const vb=viewportBox(),vw=vb.width,vh=vb.height;
   const rect=anchorEl?.getBoundingClientRect?.();
   const prev=(index!==undefined&&index>0&&linkPopovers[index-1])?linkPopovers[index-1].root:null;
   let left=0,top=0;
@@ -6398,13 +6487,13 @@ function positionLinkPopover(anchorEl,index){
     left=pr.left+20;
     top=pr.top-18;
   }else{
-    left=rect?rect.left:Math.max(12,(vw-w)/2);
-    top=rect?rect.bottom+8:Math.max(70,(vh-h)/2);
-    if(rect&&top+h>vh-12)top=rect.top-h-8;
+    left=rect?rect.left:Math.max(vb.left+12,vb.left+(vw-w)/2);
+    top=rect?rect.bottom+8:Math.max(vb.top+70,vb.top+(vh-h)/2);
+    if(rect&&top+h>vb.top+vh-12)top=rect.top-h-8;
   }
-  left=Math.max(10,Math.min(left,vw-w-10));
-  top=Math.max(62,Math.min(top,vh-h-10));
-  root.style.left=left+'px';root.style.top=top+'px';
+  left=Math.max(vb.left+10,Math.min(left,vb.left+vw-w-10));
+  top=Math.max(vb.top+62,Math.min(top,vb.top+vh-h-10));
+  root.style.left=left+'px';root.style.top=top+'px';clampToViewport(root,10);
 }
 function setLinkPanelTitle(title,onClick,disabled){
   const el=linkPanelTitleEl();if(!el)return;
@@ -7946,8 +8035,8 @@ function rangePlacementRect(range,fallback){
 }
 function placeSelectionToolbar(bar,rect){
   const w=bar.offsetWidth||180,h=bar.offsetHeight||44;
-  const vv=window.visualViewport;
-  const vw=vv?vv.width:window.innerWidth,vh=vv?vv.height:window.innerHeight;
+  const vb=viewportBox();
+  const vw=vb.width,vh=vb.height,vx=vb.left,vy=vb.top;
   // Keep one line of space plus enough room for the native selection menu.
   // We cannot read the system menu's position, so reserve its height on the
   // chosen side: whether the system menu opens above or below the selection,
@@ -7958,14 +8047,14 @@ function placeSelectionToolbar(bar,rect){
   // laptops where `(pointer:coarse)` can still report false.
   const nativeMenu=88;
   const clear=line+nativeMenu;
-  const minTop=8,maxTop=Math.max(minTop,vh-h-12);
+  const minTop=vy+8,maxTop=Math.max(minTop,vy+vh-h-12);
   const above=rect.top-h-clear,below=rect.bottom+clear;
   const roomAbove=rect.top-minTop,roomBelow=maxTop-rect.bottom;
   let top;
   if(above>=minTop)top=above;
   else if(below+h<=maxTop)top=below;
   else top=roomAbove>=roomBelow?Math.max(minTop,above):Math.min(maxTop,below);
-  const left=Math.max(8,Math.min(rect.left+rect.width/2-w/2,vw-w-8));
+  const left=Math.max(vx+8,Math.min(rect.left+rect.width/2-w/2,vx+vw-w-8));
   bar.style.left=left+'px';bar.style.top=top+'px';
 }
 function showContextActions(state,rect){
@@ -10189,9 +10278,10 @@ function showExportPanel(blob,name,book,exact){
   closeExportPanel();
   const mobileShare=isMobileWebView();
   const panel=document.createElement('div');panel.id='exportPanel';
-  panel.style.cssText='position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:20px';
+  panel.className='vv-overlay';
+  panel.style.cssText='z-index:100001;background:rgba(0,0,0,.35)';
   panel.onclick=e=>{if(e.target===panel)closeExportPanel()};
-  const box=document.createElement('div');box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
+  const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
   const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('分享 / 保存');
   const fileLabel=document.createElement('div');fileLabel.style.cssText='font-size:12px;color:#5d7079;word-break:break-all;margin-bottom:12px';fileLabel.textContent=name;
   const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。'):'';
@@ -10417,9 +10507,10 @@ async function enableVault(password,timeout,onProgress){
 function showVaultPanel(html,onReady){
   document.getElementById('vaultPanel')?.remove();
   const panel=document.createElement('div');panel.id='vaultPanel';
-  panel.style.cssText='position:fixed;inset:0;z-index:200001;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;padding:20px';
+  panel.className='vv-overlay';
+  panel.style.cssText='z-index:200001;background:rgba(0,0,0,.38)';
   panel.onclick=e=>{if(e.target===panel&&!panel.dataset.busy)panel.remove()};
-  const box=document.createElement('div');box.style.cssText='background:#fff;color:#172026;border-radius:16px;padding:22px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.28);font:14px/1.55 system-ui,-apple-system,sans-serif';
+  const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:16px;padding:22px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.28);font:14px/1.55 system-ui,-apple-system,sans-serif';
   box.innerHTML=html;panel.appendChild(box);document.body.appendChild(panel);
   if(onReady)onReady(box,panel);
 }
@@ -10571,6 +10662,7 @@ function bootNavigationInfo(){
   }catch(e){return {count:0}}
 }
 async function bootApp(){
+  installViewportFit();
   const bootInfo=bootNavigationInfo();
   logDiag('info','打开页面',bootInfo);
   const endBoot=perfStart('启动');
