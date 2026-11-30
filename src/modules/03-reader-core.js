@@ -26,6 +26,37 @@ async function openBookCore(id){
   currentIndex=Math.max(0,currentBook.docs.findIndex(d=>normId(d.id)===normId(currentBook.lastDocId)));
   $('home').style.display='none';$('reader').style.display='block';const ok=await showDoc();if(!ok||epoch!==tabEpoch)return;buildToc();
 }
+// Immersive reading: scrolling down hides the header and bottom navigation;
+// scrolling up restores them. Removing the header shifts the body up by its
+// height, so scrollTop is compensated to keep the current line in place.
+let readerChromeLastY=0;
+function setReaderChromeHidden(hidden){
+  const on=!!hidden&&window.matchMedia('(max-width:899px)').matches&&$('reader').style.display==='block';
+  if(document.body.classList.contains('reader-chrome-hidden')===on)return;
+  document.body.classList.toggle('reader-chrome-hidden',on);
+  if(on){try{closeReaderToolsMenu()}catch(e){}}
+  const body=$('readerBody');
+  if(body){
+    // Keep the same line under the finger when the header leaves the flow.
+    const max=Math.max(0,body.scrollHeight-body.clientHeight);
+    body.scrollTop=Math.max(0,Math.min(max,body.scrollTop+(on?-56:56)));
+    readerChromeLastY=body.scrollTop;
+  }
+}
+function resetReaderChromeScroll(){
+  const body=$('readerBody');
+  readerChromeLastY=body?body.scrollTop:0;
+  setReaderChromeHidden(false);
+}
+function updateReaderChromeFromScroll(){
+  const body=$('readerBody');if(!body)return;
+  const y=body.scrollTop,dy=y-readerChromeLastY;
+  if(Math.abs(dy)<8)return;
+  readerChromeLastY=y;
+  if(y<48){setReaderChromeHidden(false);return}
+  setReaderChromeHidden(dy>0);
+}
+$('readerBody').addEventListener('scroll',updateReaderChromeFromScroll,{passive:true});
 function openBook(id){
   const endPerf=perfStart('打开出版物',{bookId:id});
   return Promise.resolve(openBookCore(id)).then(

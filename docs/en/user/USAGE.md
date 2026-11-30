@@ -29,6 +29,7 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 ## 3. Reader
 
 - Header: back, a two-line title (publication name + current chapter/article) and a three-dot menu.
+- Immersive reading: on phones, scrolling down through the text hides the header and the bottom tab bar so the article uses the whole screen; scrolling back up restores both. Returning to the top of an article also brings the header back.
 - Three-dot menu: table of contents, search, previous/next chapter (previous/next day for the Daily Text), bookmark, notes, language version, pronunciation and font size.
 - TOC: drawer on mobile; three-pane layout at ≥1100px (nav / TOC / article).
 - Tapping a verse or paragraph gives that verse/paragraph a clear blue block highlight; if a verse is laid out on several lines, tapping any line still selects the whole verse. Tap it again or tap beside it to clear it. Page margins and gaps between blocks do not select anything.

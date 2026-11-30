@@ -3,6 +3,7 @@ async function showDoc(anchor=''){
   const endPerf=perfStart('显示文章',{bookId:currentBook&&currentBook.id,docId:currentBook&&currentBook.docs[currentIndex]&&currentBook.docs[currentIndex].id});
   hideVerseActions();
   closeReaderToolsMenu();
+  resetReaderChromeScroll();
   bibleMode=false;setBibleToolbar(false);
   const d=currentBook.docs[currentIndex];if(!d){endPerf({ok:0});return}
   // Take the pending restore snapshot before touching the DOM. Replacing the

@@ -427,7 +427,7 @@ function activateTabCore(tab,reset,opts={}){
     // Hide the old tab's article immediately. Keeping it visible while the
     // target tab's article loaded made the old article look like part of the
     // new tab and confused both the back history and the reading position.
-    $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+    setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
   }
   primarySection=tab;
   scheduleReaderCacheSave();
@@ -442,7 +442,7 @@ function activateTabCore(tab,reset,opts={}){
       if(epoch!==tabEpoch)return;
       if(ok)return;
       readerSessionTab=null;readerOriginSection=null;readerReturnTarget=null;readerReturnSection=null;
-      $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+      setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
       return renderSection().then(()=>{if(epoch===tabEpoch)window.scrollTo(0,navScroll[tab]||0)});
     });
   }
@@ -651,7 +651,7 @@ function showSectionError(e){
   try{
     const dash=$('sectionDashboard');if(!dash)return;
     // The error belongs to the section page; do not leave a dead reader on top.
-    try{$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(err){}
+    try{setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(err){}
     dash.innerHTML='';dash.style.display='block';
     const panel=sectionPanel(t('栏目加载失败'),'');
     const p=document.createElement('p');p.className='section-empty';p.textContent=String(e&&e.message||e||'');
@@ -1292,7 +1292,7 @@ document.querySelectorAll('#bottomNav button[data-primary]').forEach(btn=>btn.on
 document.querySelectorAll('[data-reader-primary]').forEach(btn=>btn.onclick=()=>{
   const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
   if($('reader').style.display==='block'&&currentBook)storeReaderView(sourceTab,true);
-  cancelReaderPositionRestore();$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;bibleReturn=null;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
+  cancelReaderPositionRestore();setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;bibleReturn=null;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
 });
 const _noteDockOpen=$('noteDockOpen');if(_noteDockOpen)_noteDockOpen.onclick=async()=>{if(!noteEditorState)return;await setPrimaryNav('study',{skipRestore:true});openNoteEditor(noteEditorState.note)};
 const moreBtn=$('moreBtn');if(moreBtn)moreBtn.onclick=()=>showSystemMenu(moreBtn);
@@ -1345,7 +1345,7 @@ async function deletePublication(book){
  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error)});
  try{await deleteBookData(book.id)}catch(e){console.warn('删除正文/媒体记录失败',e)}
  try{await deleteBookSource(book.id)}catch(e){console.warn('删除原始包失败',e)}
- clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
+ clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
 }
 async function recordHistory(book,doc,scrollTop){
  const id=`${book.id}:${doc.id}`;const old=await getOne('history',id);

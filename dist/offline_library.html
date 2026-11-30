@@ -841,6 +841,18 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .vv-box>.modal-actions,.annotation-box>.modal-actions,.import-dialog-box>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}
 .reader-search{top:calc(var(--vv-top,0px) + 56px)}
 .reader-search-box{max-height:min(72vh,580px,calc(var(--vvh,100dvh) - 76px))}
+
+/* Immersive reading on phones/tablets: scrolling down hides the reader header
+   and the bottom navigation so the text uses the whole screen; scrolling back
+   up brings both back. The 56px/64px space is reclaimed, so the body keeps the
+   same reading position (JS compensates scrollTop by the header height). */
+@media(max-width:899px){
+  .reader-head,#bottomNav{transition:transform .2s ease,opacity .16s ease}
+  body.reader-chrome-hidden #reader{padding-bottom:0}
+  body.reader-chrome-hidden #reader .reader-head{margin-top:-56px;opacity:0;pointer-events:none}
+  body.reader-chrome-hidden .reader-layout{height:100%}
+  body.reader-chrome-hidden #bottomNav{transform:translateY(110%);opacity:0;pointer-events:none}
+}
 </style>
 </head>
 <body>
@@ -5191,7 +5203,7 @@ function activateTabCore(tab,reset,opts={}){
     // Hide the old tab's article immediately. Keeping it visible while the
     // target tab's article loaded made the old article look like part of the
     // new tab and confused both the back history and the reading position.
-    $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+    setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
   }
   primarySection=tab;
   scheduleReaderCacheSave();
@@ -5206,7 +5218,7 @@ function activateTabCore(tab,reset,opts={}){
       if(epoch!==tabEpoch)return;
       if(ok)return;
       readerSessionTab=null;readerOriginSection=null;readerReturnTarget=null;readerReturnSection=null;
-      $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+      setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
       return renderSection().then(()=>{if(epoch===tabEpoch)window.scrollTo(0,navScroll[tab]||0)});
     });
   }
@@ -5415,7 +5427,7 @@ function showSectionError(e){
   try{
     const dash=$('sectionDashboard');if(!dash)return;
     // The error belongs to the section page; do not leave a dead reader on top.
-    try{$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(err){}
+    try{setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(err){}
     dash.innerHTML='';dash.style.display='block';
     const panel=sectionPanel(t('栏目加载失败'),'');
     const p=document.createElement('p');p.className='section-empty';p.textContent=String(e&&e.message||e||'');
@@ -6056,7 +6068,7 @@ document.querySelectorAll('#bottomNav button[data-primary]').forEach(btn=>btn.on
 document.querySelectorAll('[data-reader-primary]').forEach(btn=>btn.onclick=()=>{
   const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
   if($('reader').style.display==='block'&&currentBook)storeReaderView(sourceTab,true);
-  cancelReaderPositionRestore();$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;bibleReturn=null;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
+  cancelReaderPositionRestore();setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;bibleReturn=null;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
 });
 const _noteDockOpen=$('noteDockOpen');if(_noteDockOpen)_noteDockOpen.onclick=async()=>{if(!noteEditorState)return;await setPrimaryNav('study',{skipRestore:true});openNoteEditor(noteEditorState.note)};
 const moreBtn=$('moreBtn');if(moreBtn)moreBtn.onclick=()=>showSystemMenu(moreBtn);
@@ -6109,7 +6121,7 @@ async function deletePublication(book){
  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error)});
  try{await deleteBookData(book.id)}catch(e){console.warn('删除正文/媒体记录失败',e)}
  try{await deleteBookSource(book.id)}catch(e){console.warn('删除原始包失败',e)}
- clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
+ clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
 }
 async function recordHistory(book,doc,scrollTop){
  const id=`${book.id}:${doc.id}`;const old=await getOne('history',id);
@@ -6144,6 +6156,37 @@ async function openBookCore(id){
   currentIndex=Math.max(0,currentBook.docs.findIndex(d=>normId(d.id)===normId(currentBook.lastDocId)));
   $('home').style.display='none';$('reader').style.display='block';const ok=await showDoc();if(!ok||epoch!==tabEpoch)return;buildToc();
 }
+// Immersive reading: scrolling down hides the header and bottom navigation;
+// scrolling up restores them. Removing the header shifts the body up by its
+// height, so scrollTop is compensated to keep the current line in place.
+let readerChromeLastY=0;
+function setReaderChromeHidden(hidden){
+  const on=!!hidden&&window.matchMedia('(max-width:899px)').matches&&$('reader').style.display==='block';
+  if(document.body.classList.contains('reader-chrome-hidden')===on)return;
+  document.body.classList.toggle('reader-chrome-hidden',on);
+  if(on){try{closeReaderToolsMenu()}catch(e){}}
+  const body=$('readerBody');
+  if(body){
+    // Keep the same line under the finger when the header leaves the flow.
+    const max=Math.max(0,body.scrollHeight-body.clientHeight);
+    body.scrollTop=Math.max(0,Math.min(max,body.scrollTop+(on?-56:56)));
+    readerChromeLastY=body.scrollTop;
+  }
+}
+function resetReaderChromeScroll(){
+  const body=$('readerBody');
+  readerChromeLastY=body?body.scrollTop:0;
+  setReaderChromeHidden(false);
+}
+function updateReaderChromeFromScroll(){
+  const body=$('readerBody');if(!body)return;
+  const y=body.scrollTop,dy=y-readerChromeLastY;
+  if(Math.abs(dy)<8)return;
+  readerChromeLastY=y;
+  if(y<48){setReaderChromeHidden(false);return}
+  setReaderChromeHidden(dy>0);
+}
+$('readerBody').addEventListener('scroll',updateReaderChromeFromScroll,{passive:true});
 function openBook(id){
   const endPerf=perfStart('打开出版物',{bookId:id});
   return Promise.resolve(openBookCore(id)).then(
@@ -7014,6 +7057,7 @@ async function showDoc(anchor=''){
   const endPerf=perfStart('显示文章',{bookId:currentBook&&currentBook.id,docId:currentBook&&currentBook.docs[currentIndex]&&currentBook.docs[currentIndex].id});
   hideVerseActions();
   closeReaderToolsMenu();
+  resetReaderChromeScroll();
   bibleMode=false;setBibleToolbar(false);
   const d=currentBook.docs[currentIndex];if(!d){endPerf({ok:0});return}
   // Take the pending restore snapshot before touching the DOM. Replacing the
@@ -9675,7 +9719,7 @@ $('backBtn').onclick=async()=>{
    const tab=state.tab||primarySection||'library';
    readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;
    clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
-   $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+   setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    try{delete sectionViews[tab]}catch(e){}
    clearReaderHistory(tab)
    await setPrimaryNav(tab,{skipRestore:true,forceRender:true});
@@ -9691,7 +9735,7 @@ $('backBtn').onclick=async()=>{
      const ok=await openDocInBook(source,docId,target.anchor?'#'+target.anchor:'',target.tab);
      if(ok){restoreReaderScroll(target.scrollTop);return}
    }
-   $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+   setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    readerSessionTab=null;readerOriginSection=null;
    setPrimaryNav(target.tab||'library',{skipRestore:true,forceRender:true});return;
  }
@@ -9707,7 +9751,7 @@ $('backBtn').onclick=async()=>{
  if(bibleMode&&bibleReturn){const r=bibleReturn;bibleMode=false;bibleReturn=null;setBibleToolbar(false);const b=await loadBook(r.bookId);if(b){await openDocInBook(b,r.docId||b.docs[0]?.id);return;}}
  const ret=readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||readerReturnSection));
  readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
- clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+ clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
  if(ret){
    // Leaving the reader with the back arrow means this tab's current page is
    // the section page again. Do not reopen the article on the next tab tap.
@@ -10411,7 +10455,7 @@ function lockNow(){
   annotationState=null;noteEditorState=null;contextActionState=null;verseActionState=null;blockActionState=null;
   try{clearUrls()}catch(e){}
   try{$('article').innerHTML='';$('annotationsList').innerHTML='';$('historyList').innerHTML='';$('readerSearchResults').innerHTML='';$('readerSearchRecent').innerHTML='';$('readerSearchInput').value='';$('annotationText').value='';$('annotationTitle').value='';$('annotationQuote').textContent=''}catch(e){}
-  try{$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(e){}
+  try{setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(e){}
   showLockScreen();
 }
 async function resetAllAppData(){

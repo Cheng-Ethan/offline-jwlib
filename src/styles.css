@@ -832,3 +832,15 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .vv-box>.modal-actions,.annotation-box>.modal-actions,.import-dialog-box>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}
 .reader-search{top:calc(var(--vv-top,0px) + 56px)}
 .reader-search-box{max-height:min(72vh,580px,calc(var(--vvh,100dvh) - 76px))}
+
+/* Immersive reading on phones/tablets: scrolling down hides the reader header
+   and the bottom navigation so the text uses the whole screen; scrolling back
+   up brings both back. The 56px/64px space is reclaimed, so the body keeps the
+   same reading position (JS compensates scrollTop by the header height). */
+@media(max-width:899px){
+  .reader-head,#bottomNav{transition:transform .2s ease,opacity .16s ease}
+  body.reader-chrome-hidden #reader{padding-bottom:0}
+  body.reader-chrome-hidden #reader .reader-head{margin-top:-56px;opacity:0;pointer-events:none}
+  body.reader-chrome-hidden .reader-layout{height:100%}
+  body.reader-chrome-hidden #bottomNav{transform:translateY(110%);opacity:0;pointer-events:none}
+}

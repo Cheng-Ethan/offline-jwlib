@@ -550,7 +550,7 @@ function lockNow(){
   annotationState=null;noteEditorState=null;contextActionState=null;verseActionState=null;blockActionState=null;
   try{clearUrls()}catch(e){}
   try{$('article').innerHTML='';$('annotationsList').innerHTML='';$('historyList').innerHTML='';$('readerSearchResults').innerHTML='';$('readerSearchRecent').innerHTML='';$('readerSearchInput').value='';$('annotationText').value='';$('annotationTitle').value='';$('annotationQuote').textContent=''}catch(e){}
-  try{$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(e){}
+  try{setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}catch(e){}
   showLockScreen();
 }
 async function resetAllAppData(){

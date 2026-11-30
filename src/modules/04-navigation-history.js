@@ -172,7 +172,7 @@ $('backBtn').onclick=async()=>{
    const tab=state.tab||primarySection||'library';
    readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;
    clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
-   $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+   setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    try{delete sectionViews[tab]}catch(e){}
    clearReaderHistory(tab)
    await setPrimaryNav(tab,{skipRestore:true,forceRender:true});
@@ -188,7 +188,7 @@ $('backBtn').onclick=async()=>{
      const ok=await openDocInBook(source,docId,target.anchor?'#'+target.anchor:'',target.tab);
      if(ok){restoreReaderScroll(target.scrollTop);return}
    }
-   $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+   setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    readerSessionTab=null;readerOriginSection=null;
    setPrimaryNav(target.tab||'library',{skipRestore:true,forceRender:true});return;
  }
@@ -204,7 +204,7 @@ $('backBtn').onclick=async()=>{
  if(bibleMode&&bibleReturn){const r=bibleReturn;bibleMode=false;bibleReturn=null;setBibleToolbar(false);const b=await loadBook(r.bookId);if(b){await openDocInBook(b,r.docId||b.docs[0]?.id);return;}}
  const ret=readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||readerReturnSection));
  readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
- clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+ clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
  if(ret){
    // Leaving the reader with the back arrow means this tab's current page is
    // the section page again. Do not reopen the article on the next tab tap.
