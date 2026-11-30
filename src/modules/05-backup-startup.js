@@ -365,7 +365,7 @@ $('backupInput').onchange=async e=>{
         }
         try{await persistBook(full)}
         catch(err){if(source){try{await deleteBookSource(full.id)}catch(e){}};throw err}
-        if(source){sourceCount++;await markBookSource(full.id,source)}
+        if(source){sourceCount++;await markBookSource(full.id,{name:source.name,size:source.size,state:sourceStateOfRecord(source)})}
         if(String(oldId)!==String(full.id))await deleteBookSource(oldId);
         bookCount++;
         say('正在恢复图书馆',`正在读取备份…\n已恢复 ${bookCount} 本 · ${fmtMb(readBytes)} / ${fmtMb(f.size)}`,true);
@@ -663,6 +663,7 @@ function lockReasonLabel(reason){
   if(reason==='no-source')return t('没有原始包');
   if(reason==='legacy')return t('旧格式原始包');
   if(reason==='lost')return t('原始包已丢失');
+  if(reason==='unknown')return t('状态未确认');
   return t('尚未加密');
 }
 let lockPlainCache={at:0,list:[]};
@@ -682,10 +683,14 @@ async function showPlaintextBooksPanel(){
     ?list.map(b=>`<li class="lock-plain-item"><span>${safeText(b.title)}<small>${safeText(lockReasonLabel(b.reason))}</small></span><button class="btn secondary" data-reimport="${safeText(b.id)}">${t('重新导入')}</button></li>`).join('')
     :`<li class="sub">${t('全部出版物都已加密。')}</li>`;
   const plainCount=list.filter(b=>b.reason==='plaintext').length;
-  const status=plainCount
-    ?t('这些书的原始包目前以明文保存，可直接加密，不需要重新导入。')
-    :t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。');
-  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${status}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions">${plainCount?`<button class="btn" id="lockPlainEncrypt">${t('加密现有原始包')}</button>`:''}<button class="btn secondary" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
+  const unknownCount=list.filter(b=>b.reason==='unknown').length;
+  const canEncrypt=plainCount>0||unknownCount>0;
+  const status=unknownCount
+    ?`${unknownCount} ${t('本原始包的加密状态尚未确认。点“加密现有原始包”会逐本检查：已加密的只记录状态，明文的会原地加密，不需要重新导入。')}`
+    :plainCount
+      ?t('这些书的原始包目前以明文保存，可直接加密，不需要重新导入。')
+      :t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。');
+  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${status}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions">${canEncrypt?`<button class="btn" id="lockPlainEncrypt">${t('加密现有原始包')}</button>`:''}<button class="btn secondary" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
     box.querySelector('#lockPlainClose').onclick=()=>panel.remove();
     const enc=box.querySelector('#lockPlainEncrypt');
     if(enc)enc.onclick=async()=>{
@@ -694,7 +699,7 @@ async function showPlaintextBooksPanel(){
       try{
         const r=await encryptExistingSources((n,total)=>{enc.textContent=`${t('正在加密')} ${n}/${total}`});
         invalidateLockPlainCache();panel.remove();await refreshLockSourceStates();updateLockIndicators(true);
-        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
+        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.encrypted?'':`（${t('其余已确认')}）`}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
       }catch(e){enc.textContent=old;say(t('应用锁'),e.message||String(e))}
       finally{enc.disabled=false}
     };
@@ -754,7 +759,7 @@ async function showLockSetup(firstRun=false){
     };
   });
 }
-try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','未加密':'Not encrypted','旧包未加密':'Legacy package, not encrypted','原始包丢失':'Package missing','无原始包':'No package','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
+try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','待确认':'Unconfirmed','状态未确认':'Status not confirmed yet','其余已确认':'the rest were already confirmed','本原始包的加密状态尚未确认。点“加密现有原始包”会逐本检查：已加密的只记录状态，明文的会原地加密，不需要重新导入。':'packages have not been checked yet. "Encrypt stored packages" checks them one by one: encrypted ones are only recorded, plaintext ones are encrypted in place — no re-import needed.','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','未加密':'Not encrypted','旧包未加密':'Legacy package, not encrypted','原始包丢失':'Package missing','无原始包':'No package','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
 async function showLockSettings(){
   if(!lockEnabled()){showLockSetup(false);return}
   const plain=await getPlaintextBooks(true);

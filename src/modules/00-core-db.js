@@ -1393,6 +1393,7 @@ async function getBookSource(id){
   const db=await openSourceDB();
   const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(id));
   if(!rec)return null;
+  await persistSourceState(id,sourceStateOfRecord(rec));
   const name=typeof rec.name==='string'?await openVaultString(rec.name,'source:'+id):rec.name;
   if(rec.jwpubEnc){
     if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
@@ -1451,33 +1452,57 @@ async function saveBookSource(id,source){
     }else throw e;
   }
   // Metadata stores the readable file name; the sources store keeps the sealed one.
-  await markBookSource(id,{name,size:rec.size});
-  lockSourceState.set(String(id),rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none')));
+  const state=sourceStateOfRecord(rec);
+  await markBookSource(id,{name,size:rec.size,state});
+  lockSourceState.set(String(id),state);
   return rec;
 }
 async function markBookSource(id,source){
   const meta=await getBookMeta(id);if(!meta)return;
-  meta.hasSource=!!source;
-  meta.sourceSize=Number(source&&source.size||0);
-  meta.sourceName=source&&source.name||'';
+  if(source){
+    meta.hasSource=true;
+    if(source.name!==undefined)meta.sourceName=source.name||'';
+    if(source.size!==undefined)meta.sourceSize=Number(source.size||0);
+    if(source.state)meta.sourceState=source.state;
+  }else{
+    meta.hasSource=false;meta.sourceName='';meta.sourceSize=0;meta.sourceState='none';
+  }
   await saveBookMeta(meta);
 }
+// Encryption state is kept in the small book metadata so rendering never has
+// to read the (very large) source records just to draw a badge.
+function sourceStateOf(meta){
+  if(!meta)return '';
+  if(meta.sourceState)return meta.sourceState;
+  return meta.hasSource?'unknown':'none';
+}
+function sourceStateOfRecord(rec){
+  return rec?(rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none'))):'none';
+}
+async function persistSourceState(id,state){
+  try{
+    const meta=await getBookMeta(id);
+    if(!meta||meta.sourceState===state)return;
+    meta.sourceState=state;
+    if(state==='none')meta.hasSource=false;
+    await saveBookMeta(meta);
+  }catch(e){}
+}
 async function deleteBookSource(id){
+  let deleted=false;
   try{
     const db=await openSourceDB();
     await new Promise((res,rej)=>{const t=db.transaction('sources','readwrite');t.objectStore('sources').delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包删除事务被中止'))});
+    deleted=true;
   }catch(e){}
   lockSourceState.delete(String(id));
+  if(deleted)await markBookSource(id,null);
 }
 async function countBookSources(){
-  try{const db=await openSourceDB();return await reqP(db.transaction('sources','readonly').objectStore('sources').count())}catch(e){return 0}
+  try{const metas=await allBooks();return metas.filter(m=>m.hasSource).length}catch(e){return 0}
 }
 async function bookSourceTotalBytes(){
-  try{
-    const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return rows.reduce((n,r)=>n+Number(r&&r.size||0),0);
-  }catch(e){return 0}
+  try{const metas=await allBooks();return metas.reduce((n,m)=>n+(m.hasSource?Number(m.sourceSize||0):0),0)}catch(e){return 0}
 }
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
@@ -1773,17 +1798,18 @@ async function stripAllSourceBooks(){
 }
 async function encryptExistingSources(onProgress){
   const db=await openSourceDB();
-  const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
+  const ids=await reqP(db.transaction('sources','readonly').objectStore('sources').getAllKeys());
   const skipped=[];let n=0;
-  for(let i=0;i<rows.length;i++){
-    const rec=rows[i];
-    if(rec.jwpubEnc)continue;
-    if(!rec.jwpub){skipped.push({id:rec.id,name:rec.name||rec.id});continue}
+  for(let i=0;i<ids.length;i++){
+    const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(ids[i]));
+    if(!rec)continue;
+    if(rec.jwpubEnc){await persistSourceState(rec.id,'encrypted');continue}
+    if(!rec.jwpub){await persistSourceState(rec.id,'legacy');skipped.push({id:rec.id,name:rec.name||rec.id});continue}
     await saveBookSource(rec.id,{...rec,jwpub:rec.jwpub});
     n++;
-    if(onProgress)await onProgress(n,rows.length);
+    if(onProgress)await onProgress(n,ids.length);
   }
-  return {encrypted:n,total:rows.length,skipped};
+  return {encrypted:n,total:ids.length,skipped};
 }
 async function vaultMigrationDoneFlag(){
   try{const r=await reqP(tx('system').get('vaultMigrationFlag'));return !!(r&&r.done)}catch(e){return false}
@@ -1853,11 +1879,23 @@ async function sealLockedNames(){
   if(sealed)logDiag('info','已加密遗留的原始文件名',{sealed});
   return sealed;
 }
+// Only the flags and sizes are kept. Reading every package with getAll() held
+// hundreds of megabytes of Blob handles at once, which made the page reload.
 async function sourceRecordsMap(){
   try{
     const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return new Map(rows.map(r=>[String(r.id),r]));
+    const map=new Map();
+    await new Promise((res,rej)=>{
+      const req=db.transaction('sources','readonly').objectStore('sources').openCursor();
+      req.onsuccess=e=>{
+        const c=e.target.result;if(!c){res();return}
+        const r=c.value||{};
+        map.set(String(r.id),{id:r.id,size:Number(r.size||0),jwpubEnc:!!r.jwpubEnc,jwpub:!!r.jwpub,innerZip:!!r.innerZip,db:!!r.db});
+        c.continue();
+      };
+      req.onerror=()=>rej(req.error);
+    });
+    return map;
   }catch(e){return new Map()}
 }
 // Which books would still be readable in plaintext after the app lock is on.
@@ -1866,14 +1904,14 @@ async function sourceRecordsMap(){
 async function auditPlaintextBooks(force){
   if(!force&&!lockEnabled())return [];
   const metas=await allBooks();
-  const map=await sourceRecordsMap();
   const out=[];
   for(const m of metas){
-    const rec=map.get(String(m.id));
+    const st=sourceStateOf(m);
     const title=m.displayTitle||m.title||m.id;
-    if(!rec){out.push({id:m.id,title,reason:m.hasSource?'lost':'no-source'});continue}
-    if(rec.jwpubEnc)continue;
-    out.push({id:m.id,title,reason:rec.jwpub?'plaintext':'legacy'});
+    if(st==='encrypted')continue;
+    if(st==='unknown'){out.push({id:m.id,title,reason:'unknown'});continue}
+    if(st==='none'){out.push({id:m.id,title,reason:m.hasSource?'lost':'no-source'});continue}
+    out.push({id:m.id,title,reason:st==='plaintext'?'plaintext':'legacy'});
   }
   return out;
 }
@@ -1887,6 +1925,7 @@ function lockSourceStateLabel(state){
   if(state==='legacy')return {text:t('旧包未加密'),cls:'warn'};
   if(state==='missing')return {text:t('原始包丢失'),cls:'warn'};
   if(state==='none')return {text:t('无原始包'),cls:'warn'};
+  if(state==='unknown')return {text:t('待确认'),cls:'muted'};
   return null;
 }
 async function refreshLockSourceStates(){
@@ -1894,12 +1933,7 @@ async function refreshLockSourceStates(){
   if(!lockEnabled())return lockSourceState;
   try{
     const metas=await allBooks();
-    const map=await sourceRecordsMap();
-    for(const m of metas){
-      const r=map.get(String(m.id));
-      const state=!r?(m.hasSource?'missing':'none'):r.jwpubEnc?'encrypted':(r.jwpub?'plaintext':(r.innerZip||r.db?'legacy':'none'));
-      lockSourceState.set(String(m.id),state);
-    }
+    for(const m of metas)lockSourceState.set(String(m.id),sourceStateOf(m));
   }catch(e){logDiag('warn','读取原始包加密状态失败',{message:e&&e.message||String(e)})}
   return lockSourceState;
 }
@@ -2507,7 +2541,6 @@ async function buildDiagnostics(){
     for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
-    let sourceMap=new Map();try{sourceMap=await sourceRecordsMap()}catch(e){}
     let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
     return {
       appVersion:APP_VERSION,
@@ -2525,7 +2558,7 @@ async function buildDiagnostics(){
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
         hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
         legacy:!m.gen,
-        source:(()=>{const r=sourceMap.get(String(m.id));if(!r)return null;return {kind:r.jwpubEnc?'encrypted-jwpub':r.jwpub?'plaintext-jwpub':r.innerZip?'inner-zip':r.db?'db':'none',encrypted:!!r.jwpubEnc,size:Number(r.size||0)||null}})(),
+        source:(()=>{const st=sourceStateOf(m);if(st==='none')return m.hasSource?{kind:'unknown',encrypted:false,size:Number(m.sourceSize||0)||null}:null;return {kind:st==='encrypted'?'encrypted-jwpub':st==='plaintext'?'plaintext-jwpub':st==='legacy'?'legacy':'unknown',encrypted:st==='encrypted',size:Number(m.sourceSize||0)||null}})(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),

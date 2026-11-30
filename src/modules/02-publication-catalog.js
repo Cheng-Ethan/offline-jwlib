@@ -312,7 +312,7 @@ function makeBookCard(b){
   const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
   block.append(h,file);
   const lockState=lockStateOf(b),lockLabel=lockState?lockSourceStateLabel(lockState):null;
-  if(lockLabel){const badge=document.createElement('small');badge.className='book-lock-state '+(lockLabel.cls==='ok'?'ok':'warn');badge.textContent=lockLabel.text;block.appendChild(badge)}main.append(cover,block);
+  if(lockLabel){const badge=document.createElement('small');badge.className='book-lock-state '+lockLabel.cls;badge.textContent=lockLabel.text;block.appendChild(badge)}main.append(cover,block);
   const more=document.createElement('button');more.className='book-more';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));
   more.onclick=e=>{e.stopPropagation();openBookActions(b,more)};
   const open=()=>openBook(b.id);
@@ -581,7 +581,7 @@ function formatDiagnostics(d){
   if(!d.books.length)lines.push('  （无）');
   for(const b of d.books.slice(0,30)){
     const failed=b.importReport&&Number(b.importReport.failedDocs||0);
-    const enc=d.vault&&d.vault.enabled?(b.source?(b.source.encrypted?'[已加密] ':'[明文] '):'[无原始包] '):'';
+    const enc=d.vault&&d.vault.enabled?(b.source?(b.source.kind==='unknown'?'[待确认] ':(b.source.encrypted?'[已加密] ':'[明文] ')):'[无原始包] '):'';
     lines.push(`  ${b.legacy?'[旧格式] ':''}${enc}${b.title} · ${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
   }
   if(d.books.length>30)lines.push(`  …另有 ${d.books.length-30} 份`);

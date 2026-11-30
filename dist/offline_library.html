@@ -191,6 +191,7 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 .book-lock-state{display:inline-block;margin-top:5px;padding:1px 7px;border-radius:999px;font-size:var(--text-2xs);font-weight:600;line-height:1.6}
 .book-lock-state.ok{color:#1b6b4a;background:#e5f5ec}
 .book-lock-state.warn{color:#8a4b00;background:#fff0d9}
+.book-lock-state.muted{color:#5d7079;background:#eef2f4}
 .book-more{flex:none;width:40px;height:40px;border-radius:var(--radius-sm);background:transparent;color:#344b56;font-size:var(--text-2xl);line-height:1;display:grid;place-items:center}
 .book-more:active{background:#e4eaed}
 .book-action-menu{position:fixed;z-index:45;min-width:170px;max-width:250px;background:#fff;border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow-2);padding:6px;display:flex;flex-direction:column;gap:2px}
@@ -2927,6 +2928,7 @@ async function getBookSource(id){
   const db=await openSourceDB();
   const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(id));
   if(!rec)return null;
+  await persistSourceState(id,sourceStateOfRecord(rec));
   const name=typeof rec.name==='string'?await openVaultString(rec.name,'source:'+id):rec.name;
   if(rec.jwpubEnc){
     if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
@@ -2985,33 +2987,57 @@ async function saveBookSource(id,source){
     }else throw e;
   }
   // Metadata stores the readable file name; the sources store keeps the sealed one.
-  await markBookSource(id,{name,size:rec.size});
-  lockSourceState.set(String(id),rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none')));
+  const state=sourceStateOfRecord(rec);
+  await markBookSource(id,{name,size:rec.size,state});
+  lockSourceState.set(String(id),state);
   return rec;
 }
 async function markBookSource(id,source){
   const meta=await getBookMeta(id);if(!meta)return;
-  meta.hasSource=!!source;
-  meta.sourceSize=Number(source&&source.size||0);
-  meta.sourceName=source&&source.name||'';
+  if(source){
+    meta.hasSource=true;
+    if(source.name!==undefined)meta.sourceName=source.name||'';
+    if(source.size!==undefined)meta.sourceSize=Number(source.size||0);
+    if(source.state)meta.sourceState=source.state;
+  }else{
+    meta.hasSource=false;meta.sourceName='';meta.sourceSize=0;meta.sourceState='none';
+  }
   await saveBookMeta(meta);
 }
+// Encryption state is kept in the small book metadata so rendering never has
+// to read the (very large) source records just to draw a badge.
+function sourceStateOf(meta){
+  if(!meta)return '';
+  if(meta.sourceState)return meta.sourceState;
+  return meta.hasSource?'unknown':'none';
+}
+function sourceStateOfRecord(rec){
+  return rec?(rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none'))):'none';
+}
+async function persistSourceState(id,state){
+  try{
+    const meta=await getBookMeta(id);
+    if(!meta||meta.sourceState===state)return;
+    meta.sourceState=state;
+    if(state==='none')meta.hasSource=false;
+    await saveBookMeta(meta);
+  }catch(e){}
+}
 async function deleteBookSource(id){
+  let deleted=false;
   try{
     const db=await openSourceDB();
     await new Promise((res,rej)=>{const t=db.transaction('sources','readwrite');t.objectStore('sources').delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('原始包删除事务被中止'))});
+    deleted=true;
   }catch(e){}
   lockSourceState.delete(String(id));
+  if(deleted)await markBookSource(id,null);
 }
 async function countBookSources(){
-  try{const db=await openSourceDB();return await reqP(db.transaction('sources','readonly').objectStore('sources').count())}catch(e){return 0}
+  try{const metas=await allBooks();return metas.filter(m=>m.hasSource).length}catch(e){return 0}
 }
 async function bookSourceTotalBytes(){
-  try{
-    const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return rows.reduce((n,r)=>n+Number(r&&r.size||0),0);
-  }catch(e){return 0}
+  try{const metas=await allBooks();return metas.reduce((n,m)=>n+(m.hasSource?Number(m.sourceSize||0):0),0)}catch(e){return 0}
 }
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
@@ -3307,17 +3333,18 @@ async function stripAllSourceBooks(){
 }
 async function encryptExistingSources(onProgress){
   const db=await openSourceDB();
-  const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
+  const ids=await reqP(db.transaction('sources','readonly').objectStore('sources').getAllKeys());
   const skipped=[];let n=0;
-  for(let i=0;i<rows.length;i++){
-    const rec=rows[i];
-    if(rec.jwpubEnc)continue;
-    if(!rec.jwpub){skipped.push({id:rec.id,name:rec.name||rec.id});continue}
+  for(let i=0;i<ids.length;i++){
+    const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(ids[i]));
+    if(!rec)continue;
+    if(rec.jwpubEnc){await persistSourceState(rec.id,'encrypted');continue}
+    if(!rec.jwpub){await persistSourceState(rec.id,'legacy');skipped.push({id:rec.id,name:rec.name||rec.id});continue}
     await saveBookSource(rec.id,{...rec,jwpub:rec.jwpub});
     n++;
-    if(onProgress)await onProgress(n,rows.length);
+    if(onProgress)await onProgress(n,ids.length);
   }
-  return {encrypted:n,total:rows.length,skipped};
+  return {encrypted:n,total:ids.length,skipped};
 }
 async function vaultMigrationDoneFlag(){
   try{const r=await reqP(tx('system').get('vaultMigrationFlag'));return !!(r&&r.done)}catch(e){return false}
@@ -3387,11 +3414,23 @@ async function sealLockedNames(){
   if(sealed)logDiag('info','已加密遗留的原始文件名',{sealed});
   return sealed;
 }
+// Only the flags and sizes are kept. Reading every package with getAll() held
+// hundreds of megabytes of Blob handles at once, which made the page reload.
 async function sourceRecordsMap(){
   try{
     const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return new Map(rows.map(r=>[String(r.id),r]));
+    const map=new Map();
+    await new Promise((res,rej)=>{
+      const req=db.transaction('sources','readonly').objectStore('sources').openCursor();
+      req.onsuccess=e=>{
+        const c=e.target.result;if(!c){res();return}
+        const r=c.value||{};
+        map.set(String(r.id),{id:r.id,size:Number(r.size||0),jwpubEnc:!!r.jwpubEnc,jwpub:!!r.jwpub,innerZip:!!r.innerZip,db:!!r.db});
+        c.continue();
+      };
+      req.onerror=()=>rej(req.error);
+    });
+    return map;
   }catch(e){return new Map()}
 }
 // Which books would still be readable in plaintext after the app lock is on.
@@ -3400,14 +3439,14 @@ async function sourceRecordsMap(){
 async function auditPlaintextBooks(force){
   if(!force&&!lockEnabled())return [];
   const metas=await allBooks();
-  const map=await sourceRecordsMap();
   const out=[];
   for(const m of metas){
-    const rec=map.get(String(m.id));
+    const st=sourceStateOf(m);
     const title=m.displayTitle||m.title||m.id;
-    if(!rec){out.push({id:m.id,title,reason:m.hasSource?'lost':'no-source'});continue}
-    if(rec.jwpubEnc)continue;
-    out.push({id:m.id,title,reason:rec.jwpub?'plaintext':'legacy'});
+    if(st==='encrypted')continue;
+    if(st==='unknown'){out.push({id:m.id,title,reason:'unknown'});continue}
+    if(st==='none'){out.push({id:m.id,title,reason:m.hasSource?'lost':'no-source'});continue}
+    out.push({id:m.id,title,reason:st==='plaintext'?'plaintext':'legacy'});
   }
   return out;
 }
@@ -3421,6 +3460,7 @@ function lockSourceStateLabel(state){
   if(state==='legacy')return {text:t('旧包未加密'),cls:'warn'};
   if(state==='missing')return {text:t('原始包丢失'),cls:'warn'};
   if(state==='none')return {text:t('无原始包'),cls:'warn'};
+  if(state==='unknown')return {text:t('待确认'),cls:'muted'};
   return null;
 }
 async function refreshLockSourceStates(){
@@ -3428,12 +3468,7 @@ async function refreshLockSourceStates(){
   if(!lockEnabled())return lockSourceState;
   try{
     const metas=await allBooks();
-    const map=await sourceRecordsMap();
-    for(const m of metas){
-      const r=map.get(String(m.id));
-      const state=!r?(m.hasSource?'missing':'none'):r.jwpubEnc?'encrypted':(r.jwpub?'plaintext':(r.innerZip||r.db?'legacy':'none'));
-      lockSourceState.set(String(m.id),state);
-    }
+    for(const m of metas)lockSourceState.set(String(m.id),sourceStateOf(m));
   }catch(e){logDiag('warn','读取原始包加密状态失败',{message:e&&e.message||String(e)})}
   return lockSourceState;
 }
@@ -4041,7 +4076,6 @@ async function buildDiagnostics(){
     for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
-    let sourceMap=new Map();try{sourceMap=await sourceRecordsMap()}catch(e){}
     let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
     return {
       appVersion:APP_VERSION,
@@ -4059,7 +4093,7 @@ async function buildDiagnostics(){
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
         hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
         legacy:!m.gen,
-        source:(()=>{const r=sourceMap.get(String(m.id));if(!r)return null;return {kind:r.jwpubEnc?'encrypted-jwpub':r.jwpub?'plaintext-jwpub':r.innerZip?'inner-zip':r.db?'db':'none',encrypted:!!r.jwpubEnc,size:Number(r.size||0)||null}})(),
+        source:(()=>{const st=sourceStateOf(m);if(st==='none')return m.hasSource?{kind:'unknown',encrypted:false,size:Number(m.sourceSize||0)||null}:null;return {kind:st==='encrypted'?'encrypted-jwpub':st==='plaintext'?'plaintext-jwpub':st==='legacy'?'legacy':'unknown',encrypted:st==='encrypted',size:Number(m.sourceSize||0)||null}})(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),
@@ -5088,7 +5122,7 @@ function makeBookCard(b){
   const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
   block.append(h,file);
   const lockState=lockStateOf(b),lockLabel=lockState?lockSourceStateLabel(lockState):null;
-  if(lockLabel){const badge=document.createElement('small');badge.className='book-lock-state '+(lockLabel.cls==='ok'?'ok':'warn');badge.textContent=lockLabel.text;block.appendChild(badge)}main.append(cover,block);
+  if(lockLabel){const badge=document.createElement('small');badge.className='book-lock-state '+lockLabel.cls;badge.textContent=lockLabel.text;block.appendChild(badge)}main.append(cover,block);
   const more=document.createElement('button');more.className='book-more';more.innerHTML=svgIcon('more',18);more.title=t('更多操作');more.setAttribute('aria-label',t('更多操作'));
   more.onclick=e=>{e.stopPropagation();openBookActions(b,more)};
   const open=()=>openBook(b.id);
@@ -5357,7 +5391,7 @@ function formatDiagnostics(d){
   if(!d.books.length)lines.push('  （无）');
   for(const b of d.books.slice(0,30)){
     const failed=b.importReport&&Number(b.importReport.failedDocs||0);
-    const enc=d.vault&&d.vault.enabled?(b.source?(b.source.encrypted?'[已加密] ':'[明文] '):'[无原始包] '):'';
+    const enc=d.vault&&d.vault.enabled?(b.source?(b.source.kind==='unknown'?'[待确认] ':(b.source.encrypted?'[已加密] ':'[明文] ')):'[无原始包] '):'';
     lines.push(`  ${b.legacy?'[旧格式] ':''}${enc}${b.title} · ${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
   }
   if(d.books.length>30)lines.push(`  …另有 ${d.books.length-30} 份`);
@@ -10270,7 +10304,7 @@ $('backupInput').onchange=async e=>{
         }
         try{await persistBook(full)}
         catch(err){if(source){try{await deleteBookSource(full.id)}catch(e){}};throw err}
-        if(source){sourceCount++;await markBookSource(full.id,source)}
+        if(source){sourceCount++;await markBookSource(full.id,{name:source.name,size:source.size,state:sourceStateOfRecord(source)})}
         if(String(oldId)!==String(full.id))await deleteBookSource(oldId);
         bookCount++;
         say('正在恢复图书馆',`正在读取备份…\n已恢复 ${bookCount} 本 · ${fmtMb(readBytes)} / ${fmtMb(f.size)}`,true);
@@ -10568,6 +10602,7 @@ function lockReasonLabel(reason){
   if(reason==='no-source')return t('没有原始包');
   if(reason==='legacy')return t('旧格式原始包');
   if(reason==='lost')return t('原始包已丢失');
+  if(reason==='unknown')return t('状态未确认');
   return t('尚未加密');
 }
 let lockPlainCache={at:0,list:[]};
@@ -10587,10 +10622,14 @@ async function showPlaintextBooksPanel(){
     ?list.map(b=>`<li class="lock-plain-item"><span>${safeText(b.title)}<small>${safeText(lockReasonLabel(b.reason))}</small></span><button class="btn secondary" data-reimport="${safeText(b.id)}">${t('重新导入')}</button></li>`).join('')
     :`<li class="sub">${t('全部出版物都已加密。')}</li>`;
   const plainCount=list.filter(b=>b.reason==='plaintext').length;
-  const status=plainCount
-    ?t('这些书的原始包目前以明文保存，可直接加密，不需要重新导入。')
-    :t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。');
-  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${status}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions">${plainCount?`<button class="btn" id="lockPlainEncrypt">${t('加密现有原始包')}</button>`:''}<button class="btn secondary" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
+  const unknownCount=list.filter(b=>b.reason==='unknown').length;
+  const canEncrypt=plainCount>0||unknownCount>0;
+  const status=unknownCount
+    ?`${unknownCount} ${t('本原始包的加密状态尚未确认。点“加密现有原始包”会逐本检查：已加密的只记录状态，明文的会原地加密，不需要重新导入。')}`
+    :plainCount
+      ?t('这些书的原始包目前以明文保存，可直接加密，不需要重新导入。')
+      :t('这些书没有可加密的原始包，正文仍是明文。重新导入后会自动加密。');
+  showVaultPanel(`<h2 style="margin:0 0 8px">${t('未加密的出版物')}</h2><div class="status">${status}</div><ul class="lock-plain-list">${rows}</ul><div class="modal-actions">${canEncrypt?`<button class="btn" id="lockPlainEncrypt">${t('加密现有原始包')}</button>`:''}<button class="btn secondary" id="lockPlainClose">${t('关闭')}</button></div>`,(box,panel)=>{
     box.querySelector('#lockPlainClose').onclick=()=>panel.remove();
     const enc=box.querySelector('#lockPlainEncrypt');
     if(enc)enc.onclick=async()=>{
@@ -10599,7 +10638,7 @@ async function showPlaintextBooksPanel(){
       try{
         const r=await encryptExistingSources((n,total)=>{enc.textContent=`${t('正在加密')} ${n}/${total}`});
         invalidateLockPlainCache();panel.remove();await refreshLockSourceStates();updateLockIndicators(true);
-        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
+        say(t('应用锁'),`${t('已加密')} ${r.encrypted} ${t('个原始包')}${r.encrypted?'':`（${t('其余已确认')}）`}${r.skipped.length?`，${t('跳过')} ${r.skipped.length} ${t('个旧格式原始包')}`:''}。`);
       }catch(e){enc.textContent=old;say(t('应用锁'),e.message||String(e))}
       finally{enc.disabled=false}
     };
@@ -10659,7 +10698,7 @@ async function showLockSetup(firstRun=false){
     };
   });
 }
-try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','未加密':'Not encrypted','旧包未加密':'Legacy package, not encrypted','原始包丢失':'Package missing','无原始包':'No package','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
+try{Object.assign(I18N.en,{'加密未加密的原始包':'Encrypt stored packages','加密现有原始包':'Encrypt stored packages','待确认':'Unconfirmed','状态未确认':'Status not confirmed yet','其余已确认':'the rest were already confirmed','本原始包的加密状态尚未确认。点“加密现有原始包”会逐本检查：已加密的只记录状态，明文的会原地加密，不需要重新导入。':'packages have not been checked yet. "Encrypt stored packages" checks them one by one: encrypted ones are only recorded, plaintext ones are encrypted in place — no re-import needed.','这些书的原始包目前以明文保存，可直接加密，不需要重新导入。':'These stored packages are currently plaintext and can be encrypted directly; re-importing is not needed.','请先解锁后再加密。':'Unlock first, then encrypt.','加密完成':'Encryption complete','已加密':'Encrypted','未加密':'Not encrypted','旧包未加密':'Legacy package, not encrypted','原始包丢失':'Package missing','无原始包':'No package','个原始包':'packages','个旧格式原始包':'legacy packages'})}catch(e){}
 async function showLockSettings(){
   if(!lockEnabled()){showLockSetup(false);return}
   const plain=await getPlaintextBooks(true);
