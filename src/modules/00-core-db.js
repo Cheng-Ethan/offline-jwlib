@@ -1273,6 +1273,18 @@ function cleanHtml(raw,assetMap){
   const rewriteSrc=(el,attr)=>{const rawSrc=el.getAttribute(attr)||'';if(!rawSrc)return;const mapped=lookupAsset(assetMap,rawSrc);if(mapped)el.setAttribute(attr,mapped);else if(!/^(data:|blob:|#)/i.test(rawSrc))el.removeAttribute(attr);};
   doc.querySelectorAll('[src]').forEach(el=>rewriteSrc(el,'src'));
   doc.querySelectorAll('[srcset]').forEach(el=>{const parts=(el.getAttribute('srcset')||'').split(',').map(x=>{const m=x.trim().match(/^(\S+)(\s+.*)?$/);if(!m)return '';const u=lookupAsset(assetMap,m[1]);return u?u+(m[2]||''):''}).filter(Boolean);if(parts.length)el.setAttribute('srcset',parts.join(', '));else el.removeAttribute('srcset')});
+  // A publication can cite an image from another publication (for example a
+  // link preview) without bundling that file. Leaving the <img> in place makes
+  // the browser draw a broken-image box with only its alt text, so drop the
+  // element and any figure that is now empty.
+  doc.querySelectorAll('img').forEach(img=>{
+    if(img.getAttribute('src')||img.getAttribute('srcset'))return;
+    const figure=img.closest('figure');
+    img.remove();
+    if(figure&&!figure.querySelector('img,picture,video,audio,figcaption'))figure.remove();
+  });
+  doc.querySelectorAll('source').forEach(s=>{if(!s.getAttribute('src')&&!s.getAttribute('srcset'))s.remove()});
+  doc.querySelectorAll('picture').forEach(pic=>{if(!pic.querySelector('img,source'))pic.remove()});
   doc.querySelectorAll('style').forEach(st=>{st.textContent=rewriteCssUrls(st.textContent,assetMap)});
   // Keep only local fragment links, mapped packaged assets, or recognized JWPUB anchors.
   // Non-anchor SVG/use/image hrefs must never retain a remote URL.

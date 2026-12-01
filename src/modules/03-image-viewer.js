@@ -18,6 +18,10 @@ function imageViewerCaptionFor(img){
 function imageViewerCandidate(img){
   if(!img||img===imageViewerImg||!img.closest)return false;
   if(!img.closest('#article'))return false;
+  // The publication marks decorative icons with `suppressZoom`; they must not
+  // open a full-screen viewer just because their CSS width is larger than the
+  // tiny 40px heuristic.
+  if(img.closest('.suppressZoom'))return false;
   // An image that is the label of a working link keeps behaving as a link.
   if(img.closest('a[data-jwlink],a[data-externalLink]'))return false;
   const src=img.currentSrc||img.getAttribute('src')||'';

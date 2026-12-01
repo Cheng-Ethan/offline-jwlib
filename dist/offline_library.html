@@ -786,15 +786,20 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .publication-content summary::before{content:'';flex:none;width:.5em;height:.5em;margin-inline-end:.15em;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
 .publication-content details[open]>summary::before{transform:rotate(45deg)}
 
-/* Pictures beside the text. */
-.publication-content :is(div,figure):is(.east_right,.east_left,.west_left,.west_right){margin:.3em 0 1em}
-@container publication (min-width:30rem){
-  .publication-content :is(div,figure):is(.east_right,.east_left){float:right;width:40%;margin-inline-start:1.2em}
-  .publication-content :is(div,figure):is(.west_left,.west_right){float:left;width:40%;margin-inline-end:1.2em}
-  .publication-content :is(div,figure).half{width:48%}
-  .publication-content :is(div,figure).quarter{width:25%}
-  .publication-content :is(div,figure).eighth{width:15%}
-}
+/* Pictures beside the text. The direction class only chooses a side; the
+   width comes from the fraction class (half/quarter/eighth) or from the image
+   itself. Keep these rules outside a container-width breakpoint: JWPUB marks
+   small icons with `eighth`, and a phone reader or link preview is narrower
+   than 30rem, where the old breakpoint left them at full column width. */
+.publication-content :is(div,figure):is(.east_right,.east_left){float:right;margin-inline-start:1.2em}
+.publication-content :is(div,figure):is(.west_left,.west_right){float:left;margin-inline-end:1.2em}
+.publication-content :is(div,figure):is(.east_right,.east_left,.west_left,.west_right){margin-block:.3em 1em}
+.publication-content :is(div,figure).half{width:48%}
+.publication-content :is(div,figure).quarter{width:25%}
+.publication-content :is(div,figure).eighth{width:15%}
+.publication-content :is(.grpItems,.imgWestEighth){display:flow-root}
+.publication-content .floatEast{float:right;margin-inline-start:1.2em}
+.publication-content .floatWest{float:left;margin-inline-end:1.2em}
 
 /* Section icons from the meeting workbook and study editions. */
 .publication-content .dc-icon--music{--pub-glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18V6l10-2v12'/%3E%3Ccircle cx='6.5' cy='18' r='2.5'/%3E%3Ccircle cx='16.5' cy='16' r='2.5'/%3E%3C/svg%3E")}
@@ -2856,6 +2861,18 @@ function cleanHtml(raw,assetMap){
   const rewriteSrc=(el,attr)=>{const rawSrc=el.getAttribute(attr)||'';if(!rawSrc)return;const mapped=lookupAsset(assetMap,rawSrc);if(mapped)el.setAttribute(attr,mapped);else if(!/^(data:|blob:|#)/i.test(rawSrc))el.removeAttribute(attr);};
   doc.querySelectorAll('[src]').forEach(el=>rewriteSrc(el,'src'));
   doc.querySelectorAll('[srcset]').forEach(el=>{const parts=(el.getAttribute('srcset')||'').split(',').map(x=>{const m=x.trim().match(/^(\S+)(\s+.*)?$/);if(!m)return '';const u=lookupAsset(assetMap,m[1]);return u?u+(m[2]||''):''}).filter(Boolean);if(parts.length)el.setAttribute('srcset',parts.join(', '));else el.removeAttribute('srcset')});
+  // A publication can cite an image from another publication (for example a
+  // link preview) without bundling that file. Leaving the <img> in place makes
+  // the browser draw a broken-image box with only its alt text, so drop the
+  // element and any figure that is now empty.
+  doc.querySelectorAll('img').forEach(img=>{
+    if(img.getAttribute('src')||img.getAttribute('srcset'))return;
+    const figure=img.closest('figure');
+    img.remove();
+    if(figure&&!figure.querySelector('img,picture,video,audio,figcaption'))figure.remove();
+  });
+  doc.querySelectorAll('source').forEach(s=>{if(!s.getAttribute('src')&&!s.getAttribute('srcset'))s.remove()});
+  doc.querySelectorAll('picture').forEach(pic=>{if(!pic.querySelector('img,source'))pic.remove()});
   doc.querySelectorAll('style').forEach(st=>{st.textContent=rewriteCssUrls(st.textContent,assetMap)});
   // Keep only local fragment links, mapped packaged assets, or recognized JWPUB anchors.
   // Non-anchor SVG/use/image hrefs must never retain a remote URL.
@@ -7075,6 +7092,10 @@ function imageViewerCaptionFor(img){
 function imageViewerCandidate(img){
   if(!img||img===imageViewerImg||!img.closest)return false;
   if(!img.closest('#article'))return false;
+  // The publication marks decorative icons with `suppressZoom`; they must not
+  // open a full-screen viewer just because their CSS width is larger than the
+  // tiny 40px heuristic.
+  if(img.closest('.suppressZoom'))return false;
   // An image that is the label of a working link keeps behaving as a link.
   if(img.closest('a[data-jwlink],a[data-externalLink]'))return false;
   const src=img.currentSrc||img.getAttribute('src')||'';
