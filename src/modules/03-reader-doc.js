@@ -188,10 +188,12 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   currentBibleId=bookId;
   const title=`${chineseBibleBookName(data,bookNum)} ${chapter}`;
   const docId=`bible-${bookNum}-${chapter}`;
+  // Only the chapter on screen keeps its body. Otherwise every visited chapter
+  // would stay referenced by docs[] and bypass the 32/64MB body cache budget.
+  full.docs=Array.isArray(full.docs)?full.docs.filter(d=>!/^bible-\d+-\d+$/.test(String(d&&d.id))):[];
   const synthetic={id:docId,mepsId:0,title,html,bibleChapter:true,chapterNumber:chapter};
-  const ix=full.docs.findIndex(d=>String(d.id)===docId);
-  if(ix>=0)full.docs[ix]=synthetic;else full.docs.push(synthetic);
-  currentBook=full;currentIndex=full.docs.findIndex(d=>String(d.id)===docId);
+  full.docs.push(synthetic);
+  currentBook=full;currentIndex=full.docs.length-1;
   const section=(readerWasOpen?(readerSessionTab||readerOriginSection):null)||origin||primarySection||'bible';
   readerOriginSection=section;
   readerSessionTab=section;

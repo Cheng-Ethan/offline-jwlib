@@ -50,6 +50,9 @@ async function loadReaderCache(){
 const bookLoadCache=new Map();
 let allBooksCache=null;
 const BOOK_LOAD_CACHE_MAX=3;
+// Bible reading reuses the whole-book cache instead of reloading the verse
+// index and margin references on every chapter; these counters prove it.
+const bibleCacheStats={hits:0,reads:0};
 // Parsed books are cached by total estimated size, not only by count, so
 // opening three large reference works cannot pin hundreds of megabytes.
 function bookCacheLimit(){return (typeof window!=='undefined'&&window.innerWidth>=1100?64:32)*1024*1024}
@@ -1483,6 +1486,7 @@ async function markBookSource(id,source){
   }else{
     meta.hasSource=false;meta.sourceName='';meta.sourceSize=0;meta.sourceState='none';
   }
+  bookLoadCache.delete(String(id));
   await saveBookMeta(meta);
 }
 // Encryption state is kept in the small book metadata so rendering never has
@@ -1564,8 +1568,13 @@ async function ensureDocHtml(book,doc){
   if(!book||!doc)return '';
   if(doc.html)return doc.html;
   if(doc.cipher){
+    // Cipher-first publications decrypt one article at a time. Keep the result
+    // in the bounded body cache instead of pinning it to the in-memory doc, so
+    // browsing many articles cannot grow past the cache budget.
+    const cacheKey=String(book.id)+':'+String(doc.id);
+    if(sourceDocCache.has(cacheKey))return sourceDocCache.get(cacheKey);
     const html=await decryptBookCipher(book,doc.cipher);
-    if(html){doc.html=html;return html}
+    if(html){sourceDocCache.set(cacheKey,html);return html}
   }
   if(doc.bibleChapter)return '';
   if(doc.datedText){
@@ -2134,7 +2143,11 @@ async function loadBook(id,opts={}){
   const cacheKey=String(id);
   if(!opts.assets){
     const cached=bookLoadCache.get(cacheKey);
-    if(cached){bookLoadCache.delete(cacheKey);bookLoadCache.set(cacheKey,cached);return cached.book}
+    if(cached){
+      bookLoadCache.delete(cacheKey);bookLoadCache.set(cacheKey,cached);
+      if(cached.book&&cached.book.bibleData)bibleCacheStats.hits++;
+      return cached.book;
+    }
   }
   const endPerf=perfStart('读取出版物数据',{bookId:id,from:sourceFirstEnabled()?'source':'local'});
   const metaRow=await getBookMeta(id);
@@ -2174,10 +2187,31 @@ async function loadBook(id,opts={}){
   const book=normalizeDailyBook({...meta,docs,assets,...aux});
   // Small publications are cheap to keep whole; a large reference work only
   // caches the article being read (ContentCache), never the whole body.
-  const docBytes=(book.docs||[]).reduce((n,d)=>n+String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0),0);
-  const auxBytes=(book.extracts||[]).length*1500+(book.commentaries||[]).length*1500+Number(book.verseIndexCount||0)*45+Number(book.extractCount||0)*50;
+  const rawDocBytes=(book.docs||[]).reduce((n,d)=>n+String(d.html||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0),0);
+  const bible=book.bibleData||null;
+  // Source-first mode reads bodies from the original package anyway, so a large
+  // publication does not need its parsed copies in memory. Drop html/cipher for
+  // big source-backed books; each article is fetched on demand into ContentCache.
+  const dropBodies=!opts.assets&&!bible&&sourceFirstEnabled()&&sourceStateOf(meta)!=='none'&&!book.derived&&rawDocBytes>6*1024*1024;
+  if(dropBodies){for(const d of book.docs||[]){if(d.html)d.html='';if(d.cipher)d.cipher=null}}
+  const docBytes=dropBodies?0:rawDocBytes;
+  // A Bible's aux holds the verse index, chapter bodies and margin references.
+  // Count the real byte sizes so a stripped Bible is cached (one aux read per
+  // session) while an unlocked one with all bodies still is not.
+  let bibleBytes=0;
+  if(bible){
+    for(const v of bible.verseRows||[])bibleBytes+=64+Number(v.content&&(v.content.byteLength||v.content.length)||0);
+    for(const c of bible.chapterRows||[])bibleBytes+=96+Number(c.content&&(c.content.byteLength||c.content.length)||0);
+    bibleBytes+=Object.keys(bible.crossRefs||{}).length*110+Object.keys(bible.blockRefs||{}).length*110+Object.keys(bible.refs||{}).length*60;
+  }
+  const auxBytes=(book.extracts||[]).length*1500+(book.commentaries||[]).length*1500+Number(book.verseIndexCount||0)*45+Number(book.extractCount||0)*50+bibleBytes;
   const cacheBytes=docBytes+auxBytes;
-  if(!opts.assets&&!book.hasBible&&!book.bibleData&&cacheBytes<=6*1024*1024){
+  // A stripped Bible aux is a few megabytes and worth keeping for the whole
+  // session; an unlocked one with every verse body is not. Give the Bible a
+  // larger single-book ceiling but never more than half of the total budget.
+  const perBookLimit=bible?Math.min(bookCacheLimit()/2,16*1024*1024):6*1024*1024;
+  if(!opts.assets&&cacheBytes<=perBookLimit){
+    if(bible)bibleCacheStats.reads++;
     bookLoadCache.set(cacheKey,{gen:book.gen,book,bytes:cacheBytes});
     let total=0;for(const e of bookLoadCache.values())total+=Number(e.bytes||0);
     while(bookLoadCache.size>BOOK_LOAD_CACHE_MAX||(total>bookCacheLimit()&&bookLoadCache.size>1)){
@@ -2186,7 +2220,7 @@ async function loadBook(id,opts={}){
       bookLoadCache.delete(oldKey);total-=Number(old&&old.bytes||0);
     }
   }
-  endPerf({docs:(book.docs||[]).length});
+  endPerf({docs:(book.docs||[]).length,dropped:dropBodies?1:0});
   return book;
 }
 // Collect packaged media names referenced by a document, an extract or a
@@ -2293,7 +2327,17 @@ async function getBookDoc(bookId,docId){
   const meta=await getBookMeta(bookId);
   if(!meta)return null;
   try{const rec=await reqP(tx('bookDocs').get(`${bookId}:${meta.gen}:${String(docId)}`));if(rec){const {key,bookId:_b,gen,...doc}=rec;return doc;}}catch(e){}
-  try{const all=await reqP(tx('bookDocs').index('byBook').getAll(bookId));const rec=all.find(d=>String(d.docId)===String(docId));if(rec){const {key,bookId:_b,gen,...doc}=rec;return doc;}}catch(e){}
+  // Legacy key layout: scan one record at a time instead of loading every
+  // document of the book into memory just to find one id.
+  try{
+    const rec=await new Promise((res,rej)=>{
+      const t=idb.transaction('bookDocs','readonly');
+      const req=t.objectStore('bookDocs').index('byBook').openCursor(IDBKeyRange.only(bookId));
+      req.onsuccess=e=>{const c=e.target.result;if(!c){res(null);return}if(String(c.value&&c.value.docId)===String(docId)){res(c.value);return}c.continue()};
+      req.onerror=()=>rej(req.error);
+    });
+    if(rec){const {key,bookId:_b,gen,...doc}=rec;return doc}
+  }catch(e){}
   return null;
 }
 
@@ -2582,7 +2626,7 @@ async function buildDiagnostics(){
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),
       pinyin:pinyinDebug(),
-      cache:{content:sourceDocCache.stats(),books:bookCacheStats()},
+      cache:{content:sourceDocCache.stats(),books:bookCacheStats(),bible:{...bibleCacheStats}},
       perf:perfSummary(20),
       events:diagEvents.slice(-120)
     };

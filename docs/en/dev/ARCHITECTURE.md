@@ -43,7 +43,7 @@ These files are **not ES modules**. They are concatenated into one `<script>` an
 |---|---|---|
 | `bookMeta.bibleIndex` | Book names and chapter numbers | Always resident, tens of KB; generated once from old aux data and saved |
 | `sourceDocCache` (`ContentCache`) | Decoded chapter/article HTML | 2Q: first read goes to probation, second to protected; byte-budgeted, 32MB on phones / 64MB on desktop |
-| `bookLoadCache` | Whole publications | Non-Bible only; same byte budget; small brochures/magazines usually hit as a whole |
+| `bookLoadCache` | Whole publications (including a Bible's aux index) | Byte-budgeted; under source-first a large non-Bible book keeps only its metadata shell and reads one body at a time; a stripped Bible aux is read once |
 | `sourceDbCache` | Original SQLite | At most one; the old package is closed before a new one opens |
 
 The body cache holds decoded HTML only, never writes to IndexedDB, and is cleared on lock or page close. Diagnostics exposes hits, misses, evictions and bytes under `cache`.

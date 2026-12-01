@@ -43,7 +43,7 @@ src/index.template.html
 |---|---|---|
 | `bookMeta.bibleIndex` | 书卷名、章节号 | 常驻，几十 KB；旧书首次进入时从旧辅助数据生成并保存 |
 | `sourceDocCache`（`ContentCache`） | 已解密的章节/文章 HTML | 2Q：首次进试用区，第二次进保护区；按字节淘汰，手机 32MB / 桌面 64MB |
-| `bookLoadCache` | 整本出版物 | 仅非圣经书；同样按字节预算；小册子/杂志通常整本命中 |
+| `bookLoadCache` | 整本出版物（含圣经的辅助索引） | 按字节预算；非圣经大书在 source-first 下只保留元数据壳，正文按篇从原始包取；精简后的圣经辅助数据只读一次 |
 | `sourceDbCache` | 原始 SQLite | 最多 1 个；打开新包前先关闭旧包 |
 
 正文缓存只存已解密 HTML，不写 IndexedDB；锁定或页面关闭时清空。诊断的 `cache` 字段给出命中、未命中、淘汰和占用。

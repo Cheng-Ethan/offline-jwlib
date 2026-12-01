@@ -575,7 +575,7 @@ function formatDiagnostics(d){
   if(d.pinyin)lines.push(`拼音：开关 ${d.pinyin.enabled?'开':'关'} · 页面 ${d.pinyin.domRt} rt · 当前正文 ${d.pinyin.storedRt??'—'} rt · display ${d.pinyin.computedDisplay||'—'}`);
   if(d.cache){
     const c=d.cache.content||{},b=d.cache.books||{};
-    lines.push(`缓存：正文 ${c.entries||0} 条 / ${fmtMb(c.bytes)}（命中 ${c.hits||0} · 未命中 ${c.misses||0} · 淘汰 ${c.evictions||0}） · 整本 ${b.entries||0} 本 / ${fmtMb(b.bytes)}`);
+    lines.push(`缓存：正文 ${c.entries||0} 条 / ${fmtMb(c.bytes)}（命中 ${c.hits||0} · 未命中 ${c.misses||0} · 淘汰 ${c.evictions||0}） · 整本 ${b.entries||0} 本 / ${fmtMb(b.bytes)}${d.cache.bible?` · 圣经命中 ${d.cache.bible.hits||0} / 重读 ${d.cache.bible.reads||0}`:''}`);
   }
   lines.push('出版物：');
   if(!d.books.length)lines.push('  （无）');
