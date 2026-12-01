@@ -1216,28 +1216,3 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(($('modal')&&$('
 let linkPanelDockedAt=linkPanelDocked();
 window.addEventListener('resize',()=>{const docked=linkPanelDocked();if(docked!==linkPanelDockedAt){closeLinkPopover();linkPanelDockedAt=docked}else if(!docked&&linkPopovers.length){linkPopovers.forEach((entry,index)=>positionLinkPopover(entry.anchor,index))}});
 
-function cleanTocTitle(v){return String(v||'').replace(/[\u200b-\u200d\ufeff]/g,'').trim()}
-function bibleTocBookNumber(title){
-  const value=cleanTocTitle(title);if(!value||!currentBook)return 0;
-  const books=(currentBook.bibleStructure&&currentBook.bibleStructure.books)||[];
-  const hit=books.find(b=>cleanTocTitle(b.name)===value);
-  if(hit)return Number(hit.num)||0;
-  const names=(currentBook.bibleData&&currentBook.bibleData.bookNames)||{};
-  for(const [num,name] of Object.entries(names))if(cleanTocTitle(name)===value)return Number(num)||0;
-  return 0;
-}
-async function openBibleBookFromToc(bookNum){
-  if(!bookNum||!currentBook)return;
-  const id=currentBook.id,origin=readerSessionTab||readerOriginSection||primarySection||'bible';
-  $('drawer').style.display='none';
-  if(origin==='bible'){
-    bibleSelectedBook=bookNum;bibleSection='正文';currentBibleId=id;
-    await setPrimaryNav('bible',{skipRestore:true});
-    try{delete sectionViews.bible}catch(e){}
-    return;
-  }
-  // A Bible opened from the library (for example an English edition) should
-  // not jump into the Bible section when a book is chosen in its TOC.
-  if(id)currentBibleId=id;
-  await openBibleChapterReader(id,bookNum,1,0,origin);
-}
