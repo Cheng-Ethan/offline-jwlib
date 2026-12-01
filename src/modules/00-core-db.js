@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.8.0';
+const APP_VERSION='2.9.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -43,7 +43,7 @@ async function loadReaderCache(){
           if(Array.isArray(list))sectionPageHistory[key]=list.filter(x=>x&&x.bookId&&x.docId&&x.tab===key).slice(-30);
         }
       }
-      if(rec.tab)readerCacheTab=String(rec.tab);
+      if(rec.tab)readerCacheTab=rec.tab==='more'?'home':String(rec.tab);
     }
   }catch(e){}
   readerCacheLoaded=true;
@@ -337,6 +337,36 @@ Object.assign(I18N.en,{
 "正在完成加密…":"Finishing encryption…",
 "关闭":"Close"
 });
+Object.assign(I18N.en,{
+ '关于':'About','本机存储':'Local storage','正在读取…':'Reading…','已用':'Used','配额':'Quota','已持久化':'persisted','未持久化':'not persisted',
+ '阅读显示':'Reading display','在正文文字上方显示拼音。':'Show pinyin above the text.','只显示所选语言的资料。':'Only show publications in the chosen language.','为界面增加其他语言。':'Add another language to the interface.',
+ '资料管理':'Library data','重命名或删除自定义分类。':'Rename or delete your custom categories.','删除旧版本和失败导入留下的数据。':'Remove data left by older versions and failed imports.',
+ '存储与导入':'Storage & import','保留原始包以便分享':'Keep the original package for sharing','导入时保留原始文件，便于以后导出分享。':'Keep the original file on import so it can be shared later.',
+ '从原始包读取正文（实验）':'Read text from the original package (experimental)','打开有原始包的出版物时直接读取原始文件。':'Read the original file directly when a publication has a package.',
+ '以原始包为主（实验）':'Prefer the original package (experimental)','新导入的资料只保留目录，正文按需读取。':'New imports keep only the table of contents; the text is read on demand.',
+ '隐私':'Privacy','用密码保护本机资料。':'Protect local data with a password.','已启用':'On','未启用':'Off',
+ '这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。':'These settings stay on this device. Closing the window returns you to the page you were on.'
+});
+Object.assign(I18N.ja,{
+ '关于':'このアプリについて','本机存储':'この端末の保存','正在读取…':'読み込み中…','已用':'使用中','配额':'上限','已持久化':'永続化済み','未持久化':'未永続化',
+ '阅读显示':'読書表示','在正文文字上方显示拼音。':'本文の文字の上にルビを表示します。','只显示所选语言的资料。':'選択した言語の資料だけを表示します。','为界面增加其他语言。':'表示言語を追加します。',
+ '资料管理':'資料の管理','重命名或删除自定义分类。':'カスタム分類の名前変更や削除ができます。','删除旧版本和失败导入留下的数据。':'古いバージョンや失敗したインポートのデータを削除します。',
+ '存储与导入':'保存とインポート','保留原始包以便分享':'共有用に元のパッケージを保存','导入时保留原始文件，便于以后导出分享。':'インポート時に元のファイルを保存し、後で書き出して共有できるようにします。',
+ '从原始包读取正文（实验）':'元のパッケージから本文を読む（実験）','打开有原始包的出版物时直接读取原始文件。':'元のパッケージがある出版物は、元のファイルから直接読みます。',
+ '以原始包为主（实验）':'元のパッケージを優先（実験）','新导入的资料只保留目录，正文按需读取。':'新しくインポートした資料は目次だけを保存し、本文は必要に応じて読みます。',
+ '隐私':'プライバシー','用密码保护本机资料。':'パスワードでこの端末の資料を保護します。','已启用':'オン','未启用':'オフ',
+ '这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。':'設定はこの端末にのみ保存されます。閉じると元の画面に戻ります。'
+});
+Object.assign(I18N.ko,{
+ '关于':'정보','本机存储':'이 기기 저장 공간','正在读取…':'읽는 중…','已用':'사용 중','配额':'할당량','已持久化':'영구 저장됨','未持久化':'영구 저장 안 됨',
+ '阅读显示':'읽기 화면','在正文文字上方显示拼音。':'본문 글자 위에 병음을 표시합니다.','只显示所选语言的资料。':'선택한 언어의 출판물만 표시합니다.','为界面增加其他语言。':'인터페이스에 다른 언어를 추가합니다.',
+ '资料管理':'자료 관리','重命名或删除自定义分类。':'사용자 분류의 이름을 바꾸거나 삭제합니다.','删除旧版本和失败导入留下的数据。':'이전 버전과 실패한 가져오기가 남긴 데이터를 삭제합니다.',
+ '存储与导入':'저장 공간 및 가져오기','保留原始包以便分享':'공유용 원본 패키지 보관','导入时保留原始文件，便于以后导出分享。':'가져올 때 원본 파일을 보관하여 나중에 내보내고 공유할 수 있게 합니다.',
+ '从原始包读取正文（实验）':'원본 패키지에서 본문 읽기(실험)','打开有原始包的出版物时直接读取原始文件。':'원본 패키지가 있는 출판물은 원본 파일에서 직접 읽습니다.',
+ '以原始包为主（实验）':'원본 패키지 우선(실험)','新导入的资料只保留目录，正文按需读取。':'새로 가져온 자료는 목차만 보관하고 본문은 필요할 때 읽습니다.',
+ '隐私':'개인정보','用密码保护本机资料。':'비밀번호로 이 기기의 자료를 보호합니다.','已启用':'사용 중','未启用':'사용 안 함',
+ '这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。':'설정은 이 기기에만 저장됩니다. 창을 닫으면 이전 화면으로 돌아갑니다.'
+});
 const UI_ICONS={
   close:'<path d="M6 6l12 12M18 6 6 18"/>',
   more:'<circle cx="5" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2.4" fill="currentColor" stroke="none"/>',
@@ -366,6 +396,7 @@ const UI_ICONS={
   download:'<path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 18.5h15"/>',
   upload:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 18.5h15"/>',
   share:'<circle cx="18" cy="5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>',
+  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.6"/><path d="M12 7.6h.01"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/>',
   check:'<path d="m5 12.5 4.5 4.5L19 7"/>',
   language:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5S14.5 18.1 12 20.5c-2.5-2.4-3.8-5.3-3.8-8.5S9.5 5.9 12 3.5z"/>',
@@ -452,7 +483,7 @@ function trapFocus(root,e){
   if(!e.shiftKey&&(active===last||!root.contains(active))){e.preventDefault();focusSafely(first);return true}
   return false;
 }
-let modalReturnFocus=null;
+let modalReturnFocus=null,modalReturnToMenu=false;
 const say=(title,msg,busy)=>{
   const m=$('modal');if(m&&m.style.display!=='flex')modalReturnFocus=document.activeElement;
   $('modalTitle').textContent=t(title);$('modalText').textContent=t(msg);
@@ -464,13 +495,14 @@ const say=(title,msg,busy)=>{
 function closeModal(){
   const m=$('modal');if(m)m.style.display='none';
   restoreFocus(modalReturnFocus);modalReturnFocus=null;
+  if(modalReturnToMenu){modalReturnToMenu=false;try{reopenMenuAfterDialog()}catch(e){}}
 }
 function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
 // While any dialog/panel is open, freeze the page behind it so touch scrolling
 // inside the dialog cannot chain to the home/reader underneath. The observer
 // keeps this in sync with the many open/close paths instead of touching each
 // handler. Inner scroll areas also use overscroll-behavior:contain in CSS.
-const SCROLL_LOCK_OVERLAYS=['modal','diagModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
+const SCROLL_LOCK_OVERLAYS=['modal','diagModal','settingsModal','helpModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
 function overlayScrollLockTarget(id){
   const el=document.getElementById(id);
   if(!el||el.hidden)return false;
@@ -581,7 +613,7 @@ function askChoice(title,message,options){
   });
 }
 function showReaderNav(section){
-  readerNavSection=(section==='more'||section==='history')?'study':(section||'study');
+  readerNavSection=section==='history'?'study':(section||'study');
   const nav=$('bottomNav');
   if(!nav)return;
   nav.style.display='grid';

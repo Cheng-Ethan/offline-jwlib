@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="offline-library-version" content="2.8.0">
+<meta name="offline-library-version" content="2.9.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -62,6 +62,53 @@ h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(-
 .drawer{position:fixed;inset:0;background:#0006;z-index:20;display:none}.drawer-panel{background:var(--paper);width:min(88vw,390px);height:100%;padding:20px;overflow:auto}.tocitem{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:11px 9px;font-size:var(--text-sm);line-height:1.4;color:inherit;font-family:inherit}.tocitem.group{font-weight:700;color:var(--green);background:#f6f8f5}.tocitem.toc-book-link{cursor:pointer}.tocitem.toc-book-link:active{background:var(--green2)}.tocitem.active{background:var(--green2);border-radius:var(--radius-sm)}.toc-level-head{display:flex;align-items:center;gap:10px;padding:4px 2px 12px;border-bottom:1px solid var(--line);margin-bottom:4px}.toc-level-title{font-size:var(--text-sm);color:#2f3a34}.toc-level-back{background:var(--green2);color:var(--green);border-radius:var(--radius-pill);padding:6px 12px;font-size:var(--text-xs);font-weight:700;white-space:nowrap}.toc-level-back:active{filter:brightness(.95)}.toc-chapter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:7px;padding:12px 0 4px}.toc-chapter-btn{min-height:40px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-3);color:#405056;font-size:var(--text-sm);font-weight:600}.toc-chapter-btn:active{background:var(--green2)}.toc-chapter-btn.active{background:var(--green);border-color:var(--green);color:#fff}
 .modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:70;padding:20px}.modalbox{background:white;border-radius:var(--radius-lg);padding:22px;max-width:460px;width:100%;max-height:80vh;overflow:auto;position:relative}.modal .diag-modalbox{max-width:min(560px,100%)}.modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:#e9eef1;color:#44545d;display:grid;place-items:center;padding:0}.modalbox>h2{padding-right:44px}
 .modalbox>.toolbar,.modalbox>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}.status{font-size:var(--text-sm);color:var(--muted);line-height:1.5;white-space:pre-wrap;margin-top:10px}
+/* Reading & storage settings: one full-width row per option so every control
+   lines up instead of forming a row of unequal buttons. */
+.modal .settings-modalbox,.modal .help-modalbox{max-width:min(520px,100%)}
+.settings-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface-3);border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 14px}
+.settings-summary-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.settings-summary-main strong{font-size:var(--text-sm);font-weight:650}
+.settings-summary-main small{color:var(--muted);font-size:var(--text-xs);line-height:1.45}
+.settings-meter{width:120px;height:6px;border-radius:var(--radius-pill);background:#dfe7ea;overflow:hidden;flex:none}
+.settings-meter>span{display:block;height:100%;width:0;border-radius:inherit;background:var(--green);transition:width .25s ease}
+.settings-group{margin-top:18px}
+.settings-group-title{margin:0 0 8px;padding:0 2px;font-size:var(--text-2xs);font-weight:700;letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.settings-list{border:1px solid var(--line);border-radius:var(--radius-md);overflow:hidden;background:#fff}
+.settings-row{display:flex;align-items:center;gap:14px;width:100%;padding:13px 14px;background:#fff;color:var(--ink);text-align:left;border-top:1px solid var(--line)}
+.settings-list>.settings-row:first-child,.settings-list>.settings-field:first-child{border-top:0}
+button.settings-row:hover{background:var(--surface-3)}
+button.settings-row:active{background:var(--green2)}
+button.settings-row:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+button.settings-row:disabled{opacity:.5;cursor:not-allowed}
+.settings-row-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.settings-row-text strong{font-size:var(--text-sm);font-weight:620;line-height:1.35}
+.settings-row-text small{font-size:var(--text-xs);color:var(--muted);line-height:1.45}
+.settings-row-value{display:flex;align-items:center;gap:6px;flex:none;font-size:var(--text-xs);color:var(--muted);font-weight:650}
+.settings-row-value svg{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.settings-switch{position:relative;flex:none;width:42px;height:24px;border-radius:var(--radius-pill);background:#d5dee2;transition:background .18s ease}
+.settings-switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #24323a40;transition:transform .18s ease}
+.settings-row[aria-checked="true"] .settings-switch{background:var(--green)}
+.settings-row[aria-checked="true"] .settings-switch::after{transform:translateX(18px)}
+.settings-field{display:flex;flex-direction:column;gap:9px;padding:13px 14px;border-top:1px solid var(--line)}
+.settings-select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-3);color:var(--ink);font-size:var(--text-sm)}
+.settings-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px}
+.settings-seg button{min-height:36px;padding:7px 8px;border-radius:var(--radius-sm);background:var(--surface-3);border:1px solid var(--line);color:#4e5f67;font-size:var(--text-xs);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settings-seg button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+.settings-note{margin:16px 0 0;color:var(--muted);font-size:var(--text-2xs);line-height:1.55}
+/* Help: short sections with bullets read better than one long paragraph. */
+.help-body{margin-top:2px}
+.help-intro{margin:0;color:var(--muted);font-size:var(--text-sm);line-height:1.6}
+.help-section{padding:14px 0;border-top:1px solid var(--line)}
+.help-section:first-of-type{margin-top:12px}
+.help-section h3{margin:0 0 8px;display:flex;align-items:center;gap:8px;font-size:var(--text-sm);font-weight:700;color:var(--ink)}
+.help-section h3::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+.help-section ul{margin:0;padding:0 0 0 15px;display:flex;flex-direction:column;gap:6px}
+.help-section li{font-size:var(--text-sm);line-height:1.6;color:#3f4a50}
+.help-section li::marker{color:var(--green)}
+@media(max-width:480px){.settings-seg{grid-template-columns:repeat(2,minmax(0,1fr))}.settings-row{padding:12px}.settings-group{margin-top:16px}}
+/* Menus opened from a dialog must sit above the dialog too. Notices and
+   confirmations already sit above via their own high z-index rules. */
+#categoryManagerMenu,#contentLangMenu{z-index:80}
 .note{background:#fff8df;border-left:3px solid #d4ad59;padding:10px 12px;border-radius:var(--radius-sm);margin:12px 0;font:var(--text-sm)/1.5 var(--font-ui)}
 
 .library-nav{display:flex;gap:8px;overflow:auto;margin:18px 0 14px;padding-bottom:4px;scrollbar-width:none}.library-nav button{white-space:nowrap;border-radius:var(--radius-pill);padding:9px 16px;background:#eeece5;color:#666;font-size:var(--text-sm)}.library-nav button.active{background:var(--green);color:#fff}
@@ -650,6 +697,7 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .lock-box .btn{width:100%;padding:12px}
 .lock-recovery-code{font:700 18px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;word-break:break-all;background:#f4f6f8;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;user-select:text}
 #modal{z-index:200010}#confirmModal{z-index:200030}#choiceModal{z-index:200040}
+.lock-warn[hidden]{display:none!important}
 .lock-warn{position:relative;color:#a9720b;background:#fff3d6}
 .lock-warn svg{display:block}
 .lock-warn-count{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#c9861a;color:#fff;font:700 10px/16px system-ui,sans-serif;text-align:center}
@@ -1070,6 +1118,8 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 <div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="modalbox"><h2 id="confirmTitle"></h2><div id="confirmText" class="status" role="status" aria-live="polite"></div><div class="modal-actions"><button class="btn ghost" id="confirmCancel"></button><button class="btn" id="confirmOk"></button></div></div></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modalbox"><button class="iconbtn modal-close" id="modalClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="modalTitle" data-i18n="提示">提示</h2><div id="modalText" class="status" role="status" aria-live="polite"></div><div class="toolbar"><button class="btn" id="modalOk" data-i18n="知道了">知道了</button></div></div></div>
 <div class="modal" id="diagModal" role="dialog" aria-modal="true" aria-labelledby="diagTitle"><div class="modalbox diag-modalbox"><button class="iconbtn modal-close" id="diagClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="diagTitle" data-i18n="系统诊断">系统诊断</h2><div id="diagBody"></div><div class="modal-actions"><button class="btn" id="diagOk" data-i18n="关闭">关闭</button></div></div></div>
+<div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="modalbox help-modalbox"><button class="iconbtn modal-close" id="helpClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="helpTitle" data-i18n="使用说明">使用说明</h2><div id="helpBody" class="help-body"></div><div class="modal-actions"><button class="btn" id="helpOk" data-i18n="知道了">知道了</button></div></div></div>
+<div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><div class="modalbox settings-modalbox"><button class="iconbtn modal-close" id="settingsClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="settingsTitle" data-i18n="阅读与存储设置">阅读与存储设置</h2><div id="settingsBody"></div><div class="modal-actions"><button class="btn" id="settingsOk" data-i18n="关闭">关闭</button></div></div></div>
 
 <section class="lock-screen" id="lockScreen" hidden>
   <div class="lock-box">
@@ -1590,7 +1640,7 @@ else if (typeof exports === 'object'){
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.8.0';
+const APP_VERSION='2.9.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -1631,7 +1681,7 @@ async function loadReaderCache(){
           if(Array.isArray(list))sectionPageHistory[key]=list.filter(x=>x&&x.bookId&&x.docId&&x.tab===key).slice(-30);
         }
       }
-      if(rec.tab)readerCacheTab=String(rec.tab);
+      if(rec.tab)readerCacheTab=rec.tab==='more'?'home':String(rec.tab);
     }
   }catch(e){}
   readerCacheLoaded=true;
@@ -1925,6 +1975,36 @@ Object.assign(I18N.en,{
 "正在完成加密…":"Finishing encryption…",
 "关闭":"Close"
 });
+Object.assign(I18N.en,{
+ '关于':'About','本机存储':'Local storage','正在读取…':'Reading…','已用':'Used','配额':'Quota','已持久化':'persisted','未持久化':'not persisted',
+ '阅读显示':'Reading display','在正文文字上方显示拼音。':'Show pinyin above the text.','只显示所选语言的资料。':'Only show publications in the chosen language.','为界面增加其他语言。':'Add another language to the interface.',
+ '资料管理':'Library data','重命名或删除自定义分类。':'Rename or delete your custom categories.','删除旧版本和失败导入留下的数据。':'Remove data left by older versions and failed imports.',
+ '存储与导入':'Storage & import','保留原始包以便分享':'Keep the original package for sharing','导入时保留原始文件，便于以后导出分享。':'Keep the original file on import so it can be shared later.',
+ '从原始包读取正文（实验）':'Read text from the original package (experimental)','打开有原始包的出版物时直接读取原始文件。':'Read the original file directly when a publication has a package.',
+ '以原始包为主（实验）':'Prefer the original package (experimental)','新导入的资料只保留目录，正文按需读取。':'New imports keep only the table of contents; the text is read on demand.',
+ '隐私':'Privacy','用密码保护本机资料。':'Protect local data with a password.','已启用':'On','未启用':'Off',
+ '这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。':'These settings stay on this device. Closing the window returns you to the page you were on.'
+});
+Object.assign(I18N.ja,{
+ '关于':'このアプリについて','本机存储':'この端末の保存','正在读取…':'読み込み中…','已用':'使用中','配额':'上限','已持久化':'永続化済み','未持久化':'未永続化',
+ '阅读显示':'読書表示','在正文文字上方显示拼音。':'本文の文字の上にルビを表示します。','只显示所选语言的资料。':'選択した言語の資料だけを表示します。','为界面增加其他语言。':'表示言語を追加します。',
+ '资料管理':'資料の管理','重命名或删除自定义分类。':'カスタム分類の名前変更や削除ができます。','删除旧版本和失败导入留下的数据。':'古いバージョンや失敗したインポートのデータを削除します。',
+ '存储与导入':'保存とインポート','保留原始包以便分享':'共有用に元のパッケージを保存','导入时保留原始文件，便于以后导出分享。':'インポート時に元のファイルを保存し、後で書き出して共有できるようにします。',
+ '从原始包读取正文（实验）':'元のパッケージから本文を読む（実験）','打开有原始包的出版物时直接读取原始文件。':'元のパッケージがある出版物は、元のファイルから直接読みます。',
+ '以原始包为主（实验）':'元のパッケージを優先（実験）','新导入的资料只保留目录，正文按需读取。':'新しくインポートした資料は目次だけを保存し、本文は必要に応じて読みます。',
+ '隐私':'プライバシー','用密码保护本机资料。':'パスワードでこの端末の資料を保護します。','已启用':'オン','未启用':'オフ',
+ '这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。':'設定はこの端末にのみ保存されます。閉じると元の画面に戻ります。'
+});
+Object.assign(I18N.ko,{
+ '关于':'정보','本机存储':'이 기기 저장 공간','正在读取…':'읽는 중…','已用':'사용 중','配额':'할당량','已持久化':'영구 저장됨','未持久化':'영구 저장 안 됨',
+ '阅读显示':'읽기 화면','在正文文字上方显示拼音。':'본문 글자 위에 병음을 표시합니다.','只显示所选语言的资料。':'선택한 언어의 출판물만 표시합니다.','为界面增加其他语言。':'인터페이스에 다른 언어를 추가합니다.',
+ '资料管理':'자료 관리','重命名或删除自定义分类。':'사용자 분류의 이름을 바꾸거나 삭제합니다.','删除旧版本和失败导入留下的数据。':'이전 버전과 실패한 가져오기가 남긴 데이터를 삭제합니다.',
+ '存储与导入':'저장 공간 및 가져오기','保留原始包以便分享':'공유용 원본 패키지 보관','导入时保留原始文件，便于以后导出分享。':'가져올 때 원본 파일을 보관하여 나중에 내보내고 공유할 수 있게 합니다.',
+ '从原始包读取正文（实验）':'원본 패키지에서 본문 읽기(실험)','打开有原始包的出版物时直接读取原始文件。':'원본 패키지가 있는 출판물은 원본 파일에서 직접 읽습니다.',
+ '以原始包为主（实验）':'원본 패키지 우선(실험)','新导入的资料只保留目录，正文按需读取。':'새로 가져온 자료는 목차만 보관하고 본문은 필요할 때 읽습니다.',
+ '隐私':'개인정보','用密码保护本机资料。':'비밀번호로 이 기기의 자료를 보호합니다.','已启用':'사용 중','未启用':'사용 안 함',
+ '这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。':'설정은 이 기기에만 저장됩니다. 창을 닫으면 이전 화면으로 돌아갑니다.'
+});
 const UI_ICONS={
   close:'<path d="M6 6l12 12M18 6 6 18"/>',
   more:'<circle cx="5" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2.4" fill="currentColor" stroke="none"/>',
@@ -1954,6 +2034,7 @@ const UI_ICONS={
   download:'<path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 18.5h15"/>',
   upload:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 18.5h15"/>',
   share:'<circle cx="18" cy="5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>',
+  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.6"/><path d="M12 7.6h.01"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/>',
   check:'<path d="m5 12.5 4.5 4.5L19 7"/>',
   language:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5S14.5 18.1 12 20.5c-2.5-2.4-3.8-5.3-3.8-8.5S9.5 5.9 12 3.5z"/>',
@@ -2040,7 +2121,7 @@ function trapFocus(root,e){
   if(!e.shiftKey&&(active===last||!root.contains(active))){e.preventDefault();focusSafely(first);return true}
   return false;
 }
-let modalReturnFocus=null;
+let modalReturnFocus=null,modalReturnToMenu=false;
 const say=(title,msg,busy)=>{
   const m=$('modal');if(m&&m.style.display!=='flex')modalReturnFocus=document.activeElement;
   $('modalTitle').textContent=t(title);$('modalText').textContent=t(msg);
@@ -2052,13 +2133,14 @@ const say=(title,msg,busy)=>{
 function closeModal(){
   const m=$('modal');if(m)m.style.display='none';
   restoreFocus(modalReturnFocus);modalReturnFocus=null;
+  if(modalReturnToMenu){modalReturnToMenu=false;try{reopenMenuAfterDialog()}catch(e){}}
 }
 function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
 // While any dialog/panel is open, freeze the page behind it so touch scrolling
 // inside the dialog cannot chain to the home/reader underneath. The observer
 // keeps this in sync with the many open/close paths instead of touching each
 // handler. Inner scroll areas also use overscroll-behavior:contain in CSS.
-const SCROLL_LOCK_OVERLAYS=['modal','diagModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
+const SCROLL_LOCK_OVERLAYS=['modal','diagModal','settingsModal','helpModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
 function overlayScrollLockTarget(id){
   const el=document.getElementById(id);
   if(!el||el.hidden)return false;
@@ -2169,7 +2251,7 @@ function askChoice(title,message,options){
   });
 }
 function showReaderNav(section){
-  readerNavSection=(section==='more'||section==='history')?'study':(section||'study');
+  readerNavSection=section==='history'?'study':(section||'study');
   const nav=$('bottomNav');
   if(!nav)return;
   nav.style.display='grid';
@@ -5370,7 +5452,7 @@ async function findTodayDaily(books){
   }
   return null;
 }
-const navScroll={home:0,bible:0,library:0,meetings:0,study:0,more:0,history:0};
+const navScroll={home:0,bible:0,library:0,meetings:0,study:0,history:0};
 let navTapTab=null,navTapAt=0;
 function activateTabCore(tab,reset,opts={}){
   const epoch=++tabEpoch;
@@ -5382,7 +5464,7 @@ function activateTabCore(tab,reset,opts={}){
   // allowed a later back arrow to look up another tab's reading history.
   if(!readerOpen){readerSessionTab=null;readerOriginSection=null;}
   const readerTab=readerSessionTab||readerNavSection;
-  if(readerOpen&&!reset&&tab===readerTab&&!opts.skipRestore){document.querySelectorAll('#bottomNav button').forEach(x=>x.classList.toggle('active',x.dataset.primary===(tab==='more'||tab==='history'?'study':tab)));return Promise.resolve()}
+  if(readerOpen&&!reset&&tab===readerTab&&!opts.skipRestore){document.querySelectorAll('#bottomNav button').forEach(x=>x.classList.toggle('active',x.dataset.primary===(tab==='history'?'study':tab)));return Promise.resolve()}
   if(prev===tab&&!reset&&!readerOpen&&!opts.forceRender){
     if(tab==='home'&&dailyHomeDirty)return renderSection();
     if(!opts.skipRestore&&!hadOpenEditor&&sectionViews[tab])return restoreSectionView(tab).then(ok=>{if(epoch!==tabEpoch)return;return ok?undefined:renderSection().then(()=>{if(epoch===tabEpoch)window.scrollTo(0,navScroll[tab]||0)})});
@@ -5407,7 +5489,7 @@ function activateTabCore(tab,reset,opts={}){
   const isHome=tab==='home';
   const topBar=document.querySelector('.top');if(topBar)topBar.style.display=isHome?'flex':'none';
   document.body.classList.toggle('section-mode',!isHome);
-  const activeTab=tab==='more'||tab==='history'?'study':tab;
+  const activeTab=tab==='history'?'study':tab;
   document.querySelectorAll('#bottomNav button').forEach(x=>x.classList.toggle('active',x.dataset.primary===activeTab));
   document.querySelectorAll('[data-reader-primary]').forEach(x=>x.classList.toggle('active',x.dataset.readerPrimary===activeTab));
   if(willRestore){
@@ -5578,25 +5660,158 @@ function formatDiagnostics(d){
   }
   return lines.join('\n');
 }
-async function renderMoreDashboard(books){
-  const settings=sectionPanel(t('阅读设置'),'');
-  const pronunciation=document.createElement('button');pronunciation.className='btn secondary';pronunciation.textContent=t('拼音');pronunciation.setAttribute('data-pinyin-toggle','');pronunciation.setAttribute('aria-pressed',pronunciationOn?'true':'false');pronunciation.classList.toggle('active',pronunciationOn);pronunciation.onclick=()=>setPinyin(!pronunciationOn);settings.appendChild(pronunciation);
-  const contentLang=document.createElement('button');contentLang.className='btn secondary';contentLang.textContent=t('内容语言');contentLang.onclick=()=>showContentLangMenu(contentLang);settings.appendChild(contentLang);
-  const uiLangLabel=document.createElement('div');uiLangLabel.className='sub';uiLangLabel.style.cssText='width:100%;margin-top:4px';uiLangLabel.textContent=t('界面语言');settings.appendChild(uiLangLabel);
-  const uiLangRow=document.createElement('div');uiLangRow.className='toolbar';uiLangRow.style.margin='0';settings.appendChild(uiLangRow);
-  Object.entries(UI_LANGS).forEach(([code,info])=>{const b=document.createElement('button');b.type='button';b.className='btn secondary'+(code===uiLang?' active':'');b.textContent=info.name;b.onclick=()=>setUiLang(code);uiLangRow.appendChild(b)});
-  const categoryMgr=document.createElement('button');categoryMgr.className='btn secondary';categoryMgr.textContent=t('分类管理');categoryMgr.onclick=()=>showCategoryManager(categoryMgr);settings.appendChild(categoryMgr);
-  const keepSource=document.createElement('button');keepSource.className='btn secondary'+(keepSourceEnabled()?' active':'');keepSource.textContent=t('保留原始包以便分享');keepSource.setAttribute('aria-pressed',keepSourceEnabled()?'true':'false');keepSource.onclick=()=>{if(lockEnabled()){say(t('保留原始包以便分享'),t('应用锁启用期间必须保留原始包。'));return}const on=!keepSourceEnabled();setKeepSource(on);keepSource.classList.toggle('active',on);keepSource.setAttribute('aria-pressed',on?'true':'false');say(t('保留原始包以便分享'),on?t('开启后，导入的 PUB 会在应用内保留完整原始文件，便于以后逐字节导出 JWPUB。会占用更多空间。'):t('已关闭原始包保存；已保存的原始包不会被删除。'))};settings.appendChild(keepSource);
-  const sourceRead=document.createElement('button');sourceRead.className='btn secondary'+(sourceReadEnabled()?' active':'');sourceRead.textContent=t('从原始包读取正文（实验）');sourceRead.setAttribute('aria-pressed',sourceReadEnabled()?'true':'false');sourceRead.onclick=()=>{const on=!sourceReadEnabled();setSourceRead(on);sourceRead.classList.toggle('active',on);sourceRead.setAttribute('aria-pressed',on?'true':'false');if(!on)closeSourceDbs();say(t('从原始包读取正文（实验）'),on?t('开启后，打开有原始包的出版物时，会直接从原始 SQLite 查询并解密当前文档；失败时回退到解析数据。'):t('实验功能已关闭。'))};settings.appendChild(sourceRead);
-  const sourceFirst=document.createElement('button');sourceFirst.className='btn secondary'+(sourceFirstEnabled()?' active':'');sourceFirst.textContent=t('以原始包为主（实验）');sourceFirst.setAttribute('aria-pressed',sourceFirstEnabled()?'true':'false');sourceFirst.onclick=async()=>{if(lockEnabled()){say(t('以原始包为主（实验）'),t('应用锁启用期间始终以原始包为主。'));return}if(!sourceFirstEnabled()){const ok=await askConfirm(t('以原始包为主（实验）'),t('开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。'),t('开启'));if(!ok)return;setSourceFirst(true);if(!keepSourceEnabled()){setKeepSource(true);keepSource.classList.add('active');keepSource.setAttribute('aria-pressed','true')}}else setSourceFirst(false);sourceFirst.classList.toggle('active',sourceFirstEnabled());sourceFirst.setAttribute('aria-pressed',sourceFirstEnabled()?'true':'false');say(t('以原始包为主（实验）'),sourceFirstEnabled()?t('已开启。重新导入出版物后生效。'):t('已关闭。已清理的正文需要重新导入才能恢复。'))};settings.appendChild(sourceFirst);
-  const appLock=document.createElement('button');appLock.className='btn secondary';appLock.textContent=t('应用锁');appLock.onclick=()=>showLockSettings();settings.appendChild(appLock);
-  const cleanup=document.createElement('button');cleanup.className='btn secondary';cleanup.textContent=t('清理旧版本和残留数据');cleanup.onclick=async()=>{
-    if(!(await askConfirm(t('清理旧版本和残留数据'),t('清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。'),t('清理'))))return;
-    cleanup.disabled=true;const before=await navigator.storage.estimate().catch(()=>null);
-    try{const removed=await cleanupOrphanedData();const after=await navigator.storage.estimate().catch(()=>null);const freed=before&&after?Math.max(0,Number(before.usage||0)-Number(after.usage||0)):0;say(t('清理完成'),removed?`${t('已清理')} ${removed} ${t('条记录')}${freed?`，${t('释放约')} ${fmtMb(freed)}`:''}`:t('没有发现可清理的数据。'));await renderBooks()}catch(e){say(t('清理失败'),e.message||String(e))}finally{cleanup.disabled=false}
-  };settings.appendChild(cleanup);
-  const langPack=document.createElement('button');langPack.className='btn secondary';langPack.textContent=t('导入语言包');langPack.onclick=()=>{const f=$('languagePackInput');if(f)f.click()};settings.appendChild(langPack);
+// Reading & storage settings live in one dialog opened from the "more" menu.
+// Every option is a full-width row with the control on the right, so the
+// dialog stays aligned instead of turning into a row of unequal buttons.
+function settingsItem(label,desc){
+  const row=document.createElement('button');row.type='button';row.className='settings-row';
+  const text=document.createElement('span');text.className='settings-row-text';
+  const strong=document.createElement('strong');strong.textContent=t(label);
+  const small=document.createElement('small');small.textContent=t(desc);small.hidden=!desc;
+  text.append(strong,small);row.appendChild(text);
+  return row;
 }
+function settingsGroup(parent,title){
+  const group=document.createElement('section');group.className='settings-group';
+  const h=document.createElement('h3');h.className='settings-group-title';h.textContent=t(title);
+  const list=document.createElement('div');list.className='settings-list';
+  group.append(h,list);parent.appendChild(group);return list;
+}
+function settingsToggleRow(list,label,desc,get,set){
+  const row=settingsItem(label,desc);
+  row.setAttribute('role','switch');
+  const sw=document.createElement('span');sw.className='settings-switch';sw.setAttribute('aria-hidden','true');row.appendChild(sw);
+  const sync=()=>row.setAttribute('aria-checked',get()?'true':'false');
+  sync();
+  row.onclick=async()=>{await set(!get());sync()};
+  list.appendChild(row);return {row,sync};
+}
+function settingsActionRow(list,label,desc,onClick,value){
+  const row=settingsItem(label,desc);
+  const trail=document.createElement('span');trail.className='settings-row-value';
+  if(value){const v=document.createElement('span');v.textContent=value;trail.appendChild(v)}
+  trail.insertAdjacentHTML('beforeend',svgIcon('right',16));
+  row.appendChild(trail);
+  row.onclick=onClick;
+  list.appendChild(row);return row;
+}
+function settingsSelectField(list,label,desc,options,value,onChange){
+  const field=document.createElement('div');field.className='settings-field';
+  const text=document.createElement('span');text.className='settings-row-text';
+  const strong=document.createElement('strong');strong.textContent=t(label);
+  const small=document.createElement('small');small.textContent=t(desc);small.hidden=!desc;
+  text.append(strong,small);
+  const select=document.createElement('select');select.className='settings-select';
+  options.forEach(([v,labelText])=>{const o=document.createElement('option');o.value=v;o.textContent=labelText;if(String(v)===String(value))o.selected=true;select.appendChild(o)});
+  select.onchange=()=>onChange(select.value);
+  field.append(text,select);list.appendChild(field);return select;
+}
+function createSettingsPanel(){
+  const wrap=document.createElement('div');
+  const summary=document.createElement('div');summary.className='settings-summary';
+  const sumText=document.createElement('div');sumText.className='settings-summary-main';
+  const sumTitle=document.createElement('strong');sumTitle.textContent=t('本机存储');
+  const sumSub=document.createElement('small');sumSub.textContent=t('正在读取…');
+  sumText.append(sumTitle,sumSub);
+  const meter=document.createElement('div');meter.className='settings-meter';const fill=document.createElement('span');meter.appendChild(fill);
+  summary.append(sumText,meter);wrap.appendChild(summary);
+  (async()=>{
+    if(!navigator.storage||!navigator.storage.estimate){sumSub.textContent='—';meter.hidden=true;return}
+    try{
+      const est=await navigator.storage.estimate();
+      const usage=Number(est.usage||0),quota=Number(est.quota||0);
+      const persisted=navigator.storage.persisted?await navigator.storage.persisted():false;
+      sumSub.textContent=`${t('已用')} ${fmtMb(usage)} / ${t('配额')} ${fmtMb(quota)} · ${t(persisted?'已持久化':'未持久化')}`;
+      fill.style.width=(quota?Math.min(100,Math.max(1,usage/quota*100)):0)+'%';
+    }catch(e){sumSub.textContent='—';meter.hidden=true}
+  })();
+
+  const reading=settingsGroup(wrap,'阅读显示');
+  settingsToggleRow(reading,'拼音','在正文文字上方显示拼音。',()=>pronunciationOn,on=>{setPinyin(on)});
+  const language=settingsGroup(wrap,'语言');
+  const contentSel=settingsSelectField(language,'内容语言','只显示所选语言的资料。',[['all',t('全部语言')]],contentLangFilter,value=>setContentLangFilter(value));
+  contentLanguageList().then(langs=>{
+    contentSel.innerHTML='';
+    const opts=[['all',t('全部语言')],...langs.map(item=>[String(item.lang),`${contentLangName(item.lang)} (${item.count})`])];
+    opts.forEach(([v,labelText])=>{const o=document.createElement('option');o.value=v;o.textContent=labelText;if(String(v)===String(contentLangFilter))o.selected=true;contentSel.appendChild(o)});
+  }).catch(()=>{});
+  const segField=document.createElement('div');segField.className='settings-field';
+  const segText=document.createElement('span');segText.className='settings-row-text';
+  const segTitle=document.createElement('strong');segTitle.textContent=t('界面语言');
+  segText.append(segTitle);
+  const seg=document.createElement('div');seg.className='settings-seg';
+  Object.entries(UI_LANGS).forEach(([code,info])=>{const b=document.createElement('button');b.type='button';b.textContent=info.name;b.setAttribute('aria-pressed',code===uiLang?'true':'false');b.onclick=()=>{setUiLang(code);refreshSettingsModal()};seg.appendChild(b)});
+  segField.append(segText,seg);language.appendChild(segField);
+  settingsActionRow(language,'导入语言包','为界面增加其他语言。',()=>{const f=$('languagePackInput');if(f)f.click()});
+
+  const manage=settingsGroup(wrap,'资料管理');
+  settingsActionRow(manage,'分类管理','重命名或删除自定义分类。',async e=>{await showCategoryManager(e.currentTarget)});
+  settingsActionRow(manage,'清理旧版本和残留数据','删除旧版本和失败导入留下的数据。',async e=>{
+    const row=e.currentTarget;
+    if(!(await askConfirm(t('清理旧版本和残留数据'),t('清理旧版本、已删除出版物和失败导入留下的数据？当前书和笔记不受影响。'),t('清理'))))return;
+    row.disabled=true;
+    try{const removed=await cleanupOrphanedData();say(t('清理完成'),removed?`${t('已清理')} ${removed} ${t('条记录')}`:t('没有发现可清理的数据。'));await renderBooks()}catch(err){say(t('清理失败'),err.message||String(err))}finally{row.disabled=false}
+  });
+
+  const storage=settingsGroup(wrap,'存储与导入');
+  const keep=settingsToggleRow(storage,'保留原始包以便分享','导入时保留原始文件，便于以后导出分享。',keepSourceEnabled,on=>{
+    if(lockEnabled()){say(t('保留原始包以便分享'),t('应用锁启用期间必须保留原始包。'));return}
+    setKeepSource(on);
+    say(t('保留原始包以便分享'),on?t('开启后，导入的 PUB 会在应用内保留完整原始文件，便于以后逐字节导出 JWPUB。会占用更多空间。'):t('已关闭原始包保存；已保存的原始包不会被删除。'));
+  });
+  settingsToggleRow(storage,'从原始包读取正文（实验）','打开有原始包的出版物时直接读取原始文件。',sourceReadEnabled,on=>{
+    setSourceRead(on);if(!on)closeSourceDbs();
+    say(t('从原始包读取正文（实验）'),on?t('开启后，打开有原始包的出版物时，会直接从原始 SQLite 查询并解密当前文档；失败时回退到解析数据。'):t('实验功能已关闭。'));
+  });
+  settingsToggleRow(storage,'以原始包为主（实验）','新导入的资料只保留目录，正文按需读取。',sourceFirstEnabled,async on=>{
+    if(lockEnabled()){say(t('以原始包为主（实验）'),t('应用锁启用期间始终以原始包为主。'));return}
+    if(on){
+      const ok=await askConfirm(t('以原始包为主（实验）'),t('开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。'),t('开启'));
+      if(!ok)return;
+      setSourceFirst(true);
+      if(!keepSourceEnabled())setKeepSource(true);
+      keep.sync();
+    }else setSourceFirst(false);
+    say(t('以原始包为主（实验）'),sourceFirstEnabled()?t('已开启。重新导入出版物后生效。'):t('已关闭。已清理的正文需要重新导入才能恢复。'));
+  });
+
+  const privacy=settingsGroup(wrap,'隐私');
+  settingsActionRow(privacy,'应用锁','用密码保护本机资料。',()=>showLockSettings(),lockEnabled()?t('已启用'):t('未启用'));
+
+  const note=document.createElement('p');note.className='settings-note';note.textContent=t('这些设置只保存在本机，关闭窗口后仍停留在刚才的页面。');
+  wrap.appendChild(note);
+  return wrap;
+}
+let settingsReturnFocus=null;
+function openSettingsModal(){
+  const m=$('settingsModal');if(!m)return;
+  if(m.style.display!=='flex')settingsReturnFocus=document.activeElement;
+  const body=$('settingsBody');
+  if(body){body.innerHTML='';body.appendChild(createSettingsPanel())}
+  m.style.display='flex';
+  setTimeout(()=>focusSafely($('settingsOk')),0);
+}
+function refreshSettingsModal(){
+  const m=$('settingsModal');if(!m||m.style.display!=='flex')return;
+  const box=m.querySelector('.modalbox'),body=$('settingsBody');
+  if(!box||!body)return;
+  const top=box.scrollTop;
+  body.innerHTML='';body.appendChild(createSettingsPanel());
+  box.scrollTop=top;
+}
+function closeSettingsModal(){
+  const m=$('settingsModal');if(m)m.style.display='none';
+  restoreFocus(settingsReturnFocus);settingsReturnFocus=null;
+  reopenMenuAfterDialog();
+}
+$('settingsClose').onclick=closeSettingsModal;
+$('settingsOk').onclick=closeSettingsModal;
+$('settingsModal').addEventListener('click',e=>{if(e.target===$('settingsModal'))closeSettingsModal()});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(higherDialogOpen())return;
+  const m=$('settingsModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeSettingsModal()}
+},true);
 let diagReturnFocus=null;
 function createSystemDiagnosticsPanel(){
   const wrap=document.createElement('div');
@@ -5632,12 +5847,19 @@ function openSystemDiagnostics(){
 function closeSystemDiagnostics(){
   const m=$('diagModal');if(m)m.style.display='none';
   restoreFocus(diagReturnFocus);diagReturnFocus=null;
+  reopenMenuAfterDialog();
 }
 $('diagClose').onclick=closeSystemDiagnostics;
 $('diagOk').onclick=closeSystemDiagnostics;
 $('diagModal').addEventListener('click',e=>{if(e.target===$('diagModal'))closeSystemDiagnostics()});
+// Escape closes a settings-style dialog only when no smaller dialog (such as a
+// confirmation or a notice) is sitting on top of it.
+function higherDialogOpen(){
+  return ['choiceModal','confirmModal','modal'].some(id=>{const el=$(id);return el&&el.style.display==='flex'});
+}
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
+  if(higherDialogOpen())return;
   const m=$('diagModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeSystemDiagnostics()}
 },true);
 
@@ -5684,7 +5906,6 @@ async function doRenderSection(filter){
   if(primarySection==='meetings')return renderMeetings(books);
   if(primarySection==='study')return renderStudy(books);
   if(primarySection==='history'){ $('libraryTitle').textContent=t('阅读历史');$('librarySubtitle').textContent=t('点击任意记录直接回到上次阅读的文章和位置。');return renderHistory(books); }
-  if(primarySection==='more'){ $('libraryTitle').textContent=t('更多');$('librarySubtitle').textContent=t('导入、备份、诊断和设置。');return renderMoreDashboard(books); }
   return renderLibrary(books,q);
 }
 async function renderLibrary(books,q){
@@ -6310,13 +6531,101 @@ document.addEventListener('click',e=>{
   if(cm&&!cm.contains(e.target))cm.remove();
 });
 
-const HELP_TEXT_ZH='这是一个单文件离线图书馆。底部导航依次是首页、圣经、多媒体图书馆、聚会和个人研读。单击栏目回到上次位置，双击回到该栏目顶部。导入：点右上角「更多」，选择设备中的 PUB 文件；新文件默认勾选，已导入的文件默认不勾选。备份与恢复：定期导出完整备份，恢复前会先确认。界面语言用顶部语言按钮切换；阅读时可用左右方向键翻页。';
-function showHelp(){say(t('使用说明'),uiLang==='zh'?HELP_TEXT_ZH:t('使用说明内容'))}
+// Help is written as short sections instead of one dense paragraph. Each
+// language keeps its own copy so the section headings stay natural.
+const HELP_SECTIONS={
+  zh:{intro:'这是一个单文件离线图书馆，资料全部保存在本机。',sections:[
+    ['快速上手',['底部导航依次是首页、圣经、多媒体图书馆、聚会和个人研读。','单击栏目回到上次位置，双击回到该栏目顶部。']],
+    ['导入资料',['点右上角「更多」→「导入 PUB」，从设备选择文件。','新文件默认勾选，已导入的文件默认不勾选。']],
+    ['阅读',['阅读时可用左右方向键翻页。','点击文中的链接，会在浮窗中显示相关内容。']],
+    ['备份与恢复',['点右上角「更多」→「备份与恢复」。','定期导出完整备份；恢复前会先确认，不会直接覆盖。']],
+    ['设置',['界面语言用顶部的语言按钮切换。','拼音、内容语言、存储和应用锁都在「更多」→「设置与诊断」→「阅读与存储设置」。']],
+    ['离线说明',['应用不会联网检查更新。更新时请用新的单 HTML 文件替换，并先导出备份。']]
+  ]},
+  en:{intro:'A single-file offline library. Everything stays on this device.',sections:[
+    ['Getting started',['The bottom navigation is Home, Bible, Media Library, Meetings and Personal Study.','Tap once to return to the last position; double-tap to go to the top of the section.']],
+    ['Importing',['Open More in the top-right corner, then Import PUB and choose a file from your device.','New files are selected by default; already imported files are not.']],
+    ['Reading',['Use the left and right arrow keys to turn pages.','Links in the text open in a popover without leaving the article.']],
+    ['Backup & restore',['Open More in the top-right corner, then Backup & restore.','Export a full backup regularly. Restoring always asks for confirmation first.']],
+    ['Settings',['Switch the interface language with the language button in the header.','Pinyin, content language, storage and the app lock are under More → Settings & diagnostics → Reading & storage settings.']],
+    ['Offline',['The app never checks for updates online. To update, replace the single HTML file and export a backup first.']]
+  ]},
+  ja:{intro:'単一HTMLのオフライン図書館です。資料はすべてこの端末に保存されます。',sections:[
+    ['はじめに',['下部ナビゲーションはホーム、聖書、マルチメディア図書館、集会、個人研究です。','1回タップで前回の位置へ、2回タップでその欄の先頭へ戻ります。']],
+    ['インポート',['右上の「その他」→「PUBをインポート」から、端末のファイルを選択します。','未インポートのファイルは選択済み、インポート済みは未選択です。']],
+    ['読書',['読書中は左右の矢印キーでページを移動できます。','本文中のリンクは、記事を離れずにポップアップで表示されます。']],
+    ['バックアップと復元',['右上の「その他」→「バックアップと復元」を開きます。','定期的に完全バックアップを書き出してください。復元前には必ず確認があります。']],
+    ['設定',['表示言語はヘッダーの言語ボタンで切り替えます。','ルビ、コンテンツ言語、保存容量、アプリロックは「その他」→「設定と診断」→「読書と保存の設定」にあります。']],
+    ['オフライン',['アプリはオンラインで更新を確認しません。更新する際は新しい単一HTMLに置き換え、先にバックアップを書き出してください。']]
+  ]},
+  ko:{intro:'단일 HTML 오프라인 도서관입니다. 모든 자료는 이 기기에 저장됩니다.',sections:[
+    ['시작하기',['하단 탐색은 홈, 성경, 멀티미디어 도서관, 집회, 개인 연구 순서입니다.','한 번 누르면 마지막 위치로, 두 번 누르면 해당 섹션의 맨 위로 돌아갑니다.']],
+    ['가져오기',['오른쪽 위 「더보기」→「PUB 가져오기」에서 기기의 파일을 선택합니다.','가져오지 않은 파일은 선택되고 가져온 파일은 선택되지 않습니다.']],
+    ['읽기',['읽는 동안 좌우 화살표 키로 페이지를 넘길 수 있습니다.','본문의 링크는 글을 떠나지 않고 팝업으로 표시됩니다.']],
+    ['백업 및 복원',['오른쪽 위 「더보기」→「백업 및 복원」을 엽니다.','정기적으로 전체 백업을 내보내십시오. 복원 전에는 항상 확인합니다.']],
+    ['설정',['인터페이스 언어는 상단의 언어 버튼으로 바꿉니다.','병음, 콘텐츠 언어, 저장 공간, 앱 잠금은 「더보기」→「설정 및 진단」→「읽기 및 저장 설정」에 있습니다.']],
+    ['오프라인',['앱은 온라인으로 업데이트를 확인하지 않습니다. 업데이트할 때는 새 단일 HTML로 교체하고 먼저 백업을 내보내십시오.']]
+  ]}
+};
+function helpContent(){return HELP_SECTIONS[uiLang]||HELP_SECTIONS.en}
+let helpReturnFocus=null;
+function buildHelpPanel(){
+  const content=helpContent();
+  const wrap=document.createElement('div');
+  const intro=document.createElement('p');intro.className='help-intro';intro.textContent=content.intro;
+  wrap.appendChild(intro);
+  content.sections.forEach(([title,items])=>{
+    const section=document.createElement('section');section.className='help-section';
+    const h=document.createElement('h3');h.textContent=title;
+    const list=document.createElement('ul');
+    items.forEach(text=>{const li=document.createElement('li');li.textContent=text;list.appendChild(li)});
+    section.append(h,list);wrap.appendChild(section);
+  });
+  return wrap;
+}
+function openHelp(){
+  const m=$('helpModal');if(!m)return;
+  if(m.style.display!=='flex')helpReturnFocus=document.activeElement;
+  const body=$('helpBody');
+  if(body){body.innerHTML='';body.appendChild(buildHelpPanel())}
+  m.style.display='flex';
+  setTimeout(()=>focusSafely($('helpOk')),0);
+}
+function closeHelp(){
+  const m=$('helpModal');if(m)m.style.display='none';
+  restoreFocus(helpReturnFocus);helpReturnFocus=null;
+  reopenMenuAfterDialog();
+}
+$('helpClose').onclick=closeHelp;
+$('helpOk').onclick=closeHelp;
+$('helpModal').addEventListener('click',e=>{if(e.target===$('helpModal'))closeHelp()});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(higherDialogOpen())return;
+  const m=$('helpModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeHelp()}
+},true);
+function showHelp(){openHelp()}
+// The "more" menu has several levels. When a dialog opened from one of them is
+// closed, put that same menu level back so the user can pick another item
+// without starting again from the three-dot button.
+let menuReturnState=null;
+function reopenMenuAfterDialog(){
+  const state=menuReturnState;menuReturnState=null;
+  if(!state||primarySection!=='home')return;
+  if(!state.anchor||!document.contains(state.anchor))return;
+  showSystemMenu(state.anchor,state.view);
+  if(!state.label)return;
+  const target=[...document.querySelectorAll('#bookActionMenu .book-action')].find(x=>x.textContent.trim()===t(state.label));
+  focusSafely(target);
+}
 function showSystemMenu(anchor,view){
+  menuReturnState=null;
   closeBookActions();
   const menu=document.createElement('div');menu.id='bookActionMenu';menu.className='book-action-menu';
   const add=(label,fn,icon)=>{const b=document.createElement('button');b.className='book-action';b.innerHTML=svgIcon(icon,18)+'<span>'+t(label)+'</span>';b.onclick=e=>{e.stopPropagation();closeBookActions();fn()};menu.appendChild(b)};
   const reopen=(next)=>{closeBookActions();showSystemMenu(anchor,next)};
+  // A dialog remembers the menu level it came from; closing it restores that level.
+  const fromMenu=(label,fn)=>()=>{menuReturnState={anchor,view:view||'',label};fn()};
   if(view==='backup'){
     add('备份笔记',()=>backupNotes(),'download');
     add('恢复笔记',()=>startRestore('notes'),'upload');
@@ -6324,14 +6633,14 @@ function showSystemMenu(anchor,view){
     add('恢复整个图书馆',()=>startRestore('library'),'upload');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
-    add('系统诊断',()=>openSystemDiagnostics(),'search');
-    add('阅读与存储设置',()=>setPrimaryNav('more'),'settings');
-    add('设置与关于',()=>showAbout(),'settings');
+    add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');
+    add('系统诊断',fromMenu('系统诊断',()=>openSystemDiagnostics()),'search');
+    add('关于',fromMenu('关于',()=>showAbout()),'info');
     add('返回',()=>reopen(''),'left');
   }else{
     add('导入 PUB',()=>$('fileInput').click(),'plus');
     add('备份与恢复',()=>reopen('backup'),'download');
-    add('使用说明',()=>showHelp(),'help');
+    add('使用说明',fromMenu('使用说明',()=>showHelp()),'help');
     add('设置与诊断',()=>reopen('settings'),'settings');
   }
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
@@ -10912,6 +11221,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',
   '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',
   '2.7 · 分层缓存省内存/沉浸阅读/弹窗完整可见/原始包加密状态',
   '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
@@ -10946,8 +11256,8 @@ async function showAbout(){
       '',
       t('离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。')
     ];
-    say(t('设置与关于'),lines.join('\n'));
-  }catch(e){say(t('设置与关于'),e.message||String(e))}
+    modalReturnToMenu=true;say(t('关于'),lines.join('\n'));
+  }catch(e){modalReturnToMenu=true;say(t('关于'),e.message||String(e))}
 }
 let appBooted=false;
 function focusLockPassword(){

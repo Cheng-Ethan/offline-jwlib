@@ -1,7 +1,13 @@
 # 更新记录 / Changelog
 
-> 当前版本以 `project.json` 为准：**2.8.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
+> 当前版本以 `project.json` 为准：**2.9.0**。0.5–0.13 的条目根据应用内 `APP_UPDATE_NOTES` 补全，详细任务见 [开发计划](docs/dev/DEVELOPMENT_PLAN.md)。
 
+
+## 2.9.0（2026-12-01）
+- 调整：「更多 → 设置与诊断 → 阅读与存储设置」改为弹窗，设置项按分组逐行排列，开关和选项大小一致；关闭后回到原来的页面，并恢复打开它的那一级菜单，不用再从三个点重新进入，底部「个人研读」也不会再被标成当前栏目。
+- 调整：「更多 → 设置与诊断」里的「设置与关于」改名为「关于」，图标改为圆圈 i。
+- 调整：使用说明改为分节标题加要点列表，方便快速查找栏目、导入、阅读、备份和设置说明。
+- 修复：没有待加密的资料时，首页题头不再显示加密提醒的三角图标和「0」计数。
 
 ## 2.8.0（2026-12-01）
 - 调整：圣经栏目去掉顶部重复的「圣经」大标题和说明信息按钮，译本、搜索和页签保留，内容区直接开始。
@@ -195,8 +201,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.8.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.9.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
 
+- **2.9.0** — Reading & storage settings now opens as a dialog with grouped, aligned rows instead of a page of unequal buttons; closing it returns to the page you were on and restores the menu level it was opened from, without highlighting Personal Study. The Settings & diagnostics entry is renamed About with an info icon. Help is split into short titled sections, and the home header hides the encryption warning when nothing is waiting to be encrypted.
 - **2.8.0** — the library keeps its category cards and filters by category, language and favourites inside search; Bible Contents opens on the current book first; meeting dates follow each publication's own wording; link previews keep the original box, heading and typography. The reader gains a permanent Contents button, a return-to-source button, and header/bottom-bar overlays that never shift the text; the app lock gains a numeric keypad; diagnostics opens as a closable dialog; panels freeze the page behind them; menu icons survive an interface-language refresh.
 
 - **2.7.0** — immersive reading on phones: scrolling down hides the reader header and the bottom tab bar so the text fills the screen; scrolling back up restores them, and the current line stays in place when the chrome moves.

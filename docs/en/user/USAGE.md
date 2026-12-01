@@ -22,6 +22,8 @@ Import happens entirely locally: ZIP read (with repair for a missing central dir
 | Meetings | Meeting workbooks, programs and convention material |
 | More | Import PUB, backup & restore, help, settings & diagnostics |
 
+Reading & storage settings and system diagnostics open as dialogs; closing them returns you to the page you were on and reopens the same menu level. About shows the version and update notes, and Help is split into short sections by topic.
+
 Categories are derived from `src/categories.json` rules matching publication symbols, types and titles. Source-code fallbacks apply when no rule matches. Users can also set custom categories from a card menu.
 
 The Media Library keeps its category cards and browse-by-category layout, so publications stay grouped instead of filling the first screen as one flat list. Language and favourites are filters inside the search window; you can browse the filtered publications without typing a keyword.

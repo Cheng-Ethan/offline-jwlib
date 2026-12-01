@@ -487,6 +487,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',
   '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',
   '2.7 · 分层缓存省内存/沉浸阅读/弹窗完整可见/原始包加密状态',
   '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
@@ -521,8 +522,8 @@ async function showAbout(){
       '',
       t('离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。')
     ];
-    say(t('设置与关于'),lines.join('\n'));
-  }catch(e){say(t('设置与关于'),e.message||String(e))}
+    modalReturnToMenu=true;say(t('关于'),lines.join('\n'));
+  }catch(e){modalReturnToMenu=true;say(t('关于'),e.message||String(e))}
 }
 let appBooted=false;
 function focusLockPassword(){
