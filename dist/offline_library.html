@@ -719,6 +719,32 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .publication-content hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
 .publication-content .se{color:var(--muted)}
 
+/* JWPUB link types. The package carries no stylesheet, so the reader supplies
+   the distinction itself: b = Bible citation, xt = cross reference / "see
+   also", it = italic link (appendix, outline, glossary). */
+.publication-content a.b{color:var(--green);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.publication-content a.xt{color:var(--green);text-decoration:underline;text-decoration-style:dotted;text-decoration-thickness:1px;text-underline-offset:2px}
+.publication-content a.it{font-style:italic}
+
+/* Inline typography used by real publications but not covered by `du-*`. */
+.publication-content .altsize{font-size:.86em}
+.publication-content .underline{text-decoration:underline}
+.publication-content .shaded{background:var(--surface-3)}
+.publication-content .ruleAbove{border-top:1px solid var(--line);padding-top:.55em}
+.publication-content .stdCaption{font-size:.9em;line-height:1.6;color:var(--muted);margin:.8em 0}
+.publication-content .L2{margin-inline-start:1.1em}
+.publication-content .L3{margin-inline-start:2.2em}
+.publication-content .L4{margin-inline-start:3.3em}
+.publication-content ul.outline{list-style:none;margin-inline-start:0;padding-inline-start:0}
+.publication-content ul.outline ul{list-style:none;padding-inline-start:0}
+.publication-content .groupTOC{margin:1em 0}
+.publication-content q{quotes:none}
+.publication-content q::before,.publication-content q::after{content:none}
+.publication-content .tableDiv{max-width:100%;overflow-x:auto;margin:1em 0}
+.publication-content table{max-width:100%;border-collapse:collapse}
+.publication-content td,.publication-content th{border:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.publication-content :is(.north_center,.south_center){margin:1em auto;text-align:center}
+
 /* Boxes and the end-of-article review box. */
 .publication-content :is(.boxSupplement,.blockTeach){margin:1.5em 0;border-radius:var(--radius-md);overflow:hidden}
 .publication-content .boxSupplement{background:var(--surface-3);border-top:4px solid var(--green)}
@@ -9170,10 +9196,21 @@ async function localBibleRange(range,state){
   }
   return null;
 }
-function publicationPreviewHtml(raw,paragraph){
+function publicationPreviewBlocks(root,from,to){
+  if(!root||to<=from)return [];
+  const inRange=el=>{
+    const pid=Number(el.getAttribute&&el.getAttribute('data-pid'));
+    return Number.isFinite(pid)&&pid>=from&&pid<=to;
+  };
+  return [...root.querySelectorAll('[data-pid]')].filter(inRange).filter(el=>{
+    const parent=el.parentElement&&el.parentElement.closest('[data-pid]');
+    return !(parent&&inRange(parent));
+  });
+}
+function publicationPreviewHtml(raw,paragraph,lastParagraph){
   const box=document.createElement('div');box.innerHTML=String(raw||'');
   let target=null;
-  const p=Number(paragraph)||0;
+  const p=Number(paragraph)||0,last=Math.max(p,Number(lastParagraph)||p);
   if(p){
     try{target=box.querySelector('[data-pid="'+p+'"],[data-pnum="'+p+'"],[id="p'+p+'"],[id="par'+p+'"]')}catch(e){}
   }
@@ -9184,13 +9221,22 @@ function publicationPreviewHtml(raw,paragraph){
     const blocks=[...target.querySelectorAll('p,li,blockquote')];
     if(blocks.length===1)target=blocks[0];
   }
-  const clone=target.cloneNode(true);
+  // A paragraph inside a box is only half the box. Preview the whole box so
+  // its title, frame and supporting paragraphs do not turn into bare text.
+  const boxed=target.closest&&target.closest('.boxSupplement,.blockTeach');
+  let clone=null;
+  if(boxed&&box.contains(boxed))clone=boxed.cloneNode(true);
+  if(!clone&&last>p){
+    const blocks=publicationPreviewBlocks(box,p,last);
+    if(blocks.length>1){clone=document.createElement('div');blocks.forEach(el=>clone.appendChild(el.cloneNode(true)))}
+  }
+  if(!clone)clone=target.cloneNode(true);
   // An article preview is a compact excerpt: remove media and marker glyphs.
-  // Keep ruby annotations so pinyin follows the pronunciation toggle.
-  clone.querySelectorAll('script,style,img,picture,video,audio,figure,iframe,object,embed,.fn,.m,.vl,.cl,.tt').forEach(n=>n.remove());
-  // Use the reader's own text styling instead of the source article's inline
-  // colours and classes, so an article preview matches a verse link.
-  [clone,...clone.querySelectorAll('*')].forEach(n=>{n.removeAttribute('style');n.removeAttribute('class')});
+  clone.querySelectorAll('script,style,img,picture,video,audio,figure,iframe,object,embed,.fn,.m,.vl,.cl,.tt,rt,rp').forEach(n=>n.remove());
+  // Keep the publication's own class names so boxes, subheadings, italics and
+  // scripture/cross-reference links keep their typography in the excerpt.
+  // Inline colours and duplicate ids still belong to the article itself.
+  [clone,...clone.querySelectorAll('*')].forEach(n=>{n.removeAttribute('style');n.removeAttribute('id')});
   if(visibleText(clone).length>800){
     let total=0;
     for(const child of [...clone.children]){
@@ -9245,7 +9291,7 @@ async function publicationLinkPreview(href){
     const docMeta=await getBookMeta(hit.bookId)||{};
     const docAux=await getBookAux(hit.bookId,docMeta.gen)||{};
     const docHtml=await ensureDocHtml({...docMeta,...docAux},doc);
-    const html=publicationPreviewHtml(docHtml,target.paragraph);
+    const html=publicationPreviewHtml(docHtml,target.paragraph,target.lastParagraph);
     if(html)return {label:doc.title||'',html,text:plainTextFromHtml(html).slice(0,500)};
   }
   return null;

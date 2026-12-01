@@ -710,6 +710,32 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .publication-content hr{border:0;border-top:1px solid var(--line);margin:1.2em 0}
 .publication-content .se{color:var(--muted)}
 
+/* JWPUB link types. The package carries no stylesheet, so the reader supplies
+   the distinction itself: b = Bible citation, xt = cross reference / "see
+   also", it = italic link (appendix, outline, glossary). */
+.publication-content a.b{color:var(--green);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.publication-content a.xt{color:var(--green);text-decoration:underline;text-decoration-style:dotted;text-decoration-thickness:1px;text-underline-offset:2px}
+.publication-content a.it{font-style:italic}
+
+/* Inline typography used by real publications but not covered by `du-*`. */
+.publication-content .altsize{font-size:.86em}
+.publication-content .underline{text-decoration:underline}
+.publication-content .shaded{background:var(--surface-3)}
+.publication-content .ruleAbove{border-top:1px solid var(--line);padding-top:.55em}
+.publication-content .stdCaption{font-size:.9em;line-height:1.6;color:var(--muted);margin:.8em 0}
+.publication-content .L2{margin-inline-start:1.1em}
+.publication-content .L3{margin-inline-start:2.2em}
+.publication-content .L4{margin-inline-start:3.3em}
+.publication-content ul.outline{list-style:none;margin-inline-start:0;padding-inline-start:0}
+.publication-content ul.outline ul{list-style:none;padding-inline-start:0}
+.publication-content .groupTOC{margin:1em 0}
+.publication-content q{quotes:none}
+.publication-content q::before,.publication-content q::after{content:none}
+.publication-content .tableDiv{max-width:100%;overflow-x:auto;margin:1em 0}
+.publication-content table{max-width:100%;border-collapse:collapse}
+.publication-content td,.publication-content th{border:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.publication-content :is(.north_center,.south_center){margin:1em auto;text-align:center}
+
 /* Boxes and the end-of-article review box. */
 .publication-content :is(.boxSupplement,.blockTeach){margin:1.5em 0;border-radius:var(--radius-md);overflow:hidden}
 .publication-content .boxSupplement{background:var(--surface-3);border-top:4px solid var(--green)}

@@ -552,10 +552,21 @@ async function localBibleRange(range,state){
   }
   return null;
 }
-function publicationPreviewHtml(raw,paragraph){
+function publicationPreviewBlocks(root,from,to){
+  if(!root||to<=from)return [];
+  const inRange=el=>{
+    const pid=Number(el.getAttribute&&el.getAttribute('data-pid'));
+    return Number.isFinite(pid)&&pid>=from&&pid<=to;
+  };
+  return [...root.querySelectorAll('[data-pid]')].filter(inRange).filter(el=>{
+    const parent=el.parentElement&&el.parentElement.closest('[data-pid]');
+    return !(parent&&inRange(parent));
+  });
+}
+function publicationPreviewHtml(raw,paragraph,lastParagraph){
   const box=document.createElement('div');box.innerHTML=String(raw||'');
   let target=null;
-  const p=Number(paragraph)||0;
+  const p=Number(paragraph)||0,last=Math.max(p,Number(lastParagraph)||p);
   if(p){
     try{target=box.querySelector('[data-pid="'+p+'"],[data-pnum="'+p+'"],[id="p'+p+'"],[id="par'+p+'"]')}catch(e){}
   }
@@ -566,13 +577,22 @@ function publicationPreviewHtml(raw,paragraph){
     const blocks=[...target.querySelectorAll('p,li,blockquote')];
     if(blocks.length===1)target=blocks[0];
   }
-  const clone=target.cloneNode(true);
+  // A paragraph inside a box is only half the box. Preview the whole box so
+  // its title, frame and supporting paragraphs do not turn into bare text.
+  const boxed=target.closest&&target.closest('.boxSupplement,.blockTeach');
+  let clone=null;
+  if(boxed&&box.contains(boxed))clone=boxed.cloneNode(true);
+  if(!clone&&last>p){
+    const blocks=publicationPreviewBlocks(box,p,last);
+    if(blocks.length>1){clone=document.createElement('div');blocks.forEach(el=>clone.appendChild(el.cloneNode(true)))}
+  }
+  if(!clone)clone=target.cloneNode(true);
   // An article preview is a compact excerpt: remove media and marker glyphs.
-  // Keep ruby annotations so pinyin follows the pronunciation toggle.
-  clone.querySelectorAll('script,style,img,picture,video,audio,figure,iframe,object,embed,.fn,.m,.vl,.cl,.tt').forEach(n=>n.remove());
-  // Use the reader's own text styling instead of the source article's inline
-  // colours and classes, so an article preview matches a verse link.
-  [clone,...clone.querySelectorAll('*')].forEach(n=>{n.removeAttribute('style');n.removeAttribute('class')});
+  clone.querySelectorAll('script,style,img,picture,video,audio,figure,iframe,object,embed,.fn,.m,.vl,.cl,.tt,rt,rp').forEach(n=>n.remove());
+  // Keep the publication's own class names so boxes, subheadings, italics and
+  // scripture/cross-reference links keep their typography in the excerpt.
+  // Inline colours and duplicate ids still belong to the article itself.
+  [clone,...clone.querySelectorAll('*')].forEach(n=>{n.removeAttribute('style');n.removeAttribute('id')});
   if(visibleText(clone).length>800){
     let total=0;
     for(const child of [...clone.children]){
@@ -627,7 +647,7 @@ async function publicationLinkPreview(href){
     const docMeta=await getBookMeta(hit.bookId)||{};
     const docAux=await getBookAux(hit.bookId,docMeta.gen)||{};
     const docHtml=await ensureDocHtml({...docMeta,...docAux},doc);
-    const html=publicationPreviewHtml(docHtml,target.paragraph);
+    const html=publicationPreviewHtml(docHtml,target.paragraph,target.lastParagraph);
     if(html)return {label:doc.title||'',html,text:plainTextFromHtml(html).slice(0,500)};
   }
   return null;

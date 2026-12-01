@@ -19,6 +19,7 @@
 - 调整：阅读器右下角保留圆形返回浮窗，按「从哪来到哪去」返回：文章链接回到来源文章/弹窗，书单打开的回书单，目录打开的回目录，圣经章回经卷章节列表；左右翻页等浏览历史仍由左上角返回。
 - 调整：目录按钮从右上角三个点菜单移到题头，放在三个点左边，方便随时打开。
 - 修复：阅读圣经时，右上角目录会直接列出整本圣经的经卷，点一下就跳到别的书卷。现在目录先显示当前经卷的简介、内容大纲和全部章节；需要时再点「全部经卷」进入上一级，选中经卷也只会展开它的章节。
+- 修复：相关链接和脚注的预览只截取一个段落，框里的标题、经文和问题会丢版式；现在按整框或整段范围显示，保留标题、框线和排版。
 
 ## 2.7.0（2026-11-29）
 - 新增：分层缓存，明显降低大出版物和圣经的内存占用。圣经栏目只读精简索引；正文按“常用优先、最近优先”缓存（手机 32MB / 桌面 64MB），小册子整本缓存、大书只缓存当前一篇；读过的圣经章节不再累积，同一本圣经的索引只读一次；旧圣经首次进入自动建立索引。
@@ -194,7 +195,9 @@
 
 ## English summary
 
-The current version is defined by `project.json`: **2.7.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+The current version is defined by `project.json`: **2.8.0**. Entries for 0.5–0.13 were reconstructed from the in-app `APP_UPDATE_NOTES`.
+
+- **2.8.0** — the library keeps its category cards and filters by category, language and favourites inside search; Bible Contents opens on the current book first; meeting dates follow each publication's own wording; link previews keep the original box, heading and typography. The reader gains a permanent Contents button, a return-to-source button, and header/bottom-bar overlays that never shift the text; the app lock gains a numeric keypad; diagnostics opens as a closable dialog; panels freeze the page behind them; menu icons survive an interface-language refresh.
 
 - **2.7.0** — immersive reading on phones: scrolling down hides the reader header and the bottom tab bar so the text fills the screen; scrolling back up restores them, and the current line stays in place when the chrome moves.
 - **2.7.0** — dialogs (import, confirm, app lock, share) are now sized to the visual viewport, so the keyboard, Safari's toolbars and the notch/home indicator no longer cover half the box or its buttons; long content scrolls inside the box with the action row kept visible, and anchored menus are clamped to the visible area.
