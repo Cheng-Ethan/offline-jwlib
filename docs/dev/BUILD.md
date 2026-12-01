@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
 node build.mjs
 ```
 
-替换逻辑与 `build.ps1` 一致，但**目前不生成 rollback 备份**，也不生成 `_cf` 变体。发布前需手动补上该步骤（见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) P1-2）。
+替换逻辑与 `build.ps1` 一致，但**目前不生成 rollback 备份**，也不生成 `_cf` 变体。发布前请手动留一份旧产物，或用 `build.ps1`。
 
 ## 3. 构建输入
 
@@ -48,7 +48,7 @@ node build.mjs
 
 | 字段 | 当前值 | 说明 |
 |---|---|---|
-| `appVersion` | `2.5.0` | 当前版本，写入 HTML meta 与运行时 `APP_VERSION` |
+| `appVersion` | `2.9.0` | 当前版本，写入 HTML meta 与运行时 `APP_VERSION` |
 | `moduleApiVersion` | `1` | 模块 API 版本校验 |
 | `indexedDbName` | `OfflineJwLibrary` | 升级时尽量不变 |
 | `indexedDbVersion` | `5` | 数据库版本（原始包使用独立数据库） |
@@ -71,7 +71,7 @@ node build.mjs
 
 - `offline_library.html`：根目录标准产物。
 - `dist/offline_library.html`：发布副本，与根目录一致。
-- `offline_library_cf.html` / `dist/offline_library_cf.html`：**未文档化的历史旁支产物**，当前构建脚本不再生成；与标准版在每日经文识别上不同。发布时排除，处理方案见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) P0-5。
+- `offline_library_cf.html` / `dist/offline_library_cf.html`：历史旁支产物，**已从仓库移除**，当前构建脚本不生成。发布时不要重新引入。
 - `rollback/*.html`：仅 `build.ps1` 生成。
 
 ## 5. 版本同步
@@ -97,9 +97,9 @@ git remote set-url origin git@github.com:Cheng-Ethan/offline-jwlib.git
 
 分支规则见 [AGENTS.md](../../AGENTS.md)：提交进 `develop`，`master` 由用户定期发布，agent 不直接 push `master`。
 
-### 本地工作区历史说明
+### 本地工作区与远端
 
-当前工作区是通过 GitHub API 拉取 `main` 的全部文件后初始化的单个提交；文件内容与远端一致，但没有远端提交历史。网络恢复后按 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) P0-6 重新接入 `origin/main`。在修复前不要 force push。
+仓库已接入 `origin`（`Cheng-Ethan/offline-jwlib`），`develop` 与 `master` 正常推送。不要 force push；发布分支操作见 [AGENTS.md](../../AGENTS.md)。
 
 ## 7. 构建检查单
 
@@ -107,7 +107,7 @@ git remote set-url origin git@github.com:Cheng-Ethan/offline-jwlib.git
 - [ ] 拼接模块通过 `node --check`；
 - [ ] 模板无未替换 `@@...@@`；
 - [ ] 根目录与 `dist/` HTML 哈希一致；
-- [ ] `_cf` 文件已明确排除或说明；
+- [ ] 没有重新引入历史 `_cf` 产物；
 - [ ] 生成 SHA-256 校验和。
 
 完整发布流程见 [RELEASING.md](RELEASING.md)。

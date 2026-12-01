@@ -83,9 +83,9 @@ Failure shows "local storage unavailable". DB name/version come from `project.js
 | `tags` | Tags |
 | `highlights` | Highlights |
 
-> Optional original packages live in a separate `OfflineJwLibrarySources` database (`sources` store). The main library stays at v5, so a 1.0.0 HTML can still open it after a 2.0 alpha test.
+> Optional original packages live in a separate `OfflineJwLibrarySources` database (`sources` store). The main library stays at v5, so older HTML builds can still open it.
 
-### 4.1b Experimental 2.0 read path
+### 4.1b Experimental original-package read path
 
 When `sourceReadEnabled()` is on, `showDoc()` calls `sourceDocHtml()`: it opens the original JWPUB from `OfflineJwLibrarySources`, extracts the inner ZIP and SQLite, queries the current document by `DocumentId`, and decrypts it. Bible chapters use `sourceBibleChapterHtml()` against `BibleChapter` / `BibleVerse`. On failure both fall back to parsed data in `bookDocs` / `bibleData`. `sourceDbCache` / `sourceDocCache` are LRU caches; `closeSourceDbs()` releases them on `pagehide`.
 

@@ -11,8 +11,8 @@
 ### 开发环境
 
 - 源码阅读：任意编辑器；
-- 构建：Windows 用 `build.bat`，其他平台用 `node build.mjs`；
-- 不需要 `npm install`，当前没有 npm 依赖；
+- 构建：`node build.mjs`（Windows 也可用 `build.bat`）；
+- 检查：`npm test`（不需要 `npm install`，当前没有 npm 依赖）；
 - 阅读 [ARCHITECTURE.md](docs/dev/ARCHITECTURE.md) 和 [PLUGINS.md](docs/dev/PLUGINS.md) 再动手。
 
 ### 分支与提交
@@ -34,8 +34,7 @@
 ### PR 检查单
 
 - [ ] 描述问题、方案与影响范围；
-- [ ] 本地构建成功，产物可离线打开；
-- [ ] `node --check` 与占位符检查通过；
+- [ ] 本地 `npm run build` 成功，`npm test` 通过，产物可离线打开；
 - [ ] 相关文档同步更新（中英双语）；
 - [ ] 不引入业务网络请求；
 - [ ] 通过 [TESTING.md](docs/dev/TESTING.md) 的相关用例。
@@ -61,8 +60,8 @@ Thanks for considering a contribution to `offline-jwlib`. The project is local-f
 ### Development setup
 
 - Any editor for source reading;
-- Build with `build.bat` on Windows or `node build.mjs` elsewhere;
-- No `npm install` — there are currently no npm dependencies;
+- Build with `node build.mjs` (or `build.bat` on Windows);
+- Check with `npm test` — no `npm install` needed, there are currently no npm dependencies;
 - Read [ARCHITECTURE.md](docs/en/dev/ARCHITECTURE.md) and [PLUGINS.md](docs/en/dev/PLUGINS.md) first.
 
 ### Branches and commits
@@ -84,8 +83,7 @@ Thanks for considering a contribution to `offline-jwlib`. The project is local-f
 ### PR checklist
 
 - [ ] Describe the problem, approach and impact;
-- [ ] Local build succeeds and the artifact opens offline;
-- [ ] `node --check` and placeholder checks pass;
+- [ ] `npm run build` succeeds, `npm test` passes, and the artifact opens offline;
 - [ ] Chinese and English docs updated;
 - [ ] No business network requests introduced;
 - [ ] Relevant [TESTING.md](docs/en/dev/TESTING.md) cases pass.

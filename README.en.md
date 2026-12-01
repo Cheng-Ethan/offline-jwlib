@@ -34,7 +34,7 @@ Read [AGENTS.md](AGENTS.md) first: it defines branches, versions, doc ownership 
 | [Backup format](docs/en/dev/BACKUP_FORMAT.md) | JSON schema, binary packing, ID remapping |
 | [Testing](docs/en/dev/TESTING.md) | Test matrix, samples, acceptance criteria |
 | [Releasing](docs/en/dev/RELEASING.md) | Versioning, release checklist, checksums |
-| [Development plan](docs/en/dev/DEVELOPMENT_PLAN.md) | The 2.10 / 2.11 milestones and sub-release rhythm |
+| [Development plan](docs/en/dev/DEVELOPMENT_PLAN.md) | The 3.0 / 4.0 milestones and sub-release rhythm |
 | [Design specs](docs/superpowers/specs/) | Archived design decisions |
 
 Additional docs: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Changelog](CHANGELOG.md)

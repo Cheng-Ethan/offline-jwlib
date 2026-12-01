@@ -16,13 +16,17 @@
 说明：
 
 - JSZip 头信息见 `src/vendor/jszip.js:2-11`，其中声明 dual licence（MIT/GPLv3）并说明其使用 pako（MIT）。
-- `src/index.template.html:167` 对 sql.js 的描述为 “1.15.0 inline build; recovered from the uploaded PDF and runtime-validated”。bundle 本身没有可机器读取的版本标记；发布前建议核实来源、许可证全文与哈希。
-- pako bundle 未包含明确版本号，建议后续补齐版本台账与哈希。
+- `src/index.template.html:167` 对 sql.js 的描述为 “1.15.0 inline build; recovered from the uploaded PDF and runtime-validated”。bundle 本身没有可机器读取的版本标记。
+- pako bundle 未包含明确版本号。
+- 内嵌文件 SHA-256：
+  - `src/vendor/jszip.js`：`a67fe933b7b365f6b4d976637caf066e0a869db47143b7f7e04235e054f524be`
+  - `src/vendor/pako.js`：`bf19270bfa96ba04d20cf8e638cb116857d608bed006088a6872fad076e92404`
+  - `src/vendor/sql-wasm.js`：`c257e728983d409f427afcff88fca84800f52415dc404137cb2ea8305abdfc80`
 - 各上游许可证全文请访问上表来源。若你分发本产物，请保留本声明与对应许可证。
 
-### 待办
+### 发布前核对
 
-见 [DEVELOPMENT_PLAN.md](docs/dev/DEVELOPMENT_PLAN.md) P1-3：记录每个 vendor 的精确版本、许可证全文、来源 URL、SHA-256 与更新时间。
+升级 vendor 时重新记录版本、来源 URL 与 SHA-256；如无法确认版本，至少在发布说明中保留哈希。
 
 ---
 
@@ -40,10 +44,14 @@ The project source is licensed under [MIT](LICENSE). The following libraries are
 Notes:
 
 - The JSZip header at `src/vendor/jszip.js:2-11` declares dual licensing (MIT/GPLv3) and notes its use of pako (MIT).
-- `src/index.template.html:167` describes sql.js as a "1.15.0 inline build; recovered from the uploaded PDF and runtime-validated". The bundle has no machine-readable version marker; verify provenance, licence text and hashes before release.
-- The pako bundle does not expose a clear version; complete the ledger later.
+- `src/index.template.html:167` describes sql.js as a "1.15.0 inline build; recovered from the uploaded PDF and runtime-validated". The bundle has no machine-readable version marker.
+- The pako bundle does not expose a clear version.
+- Inlined file SHA-256:
+  - `src/vendor/jszip.js`: `a67fe933b7b365f6b4d976637caf066e0a869db47143b7f7e04235e054f524be`
+  - `src/vendor/pako.js`: `bf19270bfa96ba04d20cf8e638cb116857d608bed006088a6872fad076e92404`
+  - `src/vendor/sql-wasm.js`: `c257e728983d409f427afcff88fca84800f52415dc404137cb2ea8305abdfc80`
 - Full upstream licence texts are available at the source URLs above. If you redistribute the artifact, preserve this notice and the applicable licences.
 
-### TODO
+### Release check
 
-See [DEVELOPMENT_PLAN.md](docs/en/dev/DEVELOPMENT_PLAN.md) P1-3: record exact version, licence text, source URL, SHA-256 and updated-at for every vendor file.
+When a vendor file is upgraded, record its version, source URL and new SHA-256. If the version cannot be confirmed, keep at least the hash in the release notes.

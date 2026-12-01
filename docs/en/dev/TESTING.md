@@ -4,7 +4,7 @@
 
 ## 1. Current state
 
-There is **no automated test framework** yet (no `package.json`, no test scripts). [`验证记录.md`](../../../验证记录.md) is a one-off 0.4.0-era record, not a repeatable suite. Building a test system is a P1 item in the development plan.
+There is a minimal automated check, `tests/build-check.mjs`, run by `npm test`; it covers the version, module concatenation, template placeholders and main/`dist` hash equality. **There is no browser E2E suite yet**; [`验证记录.md`](../../../验证记录.md) is a one-off 0.4.0-era record, not a repeatable suite.
 
 ## 2. Existing validation (historical record)
 
@@ -81,7 +81,7 @@ Prepare at least:
 
 1. `<script>`, `onerror` and `javascript:` URLs in article HTML are removed;
 2. remote `<img>` / `<link>` / CSS `url()` are stripped;
-3. `titleRich` / `subtitleRich` injection test (known P0 risk);
+3. `titleRich` / `subtitleRich` injection test (known risk, needs regression);
 4. highlight-colour style injection test;
 5. damaged ZIP does not hang or crash.
 
@@ -100,16 +100,16 @@ Prepare at least:
 - The built artifact works offline end-to-end: import → read → annotate → backup → restore;
 - no business requests in the network panel;
 - one full pass on desktop and one on Sitecase hardware;
-- every known P0 security issue has a passing regression test;
+- every known security issue has a passing regression test;
 - version, CHANGELOG, README and release artifacts agree.
 
 ## 7. Suggested next steps
 
-Create a minimal runnable suite under `tests/`:
+`tests/build-check.mjs` is in place. Add, in order:
 
-1. `tests/build-check.mjs`: placeholders, version, `node --check`, artifact hashes;
-2. `tests/sanitizer.spec.*`: verify `cleanHtml()` with jsdom/happy-dom;
-3. `tests/backup-format.spec.*`: packing/unpacking and ID remapping (pure functions runnable in Node);
-4. browser E2E via Playwright later in P1.
+1. `tests/sanitizer.spec.*`: verify `cleanHtml()` with jsdom/happy-dom;
+2. `tests/backup-format.spec.*`: packing/unpacking, ID remapping, v1/v2 compatibility;
+3. 3.0 official-backup fixtures, mapping coverage and round-trip tests;
+4. browser E2E via Playwright in a later release.
 
 See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).

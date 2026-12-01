@@ -21,7 +21,7 @@
 ```json
 {
   "format": "offline-library-notes-v1",
-  "appVersion": "2.5.0",
+  "appVersion": "2.9.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "notes": [],
   "tags": [],
@@ -38,7 +38,7 @@
 ```json
 {
   "format": "offline-library-library-v2",
-  "appVersion": "2.5.0",
+  "appVersion": "2.9.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "books": [ "<packed book>" ],
   "notes": [ "<packed notes>" ],
@@ -56,7 +56,7 @@
 
 `system` 保存非派生的系统记录（主要是 `readerPanelCache`，即各栏目当前文章、返回历史和段落位置）；`canonicalAnchorsV1`、迁移标记等派生记录不写入，恢复后重建。`localStorage` 保存所有 `offlineLibrary*` 键，包括界面语言、内容语言、拼音、侧栏/目录状态、语言包、搜索历史/所选出版物、圣经顺序、保留原始包和 source-first 设置。恢复时会写回并立即应用。
 
-### 3.0 原始包
+### 原始包（可选）
 
 v2 在每本 `book` 上增加可选字段 `__source`，内容为 `OfflineJwLibrarySources` 中该书的记录（`name`、`size`、`jwpub` Blob 或旧版 `innerZip` / `manifestBytes` / `db` / `files`）。导出时：
 

@@ -52,6 +52,8 @@
 
 判断“分量”看三件事：用户是否感知、是否改变日常操作、是否动到数据/存储/兼容性。三条都不沾的，不升版本。
 
+例外：用户可以指定产品里程碑使用 major 号（如 `3.0.0` 笔记兼容、`4.0.0` 音视频）。即使没有破坏性变更，也按用户决定执行，并在 `CHANGELOG.md` 说明这是产品节点而不是兼容性破坏。
+
 版本信息（`CHANGELOG.md` 与应用内更新提示）只写用户升级前需要知道的：
 
 - 新能力、交互变化、隐私/安全、兼容性或数据迁移、明显性能变化；
@@ -107,7 +109,7 @@
 - Initial baseline is **0.13.0**; the current version is `appVersion` in `project.json`.
 - `develop` is the development stream; `master` is published periodically by the user; `main` is only an upstream reference.
 - User docs live in `docs/user/`; developer docs in `docs/dev/`; both have English mirrors. Every user-visible change must update `CHANGELOG.md` and the relevant docs in both languages.
-- Version rules: judge impact before bumping — major for breaking changes, minor for a capability or architecture change users can notice, patch for non-breaking maintenance, **no bump for pure bug fixes**. Bump once per group of changes. Version notes only carry what users need before upgrading (new capabilities, interaction/security/compatibility/performance changes), grouped by theme; refactors, pure fixes and build/docs work belong in commit messages. `project.json` → version constant → CHANGELOG → READMEs must stay in sync.
+- Version rules: judge impact before bumping — major for breaking changes, minor for a capability or architecture change users can notice, patch for non-breaking maintenance, **no bump for pure bug fixes**. Bump once per group of changes. Version notes only carry what users need before upgrading (new capabilities, interaction/security/compatibility/performance changes), grouped by theme; refactors, pure fixes and build/docs work belong in commit messages. `project.json` → version constant → CHANGELOG → READMEs must stay in sync. **Exception:** the user may assign a product milestone a major number (e.g. `3.0.0` notes compatibility, `4.0.0` audio/video) even when nothing breaks; follow that decision and note in `CHANGELOG.md` that it is a product milestone, not a compatibility break.
 - Language JSON is **user language pack (plugin v0)** — a data-only extension, not a code plugin API.
 - Never commit personal JWPUB samples/backups or secrets. Report vulnerabilities privately per `SECURITY.md`.
 - Commit to `develop`; never force-push; agents do not push `master`.

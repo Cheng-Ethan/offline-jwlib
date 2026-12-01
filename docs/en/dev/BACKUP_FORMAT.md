@@ -21,7 +21,7 @@ Exports are `application/json`. The full backup filename is fixed to `offline-li
 ```json
 {
   "format": "offline-library-notes-v1",
-  "appVersion": "2.5.0",
+  "appVersion": "2.9.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "notes": [],
   "tags": [],
@@ -38,7 +38,7 @@ Top-level structure (streamed by `backupLibrary()`):
 ```json
 {
   "format": "offline-library-library-v2",
-  "appVersion": "2.5.0",
+  "appVersion": "2.9.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "books": [ "<packed book>" ],
   "notes": [ "<packed notes>" ],
@@ -56,7 +56,7 @@ Each `book` comes from `loadBook(id, { assets: true, skipExtractAssets: true })`
 
 `system` stores non-derived system records (mainly `readerPanelCache`: per-section current article, back history and paragraph position); derived records such as `canonicalAnchorsV1` and migration flags are omitted and rebuilt after restore. `localStorage` stores every `offlineLibrary*` key: UI language, content language, pronunciation, sidebar/TOC state, language packs, search history/selected books, Bible order, source retention and source-first settings. Restore writes them back and applies them immediately.
 
-### 3.0 Original packages
+### Original packages (optional)
 
 v2 adds an optional `__source` field to each `book`, holding the `OfflineJwLibrarySources` record for that book (`name`, `size`, `jwpub` Blob or the legacy `innerZip` / `manifestBytes` / `db` / `files`). On export:
 

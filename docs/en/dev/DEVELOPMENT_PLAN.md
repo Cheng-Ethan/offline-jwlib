@@ -4,10 +4,10 @@
 
 > Current baseline: **2.9.0**. Only two milestones are planned next:
 >
-> - **Milestone A**: personal notes import/export with JW Library backup compatibility (target `2.10.0`)
-> - **Milestone B**: audio and video import (target `2.11.0`)
+> - **Milestone A**: personal notes import/export with JW Library backup compatibility (target `3.0.0`)
+> - **Milestone B**: audio and video import (target `4.0.0`)
 >
-> Everything else waits for the sub-releases after these two milestones. Under the [AGENTS.md](../../../AGENTS.md) version rules both are **minor** releases; `major` is reserved for changes that break old data, backups or callers.
+> Everything else waits for the sub-releases after these two milestones. These numbers are a product decision: `3.0.0` is the notes-compatibility milestone and `4.0.0` the media milestone. They mark product milestones, not breaking changes; old data and backups must still work.
 
 ---
 
@@ -32,11 +32,11 @@
 
 | Version | Content | Exit condition |
 |---|---|---|
-| `2.10.0` | Milestone A: official notes import, merge, official-format export | Single-base import/export passes an on-device restore |
-| `2.10.x` | A fixes and small improvements; multi-base merge if it does not land in 2.10.0 | No new data format |
-| `2.11.0` | Milestone B: audio/video import, playback, management | On-device import → play → reopen → backup/restore loop passes |
-| `2.11.x` | B fixes and small improvements | Same |
-| `2.12+` | Regular work after the two milestones | Minor only for new capabilities, otherwise patch |
+| `3.0.0` | Milestone A: official notes import, merge, official-format export | Single-base import/export passes an on-device restore |
+| `3.0.x` | A fixes and small improvements; multi-base merge if it does not land in 3.0.0 | No new data format |
+| `4.0.0` | Milestone B: audio/video import, playback, management | On-device import → play → reopen → backup/restore loop passes |
+| `4.0.x` | B fixes and small improvements | Same |
+| `4.1+` | Regular work after the two milestones | Minor only for new capabilities, otherwise patch |
 
 **Bump once per milestone.** Fixes accumulated during the work stay in the working tree or in patch commits until release. Pure fixes do not bump; docs/build-only changes do not bump either.
 
@@ -50,7 +50,7 @@ Do not start B's storage migration until A's export has passed an on-device rest
 
 ---
 
-## 2. Milestone A: personal notes and JW Library compatibility (2.10.0)
+## 2. Milestone A: personal notes and JW Library compatibility (3.0.0)
 
 ### Goals
 
@@ -101,7 +101,7 @@ Do not start B's storage migration until A's export has passed an on-device rest
 
 ---
 
-## 3. Milestone B: audio and video import (2.11.0)
+## 3. Milestone B: audio and video import (4.0.0)
 
 ### Goals
 
@@ -145,9 +145,9 @@ Import local audio/video into the offline library and browse, play, resume, back
 
 ## 4. Sub-releases and later work
 
-- `2.10.x`: A mapping fixes, conflict UI, performance, docs; no backup-format change.
-- `2.11.x`: B codec support, player details, quota and cleanup.
-- `2.12+`, after both milestones:
+- `3.0.x`: A mapping fixes, conflict UI, performance, docs; no backup-format change.
+- `4.0.x`: B codec support, player details, quota and cleanup.
+- `4.1+`, after both milestones:
   - note search and bulk tidy-up;
   - Markdown / CSV / XLSX export;
   - plugin API (classifiers, themes, language packs);
@@ -180,7 +180,7 @@ Every milestone release must pass:
 1. Official base: encrypted persistence, or re-select the file at every export? (privacy vs disk use)
 2. Unanchored notes: export them as official independent notes — acceptable?
 3. Deletion policy: additive by default — acceptable?
-4. Multi-device: must A5 land in `2.10.0`, or may `2.10.x` finish it?
+4. Multi-device: must A5 land in `3.0.0`, or may `3.0.x` finish it?
 
 ### Milestone B
 

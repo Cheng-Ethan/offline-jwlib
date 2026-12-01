@@ -4,7 +4,7 @@
 
 ## 1. 当前状态
 
-目前仓库**没有自动化测试框架**（无 `package.json`、无 test 脚本）。现有 [`验证记录.md`](../../验证记录.md) 是一次性的 0.4.0 时期记录，不能替代可重复测试。建立测试体系是开发计划 P1 的重点。
+仓库已有一个最小自动化检查 `tests/build-check.mjs`，用 `npm test` 运行，覆盖版本号、模块拼接、模板占位符、主产物与 `dist/` 哈希一致。**还没有浏览器端自动化测试**；[`验证记录.md`](../../验证记录.md) 是一次性的 0.4.0 时期记录，不能替代可重复测试。
 
 ## 2. 已有验证（来自历史记录）
 
@@ -81,7 +81,7 @@
 
 1. 正文 `<script>`、`onerror`、`javascript:` URL 被清除；
 2. 远程 `<img>` / `<link>` / CSS `url()` 被剥离；
-3. `titleRich` / `subtitleRich` 注入测试（当前已知风险，见 P0）；
+3. `titleRich` / `subtitleRich` 注入测试（已知风险，需回归）；
 4. 高亮颜色样式注入测试；
 5. 损坏 ZIP 不导致无限循环或崩溃。
 
@@ -100,16 +100,16 @@
 - 构建产物可离线打开并完成端到端导入→阅读→标注→备份→恢复；
 - 测试环境网络面板中无业务请求；
 - 桌面与 Sitecase 真机各完成一轮完整流程；
-- 所有已知 P0 安全问题有回归用例并通过；
+- 所有已知安全问题有回归用例并通过；
 - 版本号、CHANGELOG、README、发布产物一致。
 
 ## 7. 建议的下一步
 
-先在 `tests/` 下建立可运行的最小套件：
+`tests/build-check.mjs` 已建立。接下来按优先级补：
 
-1. `tests/build-check.mjs`：占位符、版本、`node --check`、产物哈希；
-2. `tests/sanitizer.spec.*`：用 jsdom/happy-dom 验证 `cleanHtml()`；
-3. `tests/backup-format.spec.*`：验证打包/解包与 ID 重映射（纯函数可 Node 运行）；
-4. 浏览器端到端脚本（Playwright）留到 P1 后期引入。
+1. `tests/sanitizer.spec.*`：用 jsdom/happy-dom 验证 `cleanHtml()`；
+2. `tests/backup-format.spec.*`：验证打包/解包、ID 重映射、v1/v2 兼容；
+3. 3.0 的官方备份夹具与映射覆盖率、往返测试；
+4. 浏览器端到端脚本（Playwright）留到后续版本。
 
 详见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。

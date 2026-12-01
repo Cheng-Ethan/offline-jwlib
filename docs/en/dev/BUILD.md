@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
 node build.mjs
 ```
 
-Same replacements, but **no rollback copy** and no `_cf` variant. Add that step before release (see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), P1-2).
+Same replacements, but **no rollback copy** and no `_cf` variant. Keep the previous artifact yourself or use `build.ps1` before release.
 
 ## 3. Build inputs
 
@@ -48,7 +48,7 @@ Key `project.json` fields:
 
 | Field | Current value | Meaning |
 |---|---|---|
-| `appVersion` | `2.5.0` | Current version; HTML meta and runtime `APP_VERSION` |
+| `appVersion` | `2.9.0` | Current version; HTML meta and runtime `APP_VERSION` |
 | `moduleApiVersion` | `1` | Module API version check |
 | `indexedDbName` | `OfflineJwLibrary` | Keep stable across upgrades |
 | `indexedDbVersion` | `5` | Database version (original packages use a separate database) |
@@ -71,7 +71,7 @@ Placeholders in `src/index.template.html`:
 
 - `offline_library.html`: standard root artifact.
 - `dist/offline_library.html`: release copy, identical to root.
-- `offline_library_cf.html` / `dist/offline_library_cf.html`: **undocumented legacy side branch**, no longer produced; differs in daily-text detection. Exclude from releases; see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), P0-5.
+- `offline_library_cf.html` / `dist/offline_library_cf.html`: a legacy side branch, **removed from the repository**; the current build does not produce it. Do not reintroduce it in a release.
 - `rollback/*.html`: created only by `build.ps1`.
 
 ## 5. Version sync
@@ -97,9 +97,9 @@ git remote set-url origin git@github.com:Cheng-Ethan/offline-jwlib.git
 
 Branch rules in [AGENTS.md](../../../AGENTS.md): commits go to `develop`; `master` is published periodically by the user; agents do not push `master` directly.
 
-### Local workspace history
+### Workspace and remote
 
-The current workspace was initialised from all `main` files fetched via the GitHub API as a single commit. Contents match the remote, but remote commit history is absent. Reattach to `origin/main` per [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), P0-6, once the network allows. Do not force-push before that.
+The repository is connected to `origin` (`Cheng-Ethan/offline-jwlib`), and `develop` / `master` push normally. Never force-push; see [AGENTS.md](../../../AGENTS.md) for branch rules.
 
 ## 7. Build checklist
 
@@ -107,7 +107,7 @@ The current workspace was initialised from all `main` files fetched via the GitH
 - [ ] concatenated modules pass `node --check`;
 - [ ] no unresolved `@@...@@` placeholders;
 - [ ] root and `dist/` HTML hashes match;
-- [ ] `_cf` files explicitly excluded or documented;
+- [ ] no legacy `_cf` artifact reintroduced;
 - [ ] SHA-256 checksums generated.
 
 Full release flow: [RELEASING.md](RELEASING.md).

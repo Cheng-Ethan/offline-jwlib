@@ -4,11 +4,13 @@
 
 ## 1. Versioning
 
-Use `major.minor.patch` (currently `2.5.0`):
+Use `major.minor.patch` (currently `2.9.0`):
 
 - `patch`: fixes, docs, build scripts;
 - `minor`: new features, extension points, backward-compatible backup fields;
 - `major`: breaking changes to backup format, module API or data structures.
+
+Exception: the user may designate a product milestone with a major number (e.g. `3.0.0` notes compatibility, `4.0.0` audio/video). Such a release is a product milestone, not a compatibility break; say so in the CHANGELOG.
 
 `appVersion` in `project.json` is the single source of truth. Keep in sync:
 

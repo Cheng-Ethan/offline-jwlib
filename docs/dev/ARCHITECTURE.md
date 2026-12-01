@@ -85,9 +85,9 @@ applyI18n()
 
 > 分类实际位于 `categories` store；上表中的重复项仅表示它在 UI/元数据中都有体现。
 >
-> 可选的原始包保存在独立数据库 `OfflineJwLibrarySources` 的 `sources` store，不改变主库版本；测试 2.0 后 1.0.0 仍能打开现有图书馆。
+> 可选的原始包保存在独立数据库 `OfflineJwLibrarySources` 的 `sources` store，不改变主库版本；旧版 HTML 仍可打开现有主库。
 
-### 4.1b 2.0 实验读取路径
+### 4.1b 原始包读取路径（实验）
 
 `sourceReadEnabled()` 开启后，`showDoc()` 调用 `sourceDocHtml()`：从 `OfflineJwLibrarySources` 取出原始 JWPUB，解出内层 ZIP 和 SQLite，按 `DocumentId` 查询并解密当前文档；圣经章节由 `sourceBibleChapterHtml()` 查询 `BibleChapter` / `BibleVerse`；失败时回退到 `bookDocs` / `bibleData` 的解析数据。`sourceDbCache` / `sourceDocCache` 做 LRU，`pagehide` 时 `closeSourceDbs()` 释放。
 
