@@ -7,7 +7,7 @@ function buildToc(){
     const bookNum=item.group?bibleTocBookNumber(item.title):0;
     if(bookNum)el.classList.add('toc-book-link');
     const activate=()=>{
-      if(!item.group){const ix=currentBook.docs.findIndex(d=>d.id===item.docId);if(ix>=0){pushReaderHistory(historyTab());currentIndex=ix;showDoc();buildToc();$('drawer').style.display='none'}}
+      if(!item.group){const ix=currentBook.docs.findIndex(d=>d.id===item.docId);if(ix>=0){pushReaderHistory(historyTab());if(ix!==currentIndex)pushReaderUpToc();currentIndex=ix;showDoc();buildToc();$('drawer').style.display='none'}}
       else if(bookNum)openBibleBookFromToc(bookNum);
     };
     if(!item.group||bookNum)el.onclick=activate;
@@ -164,13 +164,89 @@ $('importConfirm').onclick=async()=>{
  closeImportDialog();
  await importFiles(chosen.map(x=>x.file),{overwriteNames});
 };
-document.querySelectorAll('#libraryTabs button').forEach(btn=>btn.onclick=()=>setLibraryTab(btn.dataset.tab));
+function readerUpTab(){return readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||'home'))}
+function readerUpSectionSnapshot(tab,extra={}){
+  const target=tab||'home';
+  return {
+    type:'section',tab:target,
+    categoryTrail:categoryTrail.slice(),
+    bibleSelectedBook:extra.bibleSelectedBook!==undefined?extra.bibleSelectedBook:bibleSelectedBook,
+    bibleSection:extra.bibleSection||bibleSection,
+    scrollTop:Number(navScroll[target]||0)
+  };
+}
+function resetReaderUpStack(tab,extra){
+  if(readerUpRestoring)return;
+  readerUpStack=[readerUpSectionSnapshot(tab,extra)];
+}
+function pushReaderUpView(){
+  if(readerUpRestoring||!currentBook)return;
+  const doc=currentBook.docs&&currentBook.docs[currentIndex];
+  if(!doc)return;
+  readerUpStack.push({
+    type:'reader',tab:readerUpTab(),bookId:currentBook.id,docId:doc.id,
+    scrollTop:Number($('readerBody').scrollTop||0),anchor:readerVisiblePid(),
+    linkPanel:captureLinkPanelSnapshot()
+  });
+}
+function pushReaderUpToc(){
+  if(readerUpRestoring||!currentBook)return;
+  const top=readerUpStack[readerUpStack.length-1];
+  if(top&&top.type==='toc')return;
+  readerUpStack.push({type:'toc',tab:readerUpTab(),bookId:currentBook.id});
+}
+function showReaderTocLevel(){
+  closeReaderToolsMenu();
+  if(window.innerWidth<1100){rememberPanelFocus($('drawer'));$('drawer').style.display='block';setTimeout(()=>focusSafely($('closeDrawer')),0)}
+  else if(tocHidden){tocHidden=false;try{localStorage.setItem('offlineLibraryTocHidden','0')}catch(e){};applyTocState()}
+}
+async function restoreReaderUpView(snap){
+  if(!snap||!snap.bookId||!snap.docId)return false;
+  readerUpRestoring=true;
+  try{
+    const ok=await openReaderSnapshot({bookId:snap.bookId,docId:snap.docId,scrollTop:snap.scrollTop,anchor:snap.anchor},snap.tab);
+    if(!ok)return false;
+    restoreReaderPosition(snap,snap.tab);
+    if(snap.linkPanel)setTimeout(()=>restoreLinkPanelSnapshot(snap.linkPanel),0);
+    return true;
+  }finally{readerUpRestoring=false}
+}
+async function readerUpExitToSection(snap){
+  readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+  clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);
+  $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+  if(snap.tab==='bible'){bibleSelectedBook=snap.bibleSelectedBook!==undefined?snap.bibleSelectedBook:null;bibleSection=snap.bibleSection||'正文'}
+  categoryTrail=Array.isArray(snap.categoryTrail)?snap.categoryTrail.slice():[];
+  readerUpStack=[];
+  try{delete sectionViews[snap.tab]}catch(e){}
+  clearReaderHistory(snap.tab);
+  await setPrimaryNav(snap.tab||'home',{skipRestore:true,forceRender:true});
+  if(snap.scrollTop)setTimeout(()=>{try{window.scrollTo(0,Number(snap.scrollTop)||0)}catch(e){}},0);
+}
+$('readerUpBtn').onclick=async()=>{
+  if($('reader').style.display!=='block')return;
+  hideVerseActions();cancelReaderPositionRestore();tabEpoch++;
+  if(currentBook&&!bibleMode&&currentIndex>=0){const hd=currentBook.docs[currentIndex];if(hd)await recordHistory(currentBook,hd,$('readerBody').scrollTop)}
+  closeLinkPopover();
+  while(readerUpStack.length){
+    const snap=readerUpStack.pop();
+    if(snap.type==='toc'){showReaderTocLevel();return}
+    if(snap.type==='reader'){
+      const cur=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
+      if(cur&&String(currentBook.id)===String(snap.bookId)&&String(cur.id)===String(snap.docId))continue;
+      if(await restoreReaderUpView(snap))return;
+      continue;
+    }
+    if(snap.type==='section'){await readerUpExitToSection(snap);return}
+  }
+  await readerUpExitToSection(readerUpSectionSnapshot(readerUpTab()));
+};
 $('backBtn').onclick=async()=>{
  hideVerseActions();closeLinkPopover();cancelReaderPositionRestore();tabEpoch++;
  if(readerSearchReturn){
    const state=readerSearchReturn;readerSearchReturn=null;
    const tab=state.tab||primarySection||'library';
-   readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;
+   readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerUpStack=[];
    clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
    setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    try{delete sectionViews[tab]}catch(e){}
@@ -203,7 +279,7 @@ $('backBtn').onclick=async()=>{
  }
  if(bibleMode&&bibleReturn){const r=bibleReturn;bibleMode=false;bibleReturn=null;setBibleToolbar(false);const b=await loadBook(r.bookId);if(b){await openDocInBook(b,r.docId||b.docs[0]?.id);return;}}
  const ret=readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||readerReturnSection));
- readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+ readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;readerUpStack=[];
  clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
  if(ret){
    // Leaving the reader with the back arrow means this tab's current page is
@@ -269,7 +345,7 @@ function readerNext(){
     const d=currentBook.docs[currentIndex],m=/^bible-(\d+)-(\d+)$/.exec(String(d&&d.id));if(!m)return;
     let b=Number(m[1]),c=Number(m[2])+1;const max=bibleChapterMax(b);
     if(c>max){b++;c=1;if(b>66)return}
-    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible');return;
+    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible',{skipUp:true});return;
   }
   if(currentIndex<currentBook.docs.length-1){pushReaderHistory(historyTab());currentIndex++;showDoc();buildToc()}
 }
@@ -279,7 +355,7 @@ function readerPrev(){
     const d=currentBook.docs[currentIndex],m=/^bible-(\d+)-(\d+)$/.exec(String(d&&d.id));if(!m)return;
     let b=Number(m[1]),c=Number(m[2])-1;
     if(c<1){b--;if(b<1)return;c=bibleChapterMax(b)}
-    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible');return;
+    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible',{skipUp:true});return;
   }
   if(currentIndex>0){pushReaderHistory(historyTab());currentIndex--;showDoc();buildToc()}
 }
@@ -339,7 +415,7 @@ $('readerMoreBtn').onclick=e=>{e.stopPropagation();toggleReaderToolsMenu()};
 $('readerReimportBtn').onclick=()=>{closeReaderToolsMenu();if(currentBook)updatePublication(currentBook)};
 $('readerShareBtn').onclick=()=>{closeReaderToolsMenu();if(currentBook)openShareMenu(currentBook,$('readerMoreBtn'))};
 function decorateReaderTools(){
-  const map={tocBtn:'list',readerSearchBtn:'search',prevBtn:'swipeLeft',nextBtn:'swipeRight',bookmarkBtn:'starOn',noteBtn:'note',readerLangBtn:'language',pronunciationBtn:'language',fontDown:'minus',fontUp:'plus',readerReimportBtn:'download',readerShareBtn:'upload'};
+  const map={readerSearchBtn:'search',prevBtn:'swipeLeft',nextBtn:'swipeRight',bookmarkBtn:'starOn',noteBtn:'note',readerLangBtn:'language',pronunciationBtn:'language',fontDown:'minus',fontUp:'plus',readerReimportBtn:'download',readerShareBtn:'upload'};
   for(const [id,icon] of Object.entries(map)){
     const b=$(id);if(!b||b.querySelector('.btn-icon'))continue;
     const s=document.createElement('span');s.className='btn-icon';s.innerHTML=svgIcon(icon,18);
@@ -347,7 +423,7 @@ function decorateReaderTools(){
   }
 }
 setTimeout(decorateReaderTools,0);
-$('readerToolsMenu').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#readerLangBtn,#tocBtn,#readerSearchBtn,#noteBtn'))closeReaderToolsMenu()});
+$('readerToolsMenu').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#readerLangBtn,#readerSearchBtn,#noteBtn'))closeReaderToolsMenu()});
 document.addEventListener('click',e=>{
   const menu=$('readerToolsMenu');
   if(!menu||!menu.classList.contains('show'))return;

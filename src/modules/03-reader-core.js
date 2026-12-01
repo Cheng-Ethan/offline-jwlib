@@ -1,10 +1,11 @@
 async function openBookCore(id){
   const epoch=tabEpoch;
   const readerWasOpen=$('reader').style.display==='block';
-  if(readerWasOpen&&!readerHistoryRestoring)pushReaderHistory(historyTab());
+  if(readerWasOpen&&!readerHistoryRestoring&&!readerUpRestoring)pushReaderHistory(historyTab());
   readerReturnSection=null;
   readerReturnTarget=null;
   const origin=readerWasOpen?(readerSessionTab||readerOriginSection||primarySection):primarySection;
+  if(readerWasOpen)pushReaderUpView();else resetReaderUpStack(origin||primarySection||'home');
   readerOriginSection=origin||null;
   readerSessionTab=origin||'home';
   if(currentBook&&currentBook.id!==id)clearUrls();
@@ -70,17 +71,20 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   // A link followed inside the reader belongs to the tab that is currently
   // reading, even if primarySection was changed by an earlier navigation.
   const origin=returnSection||(readerWasOpen?(readerSessionTab||readerOriginSection):null)||primarySection||'study';
-  if(readerWasOpen&&!readerHistoryRestoring&&origin===historyTab())pushReaderHistory(origin);
+  if(readerWasOpen&&!readerHistoryRestoring&&!readerUpRestoring&&origin===historyTab())pushReaderHistory(origin);
   readerReturnSection=returnSection||null;
   readerReturnTarget=null;
   readerOriginSection=origin;
   readerSessionTab=origin;
   if(book&&currentBook&&currentBook.id!==book.id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   if(!book||book.id===undefined)return false;
   const bibleMatch=String(docId).match(/^bible-(\d+)-(\d+)$/);
   if(bibleMatch){return await openBibleChapterReader(book.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,origin)===true;}
+  const prevDoc=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
+  const sameView=readerWasOpen&&prevDoc&&String(currentBook.id)===String(book.id)&&String(prevDoc.id)===String(docId);
+  if(!sameView){if(readerWasOpen)pushReaderUpView();else resetReaderUpStack(origin||primarySection||'home')}
+  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   if(!Array.isArray(book.docs)){const full=await loadBook(book.id);if(!full||epoch!==tabEpoch)return false;book=full;}
   if(epoch!==tabEpoch)return false;
   currentBook=book;currentIndex=currentBook.docs.findIndex(d=>normId(d.id)===normId(docId));
@@ -257,7 +261,7 @@ async function switchReaderLanguage(sibling){
   if(!currentBook||!sibling)return;
   const doc=currentBook.docs[currentIndex],pid=readerVisiblePid();
   const bibleMatch=String(doc&&doc.id||'').match(/^bible-(\d+)-(\d+)$/);
-  if(bibleMatch){closeReaderLangMenu();await openBibleChapterReader(sibling.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,readerSessionTab||readerOriginSection||primarySection||'bible');return}
+  if(bibleMatch){closeReaderLangMenu();readerUpRestoring=true;try{await openBibleChapterReader(sibling.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,readerSessionTab||readerOriginSection||primarySection||'bible',{skipUp:true})}finally{readerUpRestoring=false}return}
   const full=await loadBook(sibling.id);
   if(!full){say(t('语言版本'),t('找不到该出版物的数据。'));return}
   let target=null;
@@ -272,7 +276,7 @@ async function switchReaderLanguage(sibling){
   if(!target){say(t('语言版本'),t('找不到对应的文章。'));return}
   if(categoryPath(currentBook)[0]==='daily'||categoryPath(full)[0]==='daily')rememberDailyBook(full.id);
   closeReaderLangMenu();
-  await openDocInBook(full,target.id,pid||'',readerReturnSection);
+  readerUpRestoring=true;try{await openDocInBook(full,target.id,pid||'',readerReturnSection)}finally{readerUpRestoring=false}
 }
 async function restoreSectionViewCore(tab){
   const epoch=tabEpoch;
@@ -384,6 +388,37 @@ function closeLinkPopover(restore=true){
   if(pop){pop.style.display='none';if(restore)restorePanelFocus(pop)}
   const popBody=$('linkPopoverBody');if(popBody)popBody.innerHTML='';
   const sideBody=$('readerSidePanelBody');if(sideBody)sideBody.innerHTML='';
+}
+// Snapshot the link window so the bottom-right "return to source" button can
+// put the reader back exactly where the link was opened, including an open
+// popover/side panel. The HTML is already sanitised and click handling is
+// delegated on the panel body, so re-inserting it keeps links working.
+function captureLinkPanelSnapshot(){
+  if(!linkPanelOpen())return null;
+  if(linkPanelDocked()){
+    const t=$('readerSidePanelTitle'),b=$('readerSidePanelBody');
+    if(!b)return null;
+    return {docked:true,title:t?t.textContent:t('链接内容'),html:b.innerHTML,scrollTop:Number(b.scrollTop||0)};
+  }
+  const e=topLinkPopover();if(!e)return null;
+  const r=e.root.getBoundingClientRect();
+  return {docked:false,title:e.titleEl?e.titleEl.textContent:t('链接内容'),html:e.bodyEl?e.bodyEl.innerHTML:'',scrollTop:Number(e.bodyEl&&e.bodyEl.scrollTop||0),rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+}
+function restoreLinkPanelSnapshot(snap){
+  if(!snap)return;
+  closeLinkPopover(false);
+  if(snap.docked){
+    const b=$('readerSidePanelBody');if(!b)return;
+    setLinkPanelTitle(snap.title||t('链接内容'),null,false);
+    b.innerHTML=snap.html||'';b.scrollTop=Number(snap.scrollTop||0);
+    document.body.classList.add('reader-panel-open');
+    return;
+  }
+  const e=ensureLinkPopover();if(!e)return;
+  setLinkPanelTitle(snap.title||t('链接内容'),null,false);
+  e.bodyEl.innerHTML=snap.html||'';e.bodyEl.scrollTop=Number(snap.scrollTop||0);
+  const box=snap.rect?{getBoundingClientRect:()=>snap.rect}:null;
+  e.anchor=box;positionLinkPopover(box,0);
 }
 function positionLinkPopover(anchorEl,index){
   const root=(index!==undefined&&linkPopovers[index]&&linkPopovers[index].root)||$('linkPopover');

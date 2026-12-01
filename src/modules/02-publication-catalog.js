@@ -423,7 +423,7 @@ function activateTabCore(tab,reset,opts={}){
   if(readerOpen){
     const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
     storeReaderView(sourceTab,true);cancelReaderPositionRestore();
-    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;readerUpStack=[];
     // Hide the old tab's article immediately. Keeping it visible while the
     // target tab's article loaded made the old article look like part of the
     // new tab and confused both the back history and the reading position.
@@ -480,7 +480,7 @@ function resetSectionState(tab){
   try{clearReaderHistory(tab)}catch(e){}
   scheduleReaderCacheSave();
   if(tab==='bible'){bibleSelectedBook=null;bibleSection='正文';}
-  else if(tab==='library'){libraryTab='publications';categoryTrail=[];}
+  else if(tab==='library'){categoryTrail=[];}
   else if(tab==='meetings'){meetingBookId=null;meetingWeekDocId=null;meetingsExpanded=true;}
 }
 function closeLangMenu(){const m=document.getElementById('langMenu');if(m)m.remove()}
@@ -542,11 +542,10 @@ async function renderContentLangBar(){
   add(t('全部语言'),'all');
   langs.forEach(item=>add(`${contentLangName(item.lang)} ${item.count}`,item.lang));
 }
-function setLibraryTab(tab){primarySection='library';libraryTab=tab;categoryTrail=[];renderSection().then(()=>window.scrollTo(0,0))}
 function sectionPanel(title,desc,opts={}){
   const box=document.createElement('section');box.className='section-panel';
   const head=document.createElement('div');head.className='section-panel-head';
-  const h=document.createElement('h2');h.textContent=t(title);head.appendChild(h);
+  if(!opts.hideTitle){const h=document.createElement('h2');h.textContent=t(title);head.appendChild(h)}
   const p=document.createElement('p');p.className='sub section-help-text';p.textContent=t(desc||'');
   if(desc&&!opts.showDesc){
     p.style.display='none';
@@ -624,11 +623,14 @@ async function renderMoreDashboard(books){
     try{const removed=await cleanupOrphanedData();const after=await navigator.storage.estimate().catch(()=>null);const freed=before&&after?Math.max(0,Number(before.usage||0)-Number(after.usage||0)):0;say(t('清理完成'),removed?`${t('已清理')} ${removed} ${t('条记录')}${freed?`，${t('释放约')} ${fmtMb(freed)}`:''}`:t('没有发现可清理的数据。'));await renderBooks()}catch(e){say(t('清理失败'),e.message||String(e))}finally{cleanup.disabled=false}
   };settings.appendChild(cleanup);
   const langPack=document.createElement('button');langPack.className='btn secondary';langPack.textContent=t('导入语言包');langPack.onclick=()=>{const f=$('languagePackInput');if(f)f.click()};settings.appendChild(langPack);
-  const diagPanel=sectionPanel(t('系统诊断'),'');
+}
+let diagReturnFocus=null;
+function createSystemDiagnosticsPanel(){
+  const wrap=document.createElement('div');
   const diagBox=document.createElement('div');diagBox.className='status';diagBox.style.cssText='white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto;background:#f6f8f9;border:1px solid #e3e8ea;border-radius:8px;padding:10px;margin:8px 0';
-  diagPanel.appendChild(diagBox);
+  wrap.appendChild(diagBox);
   const diagHint=document.createElement('p');diagHint.className='sub';diagHint.textContent='排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。';
-  diagPanel.appendChild(diagHint);
+  wrap.appendChild(diagHint);
   const diagActions=document.createElement('div');diagActions.className='manage-actions';
   const mkDiagBtn=(label,fn)=>{const b=document.createElement('button');b.className='mini-action';b.textContent=label;b.onclick=fn;return b};
   let lastDiag=null;
@@ -642,9 +644,29 @@ async function renderMoreDashboard(books){
     mkDiagBtn(t('按原始包清理现有书'),async()=>{if(!(await askConfirm(t('按原始包清理现有书'),t('会清空有原始包的书的解析正文、摘录、研究注释和圣经密文，之后从原始包读取。请先备份。继续？'),t('清理'))))return;try{const r=await stripAllSourceBooks();await renderDiag();say(t('清理完成'),`${t('已处理')} ${r.books} ${t('本出版物')}：${t('正文')} ${r.docs} · ${t('辅助')} ${r.aux} · ${t('圣经')} ${r.bible}`)}catch(e){say(t('清理失败'),e.message||String(e))}}),
     mkDiagBtn(t('清理旧版冗余'),async()=>{if(!(await askConfirm(t('清理旧版冗余'),'清理已被新版本取代的旧正文/媒体记录？不会删除当前版本。')))return;try{const n=await cleanOldGenerations();await renderDiag();say(t('清理完成'),`已检查 ${n} 份出版物。`)}catch(e){say(t('清理失败'),e.message||String(e))}})
   );
-  diagPanel.appendChild(diagActions);
+  wrap.appendChild(diagActions);
   renderDiag();
+  return wrap;
 }
+function openSystemDiagnostics(){
+  const m=$('diagModal');if(!m)return;
+  if(m.style.display!=='flex')diagReturnFocus=document.activeElement;
+  const body=$('diagBody');
+  if(body){body.innerHTML='';body.appendChild(createSystemDiagnosticsPanel())}
+  m.style.display='flex';
+  setTimeout(()=>focusSafely($('diagOk')),0);
+}
+function closeSystemDiagnostics(){
+  const m=$('diagModal');if(m)m.style.display='none';
+  restoreFocus(diagReturnFocus);diagReturnFocus=null;
+}
+$('diagClose').onclick=closeSystemDiagnostics;
+$('diagOk').onclick=closeSystemDiagnostics;
+$('diagModal').addEventListener('click',e=>{if(e.target===$('diagModal'))closeSystemDiagnostics()});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const m=$('diagModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeSystemDiagnostics()}
+},true);
 
 let renderQueue=Promise.resolve();
 function showSectionError(e){
@@ -674,12 +696,12 @@ function renderSection(filter){
 }
 async function doRenderSection(filter){
   const all=await allBooks();await loadCustomCategories();
-  const books=all.filter(bookInContentFilter);
+  const books=primarySection==='library'?all:all.filter(bookInContentFilter);
   const q=String(filter!==undefined&&filter!==null?filter:'').trim().toLowerCase();
   const nonLibrary=primarySection!=='library';
   $('sectionDashboard').style.display=nonLibrary?'block':'none';const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display=nonLibrary?'none':'';
   if(nonLibrary){
-    $('sectionDashboard').innerHTML='';$('libraryTabs').style.display='none';try{$('contentLangBar').style.display='none'}catch(e){}
+    $('sectionDashboard').innerHTML='';try{$('contentLangBar').style.display='none'}catch(e){}
     $('importToolbar').style.display='none';
     $('categories').innerHTML='';$('books').innerHTML='';$('breadcrumbs').style.display='none';
     $('empty').style.display='none';$('count').textContent='';$('listHeading').textContent='';
@@ -697,20 +719,21 @@ async function renderLibrary(books,q){
   books=books.filter(b=>{try{categoryPath(b);estimateBookSize(b);return true}catch(e){logDiag('warn','跳过无法分类的出版物',{id:b&&b.id,message:e&&e.message||String(e)});return false}});
   const addCards=list=>list.forEach(b=>{try{addBookCard(b)}catch(e){logDiag('warn','跳过无法显示的出版物',{id:b&&b.id,message:e&&e.message||String(e)})}});
   const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display='';
-  $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';$('importToolbar').style.display='none';renderContentLangBar();
-  document.querySelectorAll('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===libraryTab));
-  let visible=books.filter(b=>bookMatches(b,q));
-  $('libraryTitle').textContent=libraryTab==='favorites'?t('收藏'):t('多媒体图书馆');
+  $('sectionDashboard').style.display='none';$('importToolbar').style.display='none';
+  const _clb=$('contentLangBar');if(_clb)_clb.style.display='none';
+  const visible=books.filter(b=>bookMatches(b,q));
+  $('libraryTitle').textContent=t('多媒体图书馆');
   $('librarySubtitle').textContent='';
   clearLibraryLists();$('breadcrumbs').innerHTML='';$('breadcrumbs').style.display='none';
-  if(libraryTab==='favorites')visible=visible.filter(b=>b.favorite);
-  if(libraryTab==='favorites'){
-    $('listHeading').textContent=t('我的收藏');addCards(visible);
-  }else if(q){
+  if(q){
     $('listHeading').textContent=t('搜索结果');addCards(visible);
   }else{
     const trail=categoryTrail.slice();
-    if(trail.length){$('breadcrumbs').style.display='flex';const all=document.createElement('button');all.textContent=t('全部类别');all.onclick=()=>{categoryTrail=[];renderSection()};$('breadcrumbs').appendChild(all);trail.forEach((name,i)=>{const sep=document.createElement('span');sep.textContent='›';$('breadcrumbs').appendChild(sep);const btn=document.createElement('button');btn.textContent=catLabel(name);btn.onclick=()=>{categoryTrail=trail.slice(0,i+1);renderSection()};$('breadcrumbs').appendChild(btn)});}
+    if(trail.length){
+      $('breadcrumbs').style.display='flex';
+      const all=document.createElement('button');all.textContent=t('全部类别');all.onclick=()=>{categoryTrail=[];renderSection()};$('breadcrumbs').appendChild(all);
+      trail.forEach((name,i)=>{const sep=document.createElement('span');sep.textContent='›';$('breadcrumbs').appendChild(sep);const btn=document.createElement('button');btn.textContent=catLabel(name);btn.onclick=()=>{categoryTrail=trail.slice(0,i+1);renderSection()};$('breadcrumbs').appendChild(btn)});
+    }
     const counts=categoryCounts(visible,trail);const order=['bible','books','magazines','brochures','meetings','reference','daily','songs','other','uncategorized'];const names=[...counts.keys()].sort((a,b)=>{const ai=order.indexOf(a),bi=order.indexOf(b);return (ai<0?999:ai)-(bi<0?999:bi)||String(catLabel(a)).localeCompare(String(catLabel(b)),uiLocale())});
     names.forEach(name=>addCategoryCard(name,counts.get(name),trail));
     const direct=visible.filter(b=>{const p=categoryPath(b);return p.length===trail.length&&trail.every((x,i)=>p[i]===x)});
@@ -758,16 +781,16 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
 }
 async function renderBibleHome(books){
-  $('libraryTitle').textContent=t('圣经');$('librarySubtitle').textContent=t('选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。');
+  $('libraryTitle').textContent=t('圣经');$('librarySubtitle').textContent='';
   const versions=orderedBibles(books);
   if(!versions.length){
-    const panel=sectionPanel(t('圣经'),t('导入圣经 PUB 后即可在这里按经卷阅读。'));
+    const panel=sectionPanel('','',{hideTitle:true});
     const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有导入圣经')+'</strong><p>'+t('支持《新世界译本》等 PUB。')+'</p>';panel.appendChild(e);return;
   }
   let saved=null;try{saved=localStorage.getItem('offlineLibraryBibleId')}catch(e){}
   let target=versions.find(v=>v.id===currentBibleId)||versions.find(v=>v.id===saved)||versions[0];
   currentBibleId=target.id;
-  const panel=sectionPanel(t('圣经'),t('选择经卷、章节或栏目'));
+  const panel=sectionPanel('','',{hideTitle:true});
   const head=panel.querySelector('.section-panel-head');
   if(versions.length>1){
     const menuBtn=document.createElement('button');menuBtn.className='section-help-btn';menuBtn.innerHTML=svgIcon('more',18);menuBtn.title=t('切换/排序圣经译本');menuBtn.setAttribute('aria-label',t('切换圣经译本'));
@@ -961,12 +984,17 @@ async function findWatchtowerStudy(books){
   all.sort((a,b)=>a.range.start-b.range.start);
   return all.find(x=>todayKey>=x.range.start&&todayKey<=x.range.end)||all.find(x=>x.range.start>=todayKey)||all[all.length-1]||null;
 }
+function meetingDateRangeLabel(own,start,end){
+  const raw=String(own||'').replace(/[\u200b-\u200d]/g,' ').replace(/\s+/g,' ').trim();
+  if(raw)return raw;
+  const s=dailyDateLabel(start),e=dailyDateLabel(end);
+  return s&&e?`${s} – ${e}`:'';
+}
 async function renderWatchtowerMeetings(books){
   const wt=await findWatchtowerStudy(books);
   const wtPanel=sectionPanel(t('守望台研经班聚会'),'');
   if(wt){
-    const rangeLabel=wt.range&&dailyDateLabel(wt.range.start)&&dailyDateLabel(wt.range.end)?`${dailyDateLabel(wt.range.start)} – ${dailyDateLabel(wt.range.end)}`:'';
-    const wtDateLabel=rangeLabel||String(wt.article.contextTitle||'').replace(/[\u200b-\u200d]/g,'');
+    const wtDateLabel=meetingDateRangeLabel(wt.article.contextTitle,wt.range&&wt.range.start,wt.range&&wt.range.end);
     const row=document.createElement('button');row.className='wt-study-link';
     row.innerHTML=`<span class="wt-date">${safeText(wtDateLabel)}</span><span class="wt-title">${safeText(wt.article.title||'')}</span>`;
     row.onclick=()=>openDocInBook(wt.book,wt.article.docId,'','meetings');
@@ -1004,13 +1032,13 @@ async function renderMeetings(books){
   const week=data.weeks[idx];
   meetingWeekDocId=week.doc.id;
   if(!week.doc.html&&sourceFirstEnabled()){try{week.doc.html=await sourceDocHtml(data.book.id,week.doc.id)}catch(e){}}
-  const isToday=todayKey>=week.range.start&&todayKey<=week.range.end;
+  const weekLabel=meetingDateRangeLabel(week.doc.title,week.range.start,week.range.end);
   const panel=sectionPanel(t('传道与生活聚会'),'');
-  const bar=document.createElement('button');bar.type='button';bar.className='meeting-collapse-bar';bar.innerHTML=`<span class="mc-date">${safeText(week.doc.title)}${isToday?' · '+t('今天'):''}</span><span class="mc-arrow">${meetingsExpanded?svgIcon('up',16):svgIcon('down',16)}</span>`;bar.onclick=()=>{meetingsExpanded=!meetingsExpanded;renderSection()};panel.appendChild(bar);
+  const bar=document.createElement('button');bar.type='button';bar.className='meeting-collapse-bar';bar.innerHTML=`<span class="mc-date">${safeText(weekLabel)}</span><span class="mc-arrow">${meetingsExpanded?svgIcon('up',16):svgIcon('down',16)}</span>`;bar.onclick=()=>{meetingsExpanded=!meetingsExpanded;renderSection()};panel.appendChild(bar);
   if(meetingsExpanded){
   const nav=document.createElement('div');nav.className='meeting-week-nav';
   const prev=document.createElement('button');prev.innerHTML=svgIcon('left',16)+' '+t('上一周');prev.disabled=idx<=0;prev.onclick=()=>{if(idx>0){meetingWeekDocId=data.weeks[idx-1].doc.id;renderSection()}};
-  const label=document.createElement('div');label.className='meeting-week-label';label.innerHTML=`${safeText(week.doc.title)}${isToday?'<span class="meeting-today-badge">'+t('今天')+'</span>':''}`;
+  const label=document.createElement('div');label.className='meeting-week-label';label.textContent=weekLabel;
   const next=document.createElement('button');next.innerHTML=t('下一周')+svgIcon('right',16);next.disabled=idx>=data.weeks.length-1;next.onclick=()=>{if(idx<data.weeks.length-1){meetingWeekDocId=data.weeks[idx+1].doc.id;renderSection()}};
   nav.append(prev,label,next);panel.appendChild(nav);
   const parts=extractMeetingParts(week.doc.html);
@@ -1032,9 +1060,10 @@ async function renderMeetings(books){
   if(others.length){const rest=sectionPanel(t('其他聚会资料'),`${t('共')} ${others.length} ${t('份')}`);appendBookGrid(rest,others)}
 }
 
+const HISTORY_PANEL_LIMIT=100;
 async function showHistoryPanel(){
-  const all=await allBooks();const visible=all.filter(bookInContentFilter);const ids=new Set(visible.map(b=>b.id));
-  const hs=(await getAllUser('history')).filter(h=>ids.has(h.bookId)).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,100);
+  const all=await allBooks();const ids=new Set(all.map(b=>b.id));
+  const hs=(await getAllUser('history')).filter(h=>ids.has(h.bookId)).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,HISTORY_PANEL_LIMIT);
   const list=$('historyList');list.innerHTML='';
   if(!hs.length){const e=document.createElement('div');e.className='section-empty';e.textContent=t('还没有阅读记录。阅读文章后会自动记录');list.appendChild(e)}
   else hs.forEach(h=>{
@@ -1325,7 +1354,8 @@ function showSystemMenu(anchor,view){
     add('恢复整个图书馆',()=>startRestore('library'),'upload');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
-    add('系统诊断',()=>setPrimaryNav('more'),'search');
+    add('系统诊断',()=>openSystemDiagnostics(),'search');
+    add('阅读与存储设置',()=>setPrimaryNav('more'),'settings');
     add('设置与关于',()=>showAbout(),'settings');
     add('返回',()=>reopen(''),'left');
   }else{

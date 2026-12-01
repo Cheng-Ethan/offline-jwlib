@@ -16,28 +16,35 @@ Import happens entirely locally: ZIP read (with repair for a missing central dir
 
 | Section | Content |
 |---|---|
-| Bible | JWPUB files with detected Bible data; book/chapter TOC |
-| Publications | Browse by category, search, favourite, recategorise, delete |
+| Bible | JWPUB files with detected Bible data; book/chapter TOC. The page starts directly with translations and tabs, without repeating the section title |
+| Publications | Keeps the category cards and browse-by-category layout; search filters by category, language and favourites; favourite, recategorise and delete |
 | Daily Text | Date-based documents generated from `DatedText`; content comes from the publication |
 | Meetings | Meeting workbooks, programs and convention material |
 | More | Import PUB, backup & restore, help, settings & diagnostics |
 
 Categories are derived from `src/categories.json` rules matching publication symbols, types and titles. Source-code fallbacks apply when no rule matches. Users can also set custom categories from a card menu.
 
+The Media Library keeps its category cards and browse-by-category layout, so publications stay grouped instead of filling the first screen as one flat list. Language and favourites are filters inside the search window; you can browse the filtered publications without typing a keyword.
+
+The Meetings section shows the current week using each publication's own date wording: the Watchtower Study uses the study article's date, and the Meeting Workbook uses the workbook week title. No extra “Today” marker is added.
+
 The Daily Text reader stays minimal: no bottom action bar; paging is labelled previous/next day, and reading settings live in the three-dot header menu. To write a note, tap a paragraph or verse and use its toolbar.
 
 ## 3. Reader
 
 - Header: back, a two-line title (publication name + current chapter/article) and a three-dot menu.
+- Back: the top-left back follows the reading cache page by page. The round bottom-right button goes back one level to where you came from: a link returns to the source article or source popup, a book opened from a list returns to that list, an article opened from Contents returns to Contents, and a Bible chapter returns to that book's chapter list. Double-tap a bottom tab to return to that section's home.
+- Contents: a permanent Contents button sits in the header to the left of the three-dot menu; on phones it opens the contents drawer, and on desktop it toggles the right-hand contents pane. The three-dot menu keeps search, previous/next chapter, bookmark, notes, language edition, pronunciation, font size, re-import and share.
 - Immersive reading: on phones, scrolling down through the text hides the header and the bottom tab bar so the article uses the whole screen; scrolling back up restores both. Returning to the top of an article also brings the header back.
-- Three-dot menu: table of contents, search, previous/next chapter (previous/next day for the Daily Text), bookmark, notes, language version, pronunciation and font size.
+- Three-dot menu: search, previous/next chapter (previous/next day for the Daily Text), bookmark, notes, language version, pronunciation and font size.
 - TOC: drawer on mobile; three-pane layout at ≥1100px (nav / TOC / article).
 - Tapping a verse or paragraph gives that verse/paragraph a clear blue block highlight; if a verse is laid out on several lines, tapping any line still selects the whole verse. Tap it again or tap beside it to clear it. Page margins and gaps between blocks do not select anything.
 - Answer boxes: fields such as “How would you answer?” use one full-width, one-line-high light input placed close to the question above, and grow to fit the text as you type.
 - The “information” button (open book) lists this verse/paragraph's footnotes, cross-references and cited articles in Bible order with visible numbers; every reference shows its book, chapter and verse, and external links state that they are unavailable offline. Paragraph information and verse information share the same section, count and numbering style.
 - A link popover is titled with the link name. Clicking the title opens the target article at the referenced paragraph and records the jump in the current tab's back history, so back returns to the publication you came from.
 - If a link inside the popover needs the internet, the warning appears above every panel; its X closes only the warning and leaves the main popover open.
-- Choose a search scope (current publication, current category, selected publications or all publications). Results are grouped by publication, five per group by default with the rest expandable; recent searches and "return to results" are supported.
+- Choose a search scope (current publication, selected publications or all publications). In the Media Library, search also filters by category, language and Favorites only; with no keyword it lists the matching publications. Results are grouped by publication, five per group by default with the rest expandable; recent searches and "return to results" are supported.
+- Dialogs and panels: opening reading history, system diagnostics, import, search, contents, images, link popovers or notes freezes the page behind them, so a swipe only scrolls inside the dialog instead of moving the home page or article underneath. Reading history keeps the latest 100 entries.
 - Internal links: `jwpub://p/` (publication), `jwpub://b/` (Bible) and `jwpub://c/` (commentary) resolve locally; unresolved links explain the reason and **never go online**.
 - External links show a "will not open online" notice.
 - Images: tap an image in the article to view it full screen. The overlay re-fits when the device rotates and supports pinch zoom, drag panning and double-tap zoom; on desktop you can also use the wheel and the zoom out / fit / zoom in buttons. Close with the top-right button, Esc, or a tap on the dark area outside the picture.
@@ -59,10 +66,11 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 
 ## 5. App lock and recovery code
 
-Enable it in **More → Settings & diagnostics → App lock**:
+Enable it in **More → Settings & diagnostics → Reading & storage settings → App lock**:
 
 - Set a password of at least 6 characters; a one-time **recovery code** is shown once. Keep it offline.
 - Startup/reload requires the password; after the configured background time (5/15/30/60 minutes) the app locks again.
+- The unlock screen places the caret in the password field and shows a 3×3 number pad; numeric passwords can be tapped in with clear and backspace keys. Tap **Use keyboard** to switch to the normal keyboard for letter passwords or a recovery code.
 - If you forget the password, unlock with the recovery code, then change the password in Settings.
 - If both are lost, the only option is **Erase all data**; there is no remote admin backdoor.
 - Books without an original package do not block enabling the lock: they stay plaintext and readable, and a yellow `!` on the home screen shows how many there are. Open the list to re-import them one by one; each is encrypted automatically and disappears from the list.
@@ -94,7 +102,7 @@ On a publication card or in the reader top-right menu choose **Re-import**, then
 
 ### Share the original JWPUB
 
-1. **More → Settings & diagnostics → Keep original package for sharing** is on by default; you can turn it off, except while the app lock is on (it stays on).
+1. **More → Settings & diagnostics → Reading & storage settings → Keep original package for sharing** is on by default; you can turn it off, except while the app lock is on (it stays on).
 2. New imports then keep a complete copy of the original file inside the app; the external `.jwpub` file can be deleted after import.
 3. On a publication card or in the reader top-right menu choose **Share → Export / share original JWPUB…** and pick **original filename** or **readable name**. The exported file is byte-for-byte identical to the imported JWPUB.
 
@@ -113,7 +121,7 @@ See [../dev/BACKUP_FORMAT.md](../dev/BACKUP_FORMAT.md).
 
 ### Clean up old data
 
-Imports automatically remove old generations and leftovers from failed imports. You can also run **More → Settings & diagnostics → Clean old versions and leftovers**. Only records no current book references are removed; current books and notes are kept.
+Imports automatically remove old generations and leftovers from failed imports. You can also run **More → Settings & diagnostics → Reading & storage settings → Clean old versions and leftovers**. Only records no current book references are removed; current books and notes are kept.
 
 ## 6. Language and categories
 
@@ -158,7 +166,7 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 | Import stalls/fails | Check the import report; skip a damaged file; try desktop Chrome |
 | Images missing | Verify the source JWPUB contains assets; complex fonts/layouts need device testing |
 | Books missing after upgrade | Export from the old project and restore in the new one |
-| One action is slow (tab switch, opening a book, import) | Open More → Diagnostics, tap "Reset timings", reproduce the slow action once, then check the slowest steps in the performance list |
+| One action is slow (tab switch, opening a book, import) | Open **More → Settings & diagnostics → System diagnostics** from the top-right menu, tap "Reset timings" in the dialog, reproduce the slow action once, then check the slowest steps in the performance list |
 | A dialog is half hidden, or its buttons sit under the keyboard or screen edge | Update to 2.7.0 or later: import, confirm, app-lock and share dialogs are positioned inside the visible area, move up when the keyboard opens and keep their buttons tappable |
 | External links do not open | By design: the offline app never goes online |
 | Large restore fails | Use a browser with `file.stream()`, or split backups |

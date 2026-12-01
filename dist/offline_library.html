@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f7f5f0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="offline-library-version" content="2.7.0">
+<meta name="offline-library-version" content="2.8.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -36,7 +36,11 @@ h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(-
 .search{width:100%;border:1px solid var(--line);background:white;border-radius:var(--radius-md);padding:13px 14px;outline:none;margin:12px 0 20px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:14px}.book{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-lg);padding:15px;box-shadow:var(--shadow-1);min-height:170px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}.cover{width:44px;height:56px;border-radius:var(--radius-sm);background:linear-gradient(135deg,#668b75,#345844);color:#fff;display:grid;place-items:center;font-size:var(--text-2xl);box-shadow:3px 3px 0 #d7ddd5}.book h3{font-size:var(--text-sm);line-height:1.4;margin:15px 0 4px}.book small{font-size:var(--text-2xs);color:var(--muted)}
 .empty{border:1px dashed #d6d1c5;background:#fbfaf7;border-radius:var(--radius-lg);padding:28px;text-align:center;color:var(--muted);line-height:1.7}
-#reader{display:none;position:fixed;inset:0;background:var(--paper);z-index:10;overflow:hidden;padding-bottom:calc(64px + env(safe-area-inset-bottom))}.reader-head{height:56px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--paper)}
+#reader{display:none;position:fixed;inset:0;background:var(--paper);z-index:10;overflow:hidden;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.reader-up-btn{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:36;width:46px;height:46px;border-radius:50%;border:1px solid #cddde5;background:#fff;color:var(--green);display:grid;place-items:center;padding:0;box-shadow:0 6px 18px rgba(35,90,112,.18)}
+.reader-up-btn:active{background:var(--green2)}
+@media(min-width:900px){.reader-up-btn{bottom:calc(18px + env(safe-area-inset-bottom))}}
+.reader-head{height:56px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--paper)}
 .reader-title{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.16;overflow:hidden;text-align:center}
 .reader-title-book{max-width:100%;font-size:var(--text-2xs);font-weight:650;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .reader-title-doc{max-width:100%;font-size:var(--text-md);font-weight:750;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -56,7 +60,7 @@ h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(-
 .reader-body article table{max-width:100%;border-collapse:collapse;display:block;overflow:auto}.reader-body article td,.reader-body article th{border:1px solid var(--line);padding:6px}
 .bottom-tools{position:fixed;bottom:calc(64px + env(safe-area-inset-bottom));left:0;right:0;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#ffffffed;border-top:1px solid var(--line);display:flex;justify-content:center;gap:10px;z-index:12}
 .drawer{position:fixed;inset:0;background:#0006;z-index:20;display:none}.drawer-panel{background:var(--paper);width:min(88vw,390px);height:100%;padding:20px;overflow:auto}.tocitem{padding:11px 9px;border-bottom:1px solid var(--line);font-size:var(--text-sm);line-height:1.4}.tocitem.group{font-weight:700;color:var(--green);background:#f6f8f5}.tocitem.toc-book-link{cursor:pointer}.tocitem.toc-book-link:active{background:var(--green2)}.tocitem.active{background:var(--green2);border-radius:var(--radius-sm)}
-.modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:70;padding:20px}.modalbox{background:white;border-radius:var(--radius-lg);padding:22px;max-width:460px;width:100%;max-height:80vh;overflow:auto;position:relative}.modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:#e9eef1;color:#44545d;display:grid;place-items:center;padding:0}.modalbox>h2{padding-right:44px}
+.modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:70;padding:20px}.modalbox{background:white;border-radius:var(--radius-lg);padding:22px;max-width:460px;width:100%;max-height:80vh;overflow:auto;position:relative}.modal .diag-modalbox{max-width:min(560px,100%)}.modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:#e9eef1;color:#44545d;display:grid;place-items:center;padding:0}.modalbox>h2{padding-right:44px}
 .modalbox>.toolbar,.modalbox>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}.status{font-size:var(--text-sm);color:var(--muted);line-height:1.5;white-space:pre-wrap;margin-top:10px}
 .note{background:#fff8df;border-left:3px solid #d4ad59;padding:10px 12px;border-radius:var(--radius-sm);margin:12px 0;font:var(--text-sm)/1.5 var(--font-ui)}
 
@@ -110,7 +114,6 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 @media(min-width:1100px){
   #reader{display:none;}
   .reader-head{height:58px}
-  #tocBtn{display:none}
   .reader-layout{display:grid;grid-template-columns:176px 250px minmax(0,1fr);height:calc(100% - 58px);min-height:0}
   .desktop-sidebar,.desktop-toc{display:block;overflow:auto;border-right:1px solid var(--line);background:#f8fafb;padding:16px 12px}
   .desktop-sidebar-title,.desktop-toc-title{font-size:var(--text-xs);font-weight:750;color:#64737b;padding:5px 8px 12px}
@@ -281,7 +284,10 @@ html.pinyin-on.pinyin-fallback ruby rt{display:inline!important;font-size:.62em;
 .annotations-panel.show{display:flex;flex-direction:column}
 .annotations-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);background:#f8fafb}
 .annotations-head h2{margin:0;font-size:var(--text-sm)}
-.annotations-list{overflow:auto;padding:8px 12px 12px}
+.annotations-list{overflow:auto;overscroll-behavior:contain;padding:8px 12px 12px}
+.reader-tools-menu,.drawer-panel,.import-file-list,.annotation-quote,.note-editor .note-textarea,.reader-search-box,.reader-search-results,.annotations-panel,.lock-plain-warn,.lock-plain-list{overscroll-behavior:contain}
+body.overlay-open,html.overlay-open{overflow:hidden!important;overscroll-behavior:none}
+body.overlay-open .reader-body{overflow:hidden!important}
 .annotation-row{display:block;width:100%;text-align:left;background:transparent;border-bottom:1px solid var(--line);padding:10px 2px;font-size:var(--text-sm);line-height:1.5;color:var(--ink)}
 .annotation-row small{display:block;color:var(--muted);font-size:var(--text-2xs);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .annotation-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
@@ -449,6 +455,13 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .reader-search-scope-chip.active{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}
 .reader-search-scope-hint{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:var(--text-2xs);color:var(--muted)}
 .reader-search-scope-static{font-size:var(--text-2xs);color:var(--muted);line-height:1.4}
+.reader-search-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.reader-search-filter{display:inline-flex;align-items:center;gap:4px;font-size:var(--text-2xs);color:var(--muted);min-width:0}
+.reader-search-filter-label{flex:none}
+.reader-search-filter-select{border:1px solid var(--line);background:#fff;color:#4e5f67;border-radius:999px;padding:4px 8px;font-size:var(--text-2xs);line-height:1.3;max-width:46vw}
+.reader-search-filter-toggle{border:1px solid var(--line);background:#fff;color:#4e5f67;border-radius:999px;padding:5px 10px;font-size:var(--text-2xs);line-height:1.3}
+.reader-search-filter-toggle.active{background:var(--green);border-color:var(--green);color:#fff;font-weight:650}
+.reader-search-book-list{display:flex;flex-direction:column;gap:2px;padding-bottom:8px}
 .reader-search-scope-link{border:0;background:none;padding:0;color:var(--green);font-size:var(--text-2xs);font-weight:650;text-decoration:underline}
 .reader-search-summary{padding:2px 2px 8px;font-size:var(--text-2xs);color:var(--muted)}
 .reader-search-group{border-top:1px solid var(--line);padding:8px 0 2px}
@@ -633,6 +646,13 @@ body.daily-reader .bottom-tools{display:none!important}
 .lock-box .sub{margin:0 0 8px}
 .lock-input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font:inherit;text-align:center}
 .lock-input:focus{outline:2px solid var(--green);outline-offset:1px}
+.lock-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:100%;max-width:340px;margin:2px auto 0}
+.lock-keypad[hidden]{display:none}
+.lock-key{min-height:54px;border:1px solid var(--line);border-radius:13px;background:#f7f9fa;color:var(--ink);font:600 22px/1 var(--font-ui);display:grid;place-items:center;padding:0}
+.lock-key:active{background:var(--green2)}
+.lock-key-aux{font-size:16px;color:var(--muted)}
+.lock-keypad-toggle{border:0;background:none;color:var(--muted);font-size:var(--text-xs);text-decoration:underline;padding:4px;align-self:center}
+.lock-keypad-toggle[hidden]{display:none}
 .lock-error{min-height:20px;color:var(--danger);font-size:12px;line-height:1.4}
 .lock-box .btn{width:100%;padding:12px}
 .lock-recovery-code{font:700 18px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;word-break:break-all;background:#f4f6f8;border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0;user-select:text}
@@ -868,10 +888,6 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
     <div class="sub" id="librarySubtitle">今日经文、收藏和最近导入。</div>
     <div id="sectionDashboard" class="section-dashboard" aria-live="polite"></div>
     <div class="content-lang-bar" id="contentLangBar"></div>
-    <div class="library-nav" id="libraryTabs">
-      <button class="active" data-tab="publications" data-i18n="分类">分类</button>
-      <button data-tab="favorites" data-i18n="收藏">收藏</button>
-    </div>
     <div class="toolbar" id="importToolbar" style="margin:12px 0">
       <button class="btn" id="importBtn"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="导入 PUB">导入 PUB</span></button>
       <button class="btn secondary" id="backupBtn" data-i18n="导出备份">导出备份</button>
@@ -906,22 +922,22 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
     <button class="iconbtn" id="backBtn" aria-label="返回" data-i18n-aria-label="返回"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
     <button class="iconbtn" id="sideNavBtn" title="收起栏目" aria-label="收起栏目" data-i18n-aria-label="收起栏目" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></button>
     <div class="reader-title" id="readerTitle">出版物</div>
+    <button class="iconbtn" id="tocBtn" title="目录" aria-label="目录" data-i18n-title="目录" data-i18n-aria-label="目录" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg></button>
     <button class="iconbtn" id="readerMoreBtn" title="阅读设置" aria-label="阅读设置" data-i18n-title="阅读设置" data-i18n-aria-label="阅读设置" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg></button>
   </div>
   <div class="reader-tools-menu" id="readerToolsMenu" role="menu" aria-label="阅读设置" data-i18n-aria-label="阅读设置">
-    <button type="button" class="reader-tool" id="tocBtn" role="menuitem" data-i18n="目录" aria-label="目录" data-i18n-aria-label="目录" aria-pressed="false">目录</button>
-    <button type="button" class="reader-tool" id="readerSearchBtn" role="menuitem" data-i18n="搜索">搜索</button>
+    <button type="button" class="reader-tool" id="readerSearchBtn" role="menuitem"><span data-i18n="搜索">搜索</span></button>
     <button type="button" class="reader-tool" id="prevBtn" role="menuitem"><span id="prevBtnLabel" data-i18n="上一章">上一章</span></button>
     <button type="button" class="reader-tool" id="nextBtn" role="menuitem"><span id="nextBtnLabel" data-i18n="下一章">下一章</span></button>
     <button type="button" class="reader-tool" id="bookmarkBtn" role="menuitem" aria-pressed="false"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.8 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.9l5.8-.8z"/></svg></span><span data-i18n="书签">书签</span></button>
     <button type="button" class="reader-tool" id="noteBtn" role="menuitem"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h13v10.2l-4.8 4.8H5.5z"/><path d="M18.5 14.7h-4.8v4.8"/><path d="M12 8.4v4.8M9.6 10.8h4.8"/></svg></span><span data-i18n="笔记">笔记</span></button>
-    <button type="button" class="reader-tool" id="readerLangBtn" role="menuitem" data-i18n="语言版本" style="display:none">语言版本</button>
-    <button type="button" class="reader-tool" id="pronunciationBtn" role="menuitem" data-pinyin-toggle data-i18n="拼音" aria-pressed="false">拼音</button>
-    <button type="button" class="reader-tool" id="fontDown" role="menuitem" data-i18n="缩小字号">缩小字号</button>
-    <button type="button" class="reader-tool" id="fontUp" role="menuitem" data-i18n="放大字号">放大字号</button>
+    <button type="button" class="reader-tool" id="readerLangBtn" role="menuitem" style="display:none"><span data-i18n="语言版本">语言版本</span></button>
+    <button type="button" class="reader-tool" id="pronunciationBtn" role="menuitem" data-pinyin-toggle aria-pressed="false"><span data-i18n="拼音">拼音</span></button>
+    <button type="button" class="reader-tool" id="fontDown" role="menuitem"><span data-i18n="缩小字号">缩小字号</span></button>
+    <button type="button" class="reader-tool" id="fontUp" role="menuitem"><span data-i18n="放大字号">放大字号</span></button>
     <div class="reader-tool-sep" role="separator"></div>
-    <button type="button" class="reader-tool" id="readerReimportBtn" role="menuitem" data-i18n="重新导入">重新导入</button>
-    <button type="button" class="reader-tool" id="readerShareBtn" role="menuitem" data-i18n="分享">分享</button>
+    <button type="button" class="reader-tool" id="readerReimportBtn" role="menuitem"><span data-i18n="重新导入">重新导入</span></button>
+    <button type="button" class="reader-tool" id="readerShareBtn" role="menuitem"><span data-i18n="分享">分享</span></button>
   </div>
   <div class="reader-layout">
     <aside class="desktop-sidebar" id="desktopSidebar" aria-label="阅读器导航" data-i18n-aria-label="阅读器导航">
@@ -940,6 +956,7 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
       <div class="reader-sidepanel-body link-popover-body" id="readerSidePanelBody"></div>
     </aside>
   </div>
+  <button type="button" class="reader-up-btn" id="readerUpBtn" aria-label="返回来源" data-i18n-aria-label="返回来源" title="返回来源" data-i18n-title="返回来源"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>
 </section>
   <section class="reader-search" id="readerSearchPanel" role="dialog" aria-modal="false" aria-label="搜索" data-i18n-aria-label="搜索">
     <div class="reader-search-box">
@@ -1030,14 +1047,29 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 <div class="modal" id="choiceModal" role="dialog" aria-modal="true" aria-labelledby="choiceTitle"><div class="modalbox"><h2 id="choiceTitle"></h2><div id="choiceText" class="status" role="status" aria-live="polite"></div><div class="modal-actions" id="choiceActions"></div></div></div>
 <div class="modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="modalbox"><h2 id="confirmTitle"></h2><div id="confirmText" class="status" role="status" aria-live="polite"></div><div class="modal-actions"><button class="btn ghost" id="confirmCancel"></button><button class="btn" id="confirmOk"></button></div></div></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modalbox"><button class="iconbtn modal-close" id="modalClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="modalTitle" data-i18n="提示">提示</h2><div id="modalText" class="status" role="status" aria-live="polite"></div><div class="toolbar"><button class="btn" id="modalOk" data-i18n="知道了">知道了</button></div></div></div>
+<div class="modal" id="diagModal" role="dialog" aria-modal="true" aria-labelledby="diagTitle"><div class="modalbox diag-modalbox"><button class="iconbtn modal-close" id="diagClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="diagTitle" data-i18n="系统诊断">系统诊断</h2><div id="diagBody"></div><div class="modal-actions"><button class="btn" id="diagOk" data-i18n="关闭">关闭</button></div></div></div>
 
 <section class="lock-screen" id="lockScreen" hidden>
   <div class="lock-box">
     <div class="lock-logo">书</div>
     <h1 data-i18n="应用已锁定">应用已锁定</h1>
-    <p class="sub" id="lockHint" data-i18n="输入密码继续">输入密码继续</p>
-    <input class="lock-input" id="lockPassword" type="password" autocomplete="current-password" data-i18n-placeholder="密码" placeholder="密码">
+    <input class="lock-input" id="lockPassword" type="password" autocomplete="current-password" inputmode="none" autofocus data-i18n-placeholder="密码" placeholder="密码">
     <input class="lock-input" id="lockRecovery" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="恢复码" placeholder="恢复码" hidden>
+    <div class="lock-keypad" id="lockKeypad" aria-label="数字键盘">
+      <button type="button" class="lock-key" data-lock-key="1">1</button>
+      <button type="button" class="lock-key" data-lock-key="2">2</button>
+      <button type="button" class="lock-key" data-lock-key="3">3</button>
+      <button type="button" class="lock-key" data-lock-key="4">4</button>
+      <button type="button" class="lock-key" data-lock-key="5">5</button>
+      <button type="button" class="lock-key" data-lock-key="6">6</button>
+      <button type="button" class="lock-key" data-lock-key="7">7</button>
+      <button type="button" class="lock-key" data-lock-key="8">8</button>
+      <button type="button" class="lock-key" data-lock-key="9">9</button>
+      <button type="button" class="lock-key lock-key-aux" data-lock-key="clear" aria-label="清空">C</button>
+      <button type="button" class="lock-key" data-lock-key="0">0</button>
+      <button type="button" class="lock-key lock-key-aux" data-lock-key="back" aria-label="退格">⌫</button>
+    </div>
+    <button type="button" class="lock-keypad-toggle" id="lockKeyboardToggle"></button>
     <div class="lock-error" id="lockError" role="alert"></div>
     <button class="btn" id="lockUnlock" data-i18n="解锁">解锁</button>
     <button class="btn secondary" id="lockUseRecovery" data-i18n="使用恢复码">使用恢复码</button>
@@ -1536,12 +1568,13 @@ else if (typeof exports === 'object'){
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.7.0';
+const APP_VERSION='2.8.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
+let readerUpStack=[], readerUpRestoring=false;
 let bibleState={bookId:null,tab:'books',book:null};
-let libraryTab='publications', categoryTrail=[], primarySection='home', tabEpoch=0;
+let primarySection='home', tabEpoch=0, categoryTrail=[];
 let currentBibleId=null, bibleSection='正文', bibleSelectedBook=null;
 let meetingBookId=null, meetingWeekDocId=null, meetingsExpanded=true;
 let studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
@@ -1710,8 +1743,8 @@ Object.assign(I18N.en,{'收起':'Minimize','撤销':'Undo','前进':'Redo','相�
 Object.assign(I18N.ja,{'收起':'最小化','撤销':'元に戻す','前进':'やり直す','相关经文':'参照聖句','经文信息':'聖句情報','整节经文':'節全体','这一节没有可显示的脚注或相关经文。':'この節には表示できる脚注や参照聖句がありません。','脚注':'脚注','没有找到对应的脚注正文。':'対応する脚注本文が見つかりません。','无法确定当前经卷。':'現在の聖書の書を特定できません。','添加笔记':'メモを追加','复制本章':'この節をコピー','复制经文':'この節をコピー','没有找到相关经文。':'参照聖句が見つかりません。','没有找到经文正文。':'聖句の本文が見つかりません。','正在读取…':'読み込み中…','仅显示前 20 条':'最初の20件を表示しています。','经文已复制。':'聖句をコピーしました。','这份圣经是在旧版本导入的，没有串珠索引。请重新导入该圣经 PUB。':'この聖書は古い版でインポートされたため、参照聖句索引がありません。聖書のPUBを再インポートしてください。','搜索或新建标签':'タグを検索または作成','搜索标题、正文或标签':'タイトル・本文・タグを検索'});
 Object.assign(I18N.en,{'摩西五经':'Pentateuch','历史书':'Historical Books','诗歌智慧书':'Poetry & Wisdom','大先知书':'Major Prophets','小先知书':'Minor Prophets','福音书':'Gospels','使徒行传':'Acts','保罗书信':'Pauline Epistles','一般书信':'General Epistles','启示录':'Revelation','周末守望台研经班':'Weekend Watchtower Study'});
 Object.assign(I18N.ja,{'摩西五经':'モーセ五書','历史书':'歴史書','诗歌智慧书':'詩歌・知恵文学','大先知书':'大預言者','小先知书':'小預言者','福音书':'福音書','使徒行传':'使徒言行録','保罗书信':'パウロ書簡','一般书信':'公同書簡','启示录':'黙示録','周末守望台研经班':'週末のものみの塔研究'});
-Object.assign(I18N.en,{'设置与关于':'Settings & About','应用版本':'App version','数据库版本':'Database version','存储':'Storage','笔记':'Notes','划线':'Highlights','更新记录':'Update notes','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'This offline app does not check for updates online. To update, replace it with the new single HTML file and export a backup first.'});
-Object.assign(I18N.ja,{'设置与关于':'設定と情報','应用版本':'アプリ版','数据库版本':'データベース版','存储':'保存容量','笔记':'メモ','划线':'ハイライト','更新记录':'更新履歴','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'このオフラインアプリは更新をオンライン確認しません。更新する場合は新しい単一HTMLに置き換え、先にバックアップを書き出してください。'});
+Object.assign(I18N.en,{'设置与关于':'Settings & About','应用版本':'App version','数据库版本':'Database version','存储':'Storage','笔记':'Notes','划线':'Highlights','更新记录':'Update notes','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'This offline app does not check for updates online. To update, replace it with the new single HTML file and export a backup first.','阅读与存储设置':'Reading & storage settings'});
+Object.assign(I18N.ja,{'设置与关于':'設定と情報','应用版本':'アプリ版','数据库版本':'データベース版','存储':'保存容量','笔记':'メモ','划线':'ハイライト','更新记录':'更新履歴','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'このオフラインアプリは更新をオンライン確認しません。更新する場合は新しい単一HTMLに置き換え、先にバックアップを書き出してください。','阅读与存储设置':'読書と保存の設定'});
 Object.assign(I18N.en,{'导入《守望台》研读版后，这里会显示本周末研经文章的日期和链接。':'Import the Watchtower Study edition to see this weekend’s study article date and link here.'});
 Object.assign(I18N.ja,{'导入《守望台》研读版后，这里会显示本周末研经文章的日期和链接。':'ものみの塔研究版をインポートすると、今週末の研究記事の日付とリンクがここに表示されます。'});
 Object.assign(I18N.en,{'希伯来语及阿拉米语经卷':'Hebrew and Aramaic Scriptures','传道与生活聚会':'We Are Jehovah’s Witnesses — Life and Ministry Meeting','守望台研经班聚会':'Watchtower Study'});
@@ -1761,7 +1794,7 @@ I18N.ko={
  '希伯来语及阿拉米语经卷':'히브리어 및 아람어 성경','传道与生活聚会':'전도와 생활 집회','守望台研经班聚会':'파수대 연구 집회',
  '语言':'언어','文档':'문서','添加语言':'언어 추가','导入语言包':'언어 팩 가져오기','语言包导入失败':'언어 팩 가져오기 실패','语言包已导入':'언어 팩을 가져왔습니다','语言包格式不正确':'언어 팩 형식이 올바르지 않습니다','内容语言':'콘텐츠 언어','全部语言':'모든 언어','勾选可覆盖重新导入':'선택하면 덮어쓰기로 다시 가져옵니다','未导入的文件默认勾选；':'가져오지 않은 파일은 기본으로 선택됩니다. ','默认不勾选；如需覆盖重新解析，请勾选对应文件。':'가져온 파일은 기본으로 선택되지 않습니다. 덮어쓰기로 다시 분석하려면 해당 파일을 선택하십시오.','语言版本':'언어판','切换语言版本':'언어판 전환','其他语言笔记':'다른 언어 메모','没有可用的其他语言版本':'가져온 다른 언어판이 없습니다.','当前内容语言':'현재 콘텐츠 언어','守望台':'파수대','守望台 · 研读版':'파수대 연구판','守望台 · 公众版':'파수대 공개판','警醒！':'깨어라!','其他杂志':'기타 잡지','单张和邀请函':'전도지 및 초대장','册子':'소책자','未分类':'미분류','新建分类…':'새 분류…','新分类名称':'분류 이름','按此分类浏览':'이 분류로 보기','守望台研读版':'파수대 연구판','守望台公众版':'파수대 공개판','其他出版物':'기타 출판물','尚未归类的出版物':'아직 분류되지 않음'
 };
-Object.assign(I18N.ko,{'分类管理':'분류 관리','还没有自定义分类。':'사용자 분류가 없습니다.','重命名分类':'분류 이름 바꾸기','删除分类':'분류 삭제','重新自动分类未手动归类的出版物':'수동 분류가 없는 출판물 다시 자동 분류','已重新分类':'다시 분류함'});
+Object.assign(I18N.ko,{'分类管理':'분류 관리','还没有自定义分类。':'사용자 분류가 없습니다.','重命名分类':'분류 이름 바꾸기','删除分类':'분류 삭제','重新自动分类未手动归类的出版物':'수동 분류가 없는 출판물 다시 자동 분류','已重新分类':'다시 분류함','阅读与存储设置':'읽기 및 저장 설정'});
 Object.assign(I18N.en,{'清除颜色':'Clear highlight'});
 Object.assign(I18N.ja,{'清除颜色':'ハイライトを消す'});
 Object.assign(I18N.ko,{'清除颜色':'하이라이트 지우기'});
@@ -1816,6 +1849,12 @@ Object.assign(I18N.ko,{"从原始包读取正文（实验）":"원본 패키지�
 Object.assign(I18N.en,{"当前出版物":"Current publication","当前分类":"Current category","所选出版物":"Selected publications","全部出版物":"All publications","还没有选择出版物。":"No publications selected yet.","已选择":"Selected","本出版物":"publications","选择出版物…":"Choose publications…","选择要搜索的出版物":"Choose publications to search","还没有导入出版物。":"No publications imported yet.","全选":"Select all","清空":"Clear","完成":"Done","共":"","条结果":"results","条":"hits","章":"chapters","展开其余":"Show remaining","结果较多，已显示前面的部分。可以缩小搜索范围。":"Many results; only the first part is shown. Narrow the search scope to see more."});
 Object.assign(I18N.ja,{"当前出版物":"現在の出版物","当前分类":"現在のカテゴリ","所选出版物":"選択した出版物","全部出版物":"すべての出版物","还没有选择出版物。":"出版物が選択されていません。","已选择":"選択済み","本出版物":"件","选择出版物…":"出版物を選択…","选择要搜索的出版物":"検索する出版物を選択","还没有导入出版物。":"出版物がまだありません。","全选":"すべて選択","清空":"クリア","完成":"完了","共":"","条结果":"件の結果","条":"件","章":"章","展开其余":"残りを表示","结果较多，已显示前面的部分。可以缩小搜索范围。":"結果が多いため、先頭のみ表示しています。検索範囲を狭めてください。"});
 Object.assign(I18N.ko,{"当前出版物":"현재 출판물","当前分类":"현재 분류","所选出版物":"선택한 출판물","全部出版物":"모든 출판물","还没有选择出版物。":"선택한 출판물이 없습니다.","已选择":"선택됨","本出版物":"개","选择出版物…":"출판물 선택…","选择要搜索的出版物":"검색할 출판물 선택","还没有导入出版物。":"아직 가져온 출판물이 없습니다.","全选":"모두 선택","清空":"지우기","完成":"완료","共":"","条结果":"개 결과","条":"개","章":"장","展开其余":"나머지 보기","结果较多，已显示前面的部分。可以缩小搜索范围。":"결과가 많아 앞부분만 표시합니다. 검색 범위를 좁혀 보십시오."});
+Object.assign(I18N.en,{'类别':'Category','只看收藏':'Favorites only','重置筛选':'Reset filters','没有匹配的出版物':'No matching publications'});
+Object.assign(I18N.en,{'返回来源':'Return to source'});
+Object.assign(I18N.ja,{'返回来源':'元の画面に戻る'});
+Object.assign(I18N.ko,{'返回来源':'원래 화면으로'});
+Object.assign(I18N.ja,{'类别':'カテゴリ','只看收藏':'お気に入りのみ','重置筛选':'フィルターをリセット','没有匹配的出版物':'一致する出版物がありません'});
+Object.assign(I18N.ko,{'类别':'분류','只看收藏':'즐겨찾기만','重置筛选':'필터 초기화','没有匹配的出版物':'일치하는 출판물이 없습니다'});
 Object.assign(I18N.en,{"以原始包为主（实验）":"Use original package as primary (experimental)","开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。":"When enabled, newly imported publications keep only metadata; bodies are read from the original package on demand. Existing books are unchanged until re-imported. Cleared bodies are not restored automatically.","开启":"Enable","已开启。重新导入出版物后生效。":"Enabled. Re-import publications to apply.","已关闭。已清理的正文需要重新导入才能恢复。":"Disabled. Cleared bodies require a re-import to restore."});
 Object.assign(I18N.ja,{"以原始包为主（实验）":"元パッケージを優先（実験）","开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。":"有効にすると、新しくインポートした出版物はメタデータのみを保持し、本文は元パッケージから必要時に読み込みます。既存の本は再インポートするまで変わりません。削除された本文は自動復元されません。","开启":"有効にする","已开启。重新导入出版物后生效。":"有効にしました。出版物を再インポートすると適用されます。","已关闭。已清理的正文需要重新导入才能恢复。":"オフにしました。削除された本文は再インポートで復元できます。"});
 Object.assign(I18N.ko,{"以原始包为主（实验）":"원본 패키지 우선 (실험)","开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。":"켜면 새로 가져온 출판물은 메타데이터만 보관하고 본문은 원본 패키지에서 필요할 때 읽습니다. 기존 책은 다시 가져오기 전까지 그대로입니다. 삭제된 본문은 자동으로 복원되지 않습니다.","开启":"켜기","已开启。重新导入出版物后生效。":"켜졌습니다. 출판물을 다시 가져오면 적용됩니다.","已关闭。已清理的正文需要重新导入才能恢复。":"껐습니다. 삭제된 본문은 다시 가져와야 복원됩니다."});
@@ -1837,7 +1876,7 @@ Object.assign(I18N.ko,{"上一章":"이전 장","下一章":"다음 장"});
 Object.assign(I18N.en,{"当前文件":"Current file","所选资料":"Selected publication"});
 Object.assign(I18N.ja,{"当前文件":"現在のファイル","所选资料":"選択した資料"});
 Object.assign(I18N.ko,{"当前文件":"현재 파일","所选资料":"선택한 자료"});
-Object.assign(I18N.en,{"应用已锁定":"App locked","输入密码继续":"Enter your password to continue","密码":"Password","解锁":"Unlock","使用恢复码":"Use recovery code","恢复码":"Recovery code","忘记密码":"Forgot password","密码或恢复码不正确":"Incorrect password or recovery code","输入恢复码继续":"Enter your recovery code to continue","以下出版物没有原始包，请先重新导入":"These publications have no original package; re-import them first","保存恢复码":"Save your recovery code","恢复码只显示一次，请离线保存。忘记密码时用它重置并保留数据。":"The recovery code is shown once. Keep it offline; it resets your password and preserves data.","复制":"Copy","我已保存":"I saved it","设置应用密码":"Set app password","密码至少 6 位。启用后数据会加密，请先导出备份。":"At least 6 characters. Data will be encrypted; export a backup first.","再次输入密码":"Confirm password","后台自动锁定":"Auto-lock after background","分钟":"minutes","启用应用锁":"Enable app lock","密码至少需要 6 位":"Password must be at least 6 characters","两次密码不一致":"Passwords do not match","应用锁":"App lock","更改密码":"Change password","重新生成恢复码":"Regenerate recovery code","立即锁定":"Lock now","新密码（至少 6 位）":"New password (at least 6 characters)","再次输入新密码":"Confirm new password","密码已更改。":"Password changed.","旧恢复码将立即失效。继续？":"The old recovery code will stop working. Continue?","清空":"Erase","清空全部数据":"Erase all data","没有恢复码时只能清空全部出版物、笔记和设置。请先确认已经备份。继续？":"Without the recovery code, all publications, notes and settings must be erased. Confirm you have a backup. Continue?","这会删除本机所有图书馆数据，无法撤销。":"This deletes all library data on this device and cannot be undone.","无法解锁":"Cannot unlock","恢复码已复制到剪贴板。":"Recovery code copied to the clipboard.","输入备份密码或恢复码":"Enter the backup password or recovery code","应用锁已启用，请先解锁":"The app lock is enabled; unlock it first","应用锁已启用。请用密码解锁后重新生成恢复码。":"The app lock is enabled. Unlock with your password, then regenerate the recovery code.","应用锁启用期间必须保留原始包。":"The original package is required while the app lock is on.","应用锁启用期间始终以原始包为主。":"Source-first stays on while the app lock is enabled.","应用锁已启用，但这份文件没有可保存的原始包，已取消导入。":"The app lock is on, but this file has no package that can be stored; import cancelled.","应用锁已启用，但原始包保存失败，已取消导入。":"The app lock is on and the package could not be saved; import cancelled.","原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。":"The package could not be saved, so this book's body is temporarily stored as plaintext. Re-import it as soon as possible."});
+Object.assign(I18N.en,{"应用已锁定":"App locked","输入密码继续":"Enter your password to continue","密码":"Password","解锁":"Unlock","使用恢复码":"Use recovery code","恢复码":"Recovery code","忘记密码":"Forgot password","密码或恢复码不正确":"Incorrect password or recovery code","输入恢复码继续":"Enter your recovery code to continue","以下出版物没有原始包，请先重新导入":"These publications have no original package; re-import them first","保存恢复码":"Save your recovery code","恢复码只显示一次，请离线保存。忘记密码时用它重置并保留数据。":"The recovery code is shown once. Keep it offline; it resets your password and preserves data.","复制":"Copy","我已保存":"I saved it","设置应用密码":"Set app password","密码至少 6 位。启用后数据会加密，请先导出备份。":"At least 6 characters. Data will be encrypted; export a backup first.","再次输入密码":"Confirm password","后台自动锁定":"Auto-lock after background","分钟":"minutes","启用应用锁":"Enable app lock","密码至少需要 6 位":"Password must be at least 6 characters","两次密码不一致":"Passwords do not match","应用锁":"App lock","更改密码":"Change password","重新生成恢复码":"Regenerate recovery code","立即锁定":"Lock now","新密码（至少 6 位）":"New password (at least 6 characters)","再次输入新密码":"Confirm new password","密码已更改。":"Password changed.","旧恢复码将立即失效。继续？":"The old recovery code will stop working. Continue?","清空":"Erase","清空全部数据":"Erase all data","没有恢复码时只能清空全部出版物、笔记和设置。请先确认已经备份。继续？":"Without the recovery code, all publications, notes and settings must be erased. Confirm you have a backup. Continue?","这会删除本机所有图书馆数据，无法撤销。":"This deletes all library data on this device and cannot be undone.","无法解锁":"Cannot unlock","恢复码已复制到剪贴板。":"Recovery code copied to the clipboard.","输入备份密码或恢复码":"Enter the backup password or recovery code","应用锁已启用，请先解锁":"The app lock is enabled; unlock it first","应用锁已启用。请用密码解锁后重新生成恢复码。":"The app lock is enabled. Unlock with your password, then regenerate the recovery code.","应用锁启用期间必须保留原始包。":"The original package is required while the app lock is on.","应用锁启用期间始终以原始包为主。":"Source-first stays on while the app lock is enabled.","应用锁已启用，但这份文件没有可保存的原始包，已取消导入。":"The app lock is on, but this file has no package that can be stored; import cancelled.","应用锁已启用，但原始包保存失败，已取消导入。":"The app lock is on and the package could not be saved; import cancelled.","原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。":"The package could not be saved, so this book's body is temporarily stored as plaintext. Re-import it as soon as possible.","使用键盘输入":"Use keyboard","使用数字键盘":"Use number pad"});
 Object.assign(I18N.en,{
 "未加密的出版物":"Unencrypted publications",
 "没有原始包":"No original package",
@@ -1991,6 +2030,31 @@ function closeModal(){
   restoreFocus(modalReturnFocus);modalReturnFocus=null;
 }
 function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
+// While any dialog/panel is open, freeze the page behind it so touch scrolling
+// inside the dialog cannot chain to the home/reader underneath. The observer
+// keeps this in sync with the many open/close paths instead of touching each
+// handler. Inner scroll areas also use overscroll-behavior:contain in CSS.
+const SCROLL_LOCK_OVERLAYS=['modal','diagModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
+function overlayScrollLockTarget(id){
+  const el=document.getElementById(id);
+  if(!el||el.hidden)return false;
+  const cs=getComputedStyle(el);
+  return cs.display!=='none'&&cs.visibility!=='hidden';
+}
+function updateOverlayScrollLock(){
+  if(!document.body)return;
+  const open=SCROLL_LOCK_OVERLAYS.some(overlayScrollLockTarget);
+  document.documentElement.classList.toggle('overlay-open',open);
+  document.body.classList.toggle('overlay-open',open);
+}
+function watchOverlayScrollLock(){
+  try{
+    new MutationObserver(updateOverlayScrollLock).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style','class','hidden']});
+    updateOverlayScrollLock();
+  }catch(e){}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchOverlayScrollLock,{once:true});
+else watchOverlayScrollLock();
 // The visible area on iOS is the visual viewport: it shrinks when the keyboard
 // opens and moves when Safari's toolbars collapse. Keep it in CSS variables so
 // overlays can size themselves to what the user can actually see and tap.
@@ -3008,9 +3072,10 @@ async function countBookSources(){
 }
 async function bookSourceTotalBytes(){
   try{
-    const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return rows.reduce((n,r)=>n+Number(r&&r.size||0),0);
+    const map=await sourceRecordsMap();
+    let total=0;
+    for(const r of map.values())total+=Number(r&&r.size||0);
+    return total;
   }catch(e){return 0}
 }
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
@@ -3388,10 +3453,35 @@ async function sealLockedNames(){
   return sealed;
 }
 async function sourceRecordsMap(){
+  // Only flags and size are needed for auditing/diagnostics. Reading every
+  // source record with getAll() also pulls every original JWPUB blob (or its
+  // encrypted buffer) into memory at once, which can exceed the tab's budget
+  // and cause a reload. Walk the store with a cursor and keep one small
+  // summary per book instead.
   try{
     const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return new Map(rows.map(r=>[String(r.id),r]));
+    const out=new Map();
+    await new Promise((res,rej)=>{
+      const req=db.transaction('sources','readonly').objectStore('sources').openCursor();
+      req.onsuccess=()=>{
+        const cur=req.result;
+        if(!cur)return res();
+        const r=cur.value||{};
+        const encrypted=!!r.jwpubEnc;
+        out.set(String(r.id),{
+          id:r.id,
+          size:Number(r.size||0)||null,
+          encrypted,
+          jwpubEnc:encrypted,
+          jwpub:!!r.jwpub,
+          innerZip:!!r.innerZip,
+          db:!!r.db
+        });
+        cur.continue();
+      };
+      req.onerror=()=>rej(req.error);
+    });
+    return out;
   }catch(e){return new Map()}
 }
 // Which books would still be readable in plaintext after the app lock is on.
@@ -4041,7 +4131,6 @@ async function buildDiagnostics(){
     for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
-    let sourceMap=new Map();try{sourceMap=await sourceRecordsMap()}catch(e){}
     let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
     return {
       appVersion:APP_VERSION,
@@ -4059,7 +4148,18 @@ async function buildDiagnostics(){
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
         hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
         legacy:!m.gen,
-        source:(()=>{const r=sourceMap.get(String(m.id));if(!r)return null;return {kind:r.jwpubEnc?'encrypted-jwpub':r.jwpub?'plaintext-jwpub':r.innerZip?'inner-zip':r.db?'db':'none',encrypted:!!r.jwpubEnc,size:Number(r.size||0)||null}})(),
+        source:(()=>{
+          // Never read the sources store here: with the app lock on it holds
+          // every encrypted JWPUB, and getAll()/cursor values can blow the tab's
+          // memory budget. bookMeta already carries what diagnostics needs.
+          const st=lockSourceState.get(String(m.id));
+          if(!m.hasSource&&!st)return null;
+          return {
+            kind:st==='encrypted'?'encrypted-jwpub':st==='plaintext'?'plaintext-jwpub':st==='legacy'?'inner-zip':st==='missing'?'none':'source',
+            encrypted:st==='encrypted',
+            size:Number(m.sourceSize||0)||null
+          };
+        })(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),
@@ -5199,7 +5299,7 @@ function activateTabCore(tab,reset,opts={}){
   if(readerOpen){
     const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
     storeReaderView(sourceTab,true);cancelReaderPositionRestore();
-    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;readerUpStack=[];
     // Hide the old tab's article immediately. Keeping it visible while the
     // target tab's article loaded made the old article look like part of the
     // new tab and confused both the back history and the reading position.
@@ -5256,7 +5356,7 @@ function resetSectionState(tab){
   try{clearReaderHistory(tab)}catch(e){}
   scheduleReaderCacheSave();
   if(tab==='bible'){bibleSelectedBook=null;bibleSection='正文';}
-  else if(tab==='library'){libraryTab='publications';categoryTrail=[];}
+  else if(tab==='library'){categoryTrail=[];}
   else if(tab==='meetings'){meetingBookId=null;meetingWeekDocId=null;meetingsExpanded=true;}
 }
 function closeLangMenu(){const m=document.getElementById('langMenu');if(m)m.remove()}
@@ -5318,11 +5418,10 @@ async function renderContentLangBar(){
   add(t('全部语言'),'all');
   langs.forEach(item=>add(`${contentLangName(item.lang)} ${item.count}`,item.lang));
 }
-function setLibraryTab(tab){primarySection='library';libraryTab=tab;categoryTrail=[];renderSection().then(()=>window.scrollTo(0,0))}
 function sectionPanel(title,desc,opts={}){
   const box=document.createElement('section');box.className='section-panel';
   const head=document.createElement('div');head.className='section-panel-head';
-  const h=document.createElement('h2');h.textContent=t(title);head.appendChild(h);
+  if(!opts.hideTitle){const h=document.createElement('h2');h.textContent=t(title);head.appendChild(h)}
   const p=document.createElement('p');p.className='sub section-help-text';p.textContent=t(desc||'');
   if(desc&&!opts.showDesc){
     p.style.display='none';
@@ -5400,11 +5499,14 @@ async function renderMoreDashboard(books){
     try{const removed=await cleanupOrphanedData();const after=await navigator.storage.estimate().catch(()=>null);const freed=before&&after?Math.max(0,Number(before.usage||0)-Number(after.usage||0)):0;say(t('清理完成'),removed?`${t('已清理')} ${removed} ${t('条记录')}${freed?`，${t('释放约')} ${fmtMb(freed)}`:''}`:t('没有发现可清理的数据。'));await renderBooks()}catch(e){say(t('清理失败'),e.message||String(e))}finally{cleanup.disabled=false}
   };settings.appendChild(cleanup);
   const langPack=document.createElement('button');langPack.className='btn secondary';langPack.textContent=t('导入语言包');langPack.onclick=()=>{const f=$('languagePackInput');if(f)f.click()};settings.appendChild(langPack);
-  const diagPanel=sectionPanel(t('系统诊断'),'');
+}
+let diagReturnFocus=null;
+function createSystemDiagnosticsPanel(){
+  const wrap=document.createElement('div');
   const diagBox=document.createElement('div');diagBox.className='status';diagBox.style.cssText='white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto;background:#f6f8f9;border:1px solid #e3e8ea;border-radius:8px;padding:10px;margin:8px 0';
-  diagPanel.appendChild(diagBox);
+  wrap.appendChild(diagBox);
   const diagHint=document.createElement('p');diagHint.className='sub';diagHint.textContent='排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。';
-  diagPanel.appendChild(diagHint);
+  wrap.appendChild(diagHint);
   const diagActions=document.createElement('div');diagActions.className='manage-actions';
   const mkDiagBtn=(label,fn)=>{const b=document.createElement('button');b.className='mini-action';b.textContent=label;b.onclick=fn;return b};
   let lastDiag=null;
@@ -5418,9 +5520,29 @@ async function renderMoreDashboard(books){
     mkDiagBtn(t('按原始包清理现有书'),async()=>{if(!(await askConfirm(t('按原始包清理现有书'),t('会清空有原始包的书的解析正文、摘录、研究注释和圣经密文，之后从原始包读取。请先备份。继续？'),t('清理'))))return;try{const r=await stripAllSourceBooks();await renderDiag();say(t('清理完成'),`${t('已处理')} ${r.books} ${t('本出版物')}：${t('正文')} ${r.docs} · ${t('辅助')} ${r.aux} · ${t('圣经')} ${r.bible}`)}catch(e){say(t('清理失败'),e.message||String(e))}}),
     mkDiagBtn(t('清理旧版冗余'),async()=>{if(!(await askConfirm(t('清理旧版冗余'),'清理已被新版本取代的旧正文/媒体记录？不会删除当前版本。')))return;try{const n=await cleanOldGenerations();await renderDiag();say(t('清理完成'),`已检查 ${n} 份出版物。`)}catch(e){say(t('清理失败'),e.message||String(e))}})
   );
-  diagPanel.appendChild(diagActions);
+  wrap.appendChild(diagActions);
   renderDiag();
+  return wrap;
 }
+function openSystemDiagnostics(){
+  const m=$('diagModal');if(!m)return;
+  if(m.style.display!=='flex')diagReturnFocus=document.activeElement;
+  const body=$('diagBody');
+  if(body){body.innerHTML='';body.appendChild(createSystemDiagnosticsPanel())}
+  m.style.display='flex';
+  setTimeout(()=>focusSafely($('diagOk')),0);
+}
+function closeSystemDiagnostics(){
+  const m=$('diagModal');if(m)m.style.display='none';
+  restoreFocus(diagReturnFocus);diagReturnFocus=null;
+}
+$('diagClose').onclick=closeSystemDiagnostics;
+$('diagOk').onclick=closeSystemDiagnostics;
+$('diagModal').addEventListener('click',e=>{if(e.target===$('diagModal'))closeSystemDiagnostics()});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const m=$('diagModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeSystemDiagnostics()}
+},true);
 
 let renderQueue=Promise.resolve();
 function showSectionError(e){
@@ -5450,12 +5572,12 @@ function renderSection(filter){
 }
 async function doRenderSection(filter){
   const all=await allBooks();await loadCustomCategories();
-  const books=all.filter(bookInContentFilter);
+  const books=primarySection==='library'?all:all.filter(bookInContentFilter);
   const q=String(filter!==undefined&&filter!==null?filter:'').trim().toLowerCase();
   const nonLibrary=primarySection!=='library';
   $('sectionDashboard').style.display=nonLibrary?'block':'none';const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display=nonLibrary?'none':'';
   if(nonLibrary){
-    $('sectionDashboard').innerHTML='';$('libraryTabs').style.display='none';try{$('contentLangBar').style.display='none'}catch(e){}
+    $('sectionDashboard').innerHTML='';try{$('contentLangBar').style.display='none'}catch(e){}
     $('importToolbar').style.display='none';
     $('categories').innerHTML='';$('books').innerHTML='';$('breadcrumbs').style.display='none';
     $('empty').style.display='none';$('count').textContent='';$('listHeading').textContent='';
@@ -5473,20 +5595,21 @@ async function renderLibrary(books,q){
   books=books.filter(b=>{try{categoryPath(b);estimateBookSize(b);return true}catch(e){logDiag('warn','跳过无法分类的出版物',{id:b&&b.id,message:e&&e.message||String(e)});return false}});
   const addCards=list=>list.forEach(b=>{try{addBookCard(b)}catch(e){logDiag('warn','跳过无法显示的出版物',{id:b&&b.id,message:e&&e.message||String(e)})}});
   const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display='';
-  $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';$('importToolbar').style.display='none';renderContentLangBar();
-  document.querySelectorAll('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===libraryTab));
-  let visible=books.filter(b=>bookMatches(b,q));
-  $('libraryTitle').textContent=libraryTab==='favorites'?t('收藏'):t('多媒体图书馆');
+  $('sectionDashboard').style.display='none';$('importToolbar').style.display='none';
+  const _clb=$('contentLangBar');if(_clb)_clb.style.display='none';
+  const visible=books.filter(b=>bookMatches(b,q));
+  $('libraryTitle').textContent=t('多媒体图书馆');
   $('librarySubtitle').textContent='';
   clearLibraryLists();$('breadcrumbs').innerHTML='';$('breadcrumbs').style.display='none';
-  if(libraryTab==='favorites')visible=visible.filter(b=>b.favorite);
-  if(libraryTab==='favorites'){
-    $('listHeading').textContent=t('我的收藏');addCards(visible);
-  }else if(q){
+  if(q){
     $('listHeading').textContent=t('搜索结果');addCards(visible);
   }else{
     const trail=categoryTrail.slice();
-    if(trail.length){$('breadcrumbs').style.display='flex';const all=document.createElement('button');all.textContent=t('全部类别');all.onclick=()=>{categoryTrail=[];renderSection()};$('breadcrumbs').appendChild(all);trail.forEach((name,i)=>{const sep=document.createElement('span');sep.textContent='›';$('breadcrumbs').appendChild(sep);const btn=document.createElement('button');btn.textContent=catLabel(name);btn.onclick=()=>{categoryTrail=trail.slice(0,i+1);renderSection()};$('breadcrumbs').appendChild(btn)});}
+    if(trail.length){
+      $('breadcrumbs').style.display='flex';
+      const all=document.createElement('button');all.textContent=t('全部类别');all.onclick=()=>{categoryTrail=[];renderSection()};$('breadcrumbs').appendChild(all);
+      trail.forEach((name,i)=>{const sep=document.createElement('span');sep.textContent='›';$('breadcrumbs').appendChild(sep);const btn=document.createElement('button');btn.textContent=catLabel(name);btn.onclick=()=>{categoryTrail=trail.slice(0,i+1);renderSection()};$('breadcrumbs').appendChild(btn)});
+    }
     const counts=categoryCounts(visible,trail);const order=['bible','books','magazines','brochures','meetings','reference','daily','songs','other','uncategorized'];const names=[...counts.keys()].sort((a,b)=>{const ai=order.indexOf(a),bi=order.indexOf(b);return (ai<0?999:ai)-(bi<0?999:bi)||String(catLabel(a)).localeCompare(String(catLabel(b)),uiLocale())});
     names.forEach(name=>addCategoryCard(name,counts.get(name),trail));
     const direct=visible.filter(b=>{const p=categoryPath(b);return p.length===trail.length&&trail.every((x,i)=>p[i]===x)});
@@ -5534,16 +5657,16 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
 }
 async function renderBibleHome(books){
-  $('libraryTitle').textContent=t('圣经');$('librarySubtitle').textContent=t('选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。');
+  $('libraryTitle').textContent=t('圣经');$('librarySubtitle').textContent='';
   const versions=orderedBibles(books);
   if(!versions.length){
-    const panel=sectionPanel(t('圣经'),t('导入圣经 PUB 后即可在这里按经卷阅读。'));
+    const panel=sectionPanel('','',{hideTitle:true});
     const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有导入圣经')+'</strong><p>'+t('支持《新世界译本》等 PUB。')+'</p>';panel.appendChild(e);return;
   }
   let saved=null;try{saved=localStorage.getItem('offlineLibraryBibleId')}catch(e){}
   let target=versions.find(v=>v.id===currentBibleId)||versions.find(v=>v.id===saved)||versions[0];
   currentBibleId=target.id;
-  const panel=sectionPanel(t('圣经'),t('选择经卷、章节或栏目'));
+  const panel=sectionPanel('','',{hideTitle:true});
   const head=panel.querySelector('.section-panel-head');
   if(versions.length>1){
     const menuBtn=document.createElement('button');menuBtn.className='section-help-btn';menuBtn.innerHTML=svgIcon('more',18);menuBtn.title=t('切换/排序圣经译本');menuBtn.setAttribute('aria-label',t('切换圣经译本'));
@@ -5737,12 +5860,17 @@ async function findWatchtowerStudy(books){
   all.sort((a,b)=>a.range.start-b.range.start);
   return all.find(x=>todayKey>=x.range.start&&todayKey<=x.range.end)||all.find(x=>x.range.start>=todayKey)||all[all.length-1]||null;
 }
+function meetingDateRangeLabel(own,start,end){
+  const raw=String(own||'').replace(/[\u200b-\u200d]/g,' ').replace(/\s+/g,' ').trim();
+  if(raw)return raw;
+  const s=dailyDateLabel(start),e=dailyDateLabel(end);
+  return s&&e?`${s} – ${e}`:'';
+}
 async function renderWatchtowerMeetings(books){
   const wt=await findWatchtowerStudy(books);
   const wtPanel=sectionPanel(t('守望台研经班聚会'),'');
   if(wt){
-    const rangeLabel=wt.range&&dailyDateLabel(wt.range.start)&&dailyDateLabel(wt.range.end)?`${dailyDateLabel(wt.range.start)} – ${dailyDateLabel(wt.range.end)}`:'';
-    const wtDateLabel=rangeLabel||String(wt.article.contextTitle||'').replace(/[\u200b-\u200d]/g,'');
+    const wtDateLabel=meetingDateRangeLabel(wt.article.contextTitle,wt.range&&wt.range.start,wt.range&&wt.range.end);
     const row=document.createElement('button');row.className='wt-study-link';
     row.innerHTML=`<span class="wt-date">${safeText(wtDateLabel)}</span><span class="wt-title">${safeText(wt.article.title||'')}</span>`;
     row.onclick=()=>openDocInBook(wt.book,wt.article.docId,'','meetings');
@@ -5780,13 +5908,13 @@ async function renderMeetings(books){
   const week=data.weeks[idx];
   meetingWeekDocId=week.doc.id;
   if(!week.doc.html&&sourceFirstEnabled()){try{week.doc.html=await sourceDocHtml(data.book.id,week.doc.id)}catch(e){}}
-  const isToday=todayKey>=week.range.start&&todayKey<=week.range.end;
+  const weekLabel=meetingDateRangeLabel(week.doc.title,week.range.start,week.range.end);
   const panel=sectionPanel(t('传道与生活聚会'),'');
-  const bar=document.createElement('button');bar.type='button';bar.className='meeting-collapse-bar';bar.innerHTML=`<span class="mc-date">${safeText(week.doc.title)}${isToday?' · '+t('今天'):''}</span><span class="mc-arrow">${meetingsExpanded?svgIcon('up',16):svgIcon('down',16)}</span>`;bar.onclick=()=>{meetingsExpanded=!meetingsExpanded;renderSection()};panel.appendChild(bar);
+  const bar=document.createElement('button');bar.type='button';bar.className='meeting-collapse-bar';bar.innerHTML=`<span class="mc-date">${safeText(weekLabel)}</span><span class="mc-arrow">${meetingsExpanded?svgIcon('up',16):svgIcon('down',16)}</span>`;bar.onclick=()=>{meetingsExpanded=!meetingsExpanded;renderSection()};panel.appendChild(bar);
   if(meetingsExpanded){
   const nav=document.createElement('div');nav.className='meeting-week-nav';
   const prev=document.createElement('button');prev.innerHTML=svgIcon('left',16)+' '+t('上一周');prev.disabled=idx<=0;prev.onclick=()=>{if(idx>0){meetingWeekDocId=data.weeks[idx-1].doc.id;renderSection()}};
-  const label=document.createElement('div');label.className='meeting-week-label';label.innerHTML=`${safeText(week.doc.title)}${isToday?'<span class="meeting-today-badge">'+t('今天')+'</span>':''}`;
+  const label=document.createElement('div');label.className='meeting-week-label';label.textContent=weekLabel;
   const next=document.createElement('button');next.innerHTML=t('下一周')+svgIcon('right',16);next.disabled=idx>=data.weeks.length-1;next.onclick=()=>{if(idx<data.weeks.length-1){meetingWeekDocId=data.weeks[idx+1].doc.id;renderSection()}};
   nav.append(prev,label,next);panel.appendChild(nav);
   const parts=extractMeetingParts(week.doc.html);
@@ -5808,9 +5936,10 @@ async function renderMeetings(books){
   if(others.length){const rest=sectionPanel(t('其他聚会资料'),`${t('共')} ${others.length} ${t('份')}`);appendBookGrid(rest,others)}
 }
 
+const HISTORY_PANEL_LIMIT=100;
 async function showHistoryPanel(){
-  const all=await allBooks();const visible=all.filter(bookInContentFilter);const ids=new Set(visible.map(b=>b.id));
-  const hs=(await getAllUser('history')).filter(h=>ids.has(h.bookId)).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,100);
+  const all=await allBooks();const ids=new Set(all.map(b=>b.id));
+  const hs=(await getAllUser('history')).filter(h=>ids.has(h.bookId)).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,HISTORY_PANEL_LIMIT);
   const list=$('historyList');list.innerHTML='';
   if(!hs.length){const e=document.createElement('div');e.className='section-empty';e.textContent=t('还没有阅读记录。阅读文章后会自动记录');list.appendChild(e)}
   else hs.forEach(h=>{
@@ -6101,7 +6230,8 @@ function showSystemMenu(anchor,view){
     add('恢复整个图书馆',()=>startRestore('library'),'upload');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
-    add('系统诊断',()=>setPrimaryNav('more'),'search');
+    add('系统诊断',()=>openSystemDiagnostics(),'search');
+    add('阅读与存储设置',()=>setPrimaryNav('more'),'settings');
     add('设置与关于',()=>showAbout(),'settings');
     add('返回',()=>reopen(''),'left');
   }else{
@@ -6131,10 +6261,11 @@ async function recordHistory(book,doc,scrollTop){
 async function openBookCore(id){
   const epoch=tabEpoch;
   const readerWasOpen=$('reader').style.display==='block';
-  if(readerWasOpen&&!readerHistoryRestoring)pushReaderHistory(historyTab());
+  if(readerWasOpen&&!readerHistoryRestoring&&!readerUpRestoring)pushReaderHistory(historyTab());
   readerReturnSection=null;
   readerReturnTarget=null;
   const origin=readerWasOpen?(readerSessionTab||readerOriginSection||primarySection):primarySection;
+  if(readerWasOpen)pushReaderUpView();else resetReaderUpStack(origin||primarySection||'home');
   readerOriginSection=origin||null;
   readerSessionTab=origin||'home';
   if(currentBook&&currentBook.id!==id)clearUrls();
@@ -6200,17 +6331,20 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   // A link followed inside the reader belongs to the tab that is currently
   // reading, even if primarySection was changed by an earlier navigation.
   const origin=returnSection||(readerWasOpen?(readerSessionTab||readerOriginSection):null)||primarySection||'study';
-  if(readerWasOpen&&!readerHistoryRestoring&&origin===historyTab())pushReaderHistory(origin);
+  if(readerWasOpen&&!readerHistoryRestoring&&!readerUpRestoring&&origin===historyTab())pushReaderHistory(origin);
   readerReturnSection=returnSection||null;
   readerReturnTarget=null;
   readerOriginSection=origin;
   readerSessionTab=origin;
   if(book&&currentBook&&currentBook.id!==book.id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   if(!book||book.id===undefined)return false;
   const bibleMatch=String(docId).match(/^bible-(\d+)-(\d+)$/);
   if(bibleMatch){return await openBibleChapterReader(book.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,origin)===true;}
+  const prevDoc=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
+  const sameView=readerWasOpen&&prevDoc&&String(currentBook.id)===String(book.id)&&String(prevDoc.id)===String(docId);
+  if(!sameView){if(readerWasOpen)pushReaderUpView();else resetReaderUpStack(origin||primarySection||'home')}
+  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
   if(!Array.isArray(book.docs)){const full=await loadBook(book.id);if(!full||epoch!==tabEpoch)return false;book=full;}
   if(epoch!==tabEpoch)return false;
   currentBook=book;currentIndex=currentBook.docs.findIndex(d=>normId(d.id)===normId(docId));
@@ -6387,7 +6521,7 @@ async function switchReaderLanguage(sibling){
   if(!currentBook||!sibling)return;
   const doc=currentBook.docs[currentIndex],pid=readerVisiblePid();
   const bibleMatch=String(doc&&doc.id||'').match(/^bible-(\d+)-(\d+)$/);
-  if(bibleMatch){closeReaderLangMenu();await openBibleChapterReader(sibling.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,readerSessionTab||readerOriginSection||primarySection||'bible');return}
+  if(bibleMatch){closeReaderLangMenu();readerUpRestoring=true;try{await openBibleChapterReader(sibling.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,readerSessionTab||readerOriginSection||primarySection||'bible',{skipUp:true})}finally{readerUpRestoring=false}return}
   const full=await loadBook(sibling.id);
   if(!full){say(t('语言版本'),t('找不到该出版物的数据。'));return}
   let target=null;
@@ -6402,7 +6536,7 @@ async function switchReaderLanguage(sibling){
   if(!target){say(t('语言版本'),t('找不到对应的文章。'));return}
   if(categoryPath(currentBook)[0]==='daily'||categoryPath(full)[0]==='daily')rememberDailyBook(full.id);
   closeReaderLangMenu();
-  await openDocInBook(full,target.id,pid||'',readerReturnSection);
+  readerUpRestoring=true;try{await openDocInBook(full,target.id,pid||'',readerReturnSection)}finally{readerUpRestoring=false}
 }
 async function restoreSectionViewCore(tab){
   const epoch=tabEpoch;
@@ -6514,6 +6648,37 @@ function closeLinkPopover(restore=true){
   if(pop){pop.style.display='none';if(restore)restorePanelFocus(pop)}
   const popBody=$('linkPopoverBody');if(popBody)popBody.innerHTML='';
   const sideBody=$('readerSidePanelBody');if(sideBody)sideBody.innerHTML='';
+}
+// Snapshot the link window so the bottom-right "return to source" button can
+// put the reader back exactly where the link was opened, including an open
+// popover/side panel. The HTML is already sanitised and click handling is
+// delegated on the panel body, so re-inserting it keeps links working.
+function captureLinkPanelSnapshot(){
+  if(!linkPanelOpen())return null;
+  if(linkPanelDocked()){
+    const t=$('readerSidePanelTitle'),b=$('readerSidePanelBody');
+    if(!b)return null;
+    return {docked:true,title:t?t.textContent:t('链接内容'),html:b.innerHTML,scrollTop:Number(b.scrollTop||0)};
+  }
+  const e=topLinkPopover();if(!e)return null;
+  const r=e.root.getBoundingClientRect();
+  return {docked:false,title:e.titleEl?e.titleEl.textContent:t('链接内容'),html:e.bodyEl?e.bodyEl.innerHTML:'',scrollTop:Number(e.bodyEl&&e.bodyEl.scrollTop||0),rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+}
+function restoreLinkPanelSnapshot(snap){
+  if(!snap)return;
+  closeLinkPopover(false);
+  if(snap.docked){
+    const b=$('readerSidePanelBody');if(!b)return;
+    setLinkPanelTitle(snap.title||t('链接内容'),null,false);
+    b.innerHTML=snap.html||'';b.scrollTop=Number(snap.scrollTop||0);
+    document.body.classList.add('reader-panel-open');
+    return;
+  }
+  const e=ensureLinkPopover();if(!e)return;
+  setLinkPanelTitle(snap.title||t('链接内容'),null,false);
+  e.bodyEl.innerHTML=snap.html||'';e.bodyEl.scrollTop=Number(snap.scrollTop||0);
+  const box=snap.rect?{getBoundingClientRect:()=>snap.rect}:null;
+  e.anchor=box;positionLinkPopover(box,0);
 }
 function positionLinkPopover(anchorEl,index){
   const root=(index!==undefined&&linkPopovers[index]&&linkPopovers[index].root)||$('linkPopover');
@@ -7192,16 +7357,20 @@ function setBibleToolbar(on){
   $('bookmarkBtn').style.display=on?'none':'';
   $('noteBtn').style.display=on?'none':'';
 }
-async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null){
+async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null,opts={}){
   const epoch=tabEpoch;
   const readerWasOpen=$('reader').style.display==='block';
   const sourceBook=currentBook;
   const sourceDoc=sourceBook&&sourceBook.docs&&sourceBook.docs[currentIndex];
+  if(!opts.skipUp){
+    if(readerWasOpen)pushReaderUpView();
+    else resetReaderUpStack(origin||'bible',{bibleSelectedBook:bookNum,bibleSection:'正文'});
+  }
   // A scripture link inside a normal publication is a jump, not a move into
   // the Bible section. Remember the exact source publication/paragraph so the
   // back arrow can return to the article the reader came from.
   const externalJump=readerWasOpen&&!readerHistoryRestoring&&sourceBook&&!sourceBook.bibleData&&!sourceBook.hasBible;
-  if(readerWasOpen&&!readerHistoryRestoring&&!externalJump&&(origin||primarySection||readerOriginSection)===historyTab())pushReaderHistory(historyTab());
+  if(readerWasOpen&&!readerHistoryRestoring&&!readerUpRestoring&&!externalJump&&(origin||primarySection||readerOriginSection)===historyTab())pushReaderHistory(historyTab());
   if(externalJump){
     readerReturnTarget={type:'publication',tab:readerSessionTab||readerOriginSection||primarySection||'library',bookId:String(sourceBook.id),docId:String(sourceDoc&&sourceDoc.id||''),mepsDocId:String(sourceDoc&&sourceDoc.mepsId||''),anchor:readerVisiblePid(),scrollTop:Number($('readerBody').scrollTop||0)};
   }else if(!readerWasOpen||!readerReturnTarget){
@@ -7291,7 +7460,8 @@ const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
 let hlPendingRange=null,hlToolbarTimer=null,hlActiveId=null,hlOutlineEls=[],annotationState=null;
 let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
-let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null;
+let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null,readerSearchScope='all';
+let readerSearchFilterCategory='all',readerSearchFilterLang='all',readerSearchFilterFavorite=false,readerSearchFilterSeq=0;
 const bibleSearchCache=new Map();
 const publicationSearchCache=new Map();
 const READER_SEARCH_KEY='offlineLibraryRecentSearches';
@@ -7608,15 +7778,71 @@ function renderReaderSearchRecent(){
 function readerSearchScopeOptions(){
   const out=[];
   if(readerSearchKind==='publications'&&readerSearchBook&&!readerSearchBook.bibleData)out.push('publication');
-  if(categoryTrail.length)out.push('category');
   out.push('selected','all');
   return out;
 }
 function readerSearchScopeLabel(id){
   if(id==='publication')return t('当前出版物');
-  if(id==='category')return categoryTrail.length?`${t('当前分类')} · ${catLabel(categoryTrail[categoryTrail.length-1])}`:t('当前分类');
   if(id==='selected')return readerSearchSelected.length?`${t('所选出版物')} (${readerSearchSelected.length})`:t('所选出版物');
   return t('全部出版物');
+}
+function readerSearchFiltersActive(){
+  return readerSearchFilterCategory!=='all'||readerSearchFilterLang!=='all'||readerSearchFilterFavorite;
+}
+function setReaderSearchFilter(kind,value){
+  if(kind==='category')readerSearchFilterCategory=String(value||'all');
+  else if(kind==='lang')readerSearchFilterLang=String(value||'all');
+  else if(kind==='favorite')readerSearchFilterFavorite=!!value;
+  refreshReaderSearchAfterFilters();
+}
+function refreshReaderSearchAfterFilters(){
+  const input=$('readerSearchInput');
+  const q=input?String(input.value||'').trim():'';
+  if(q)runReaderSearch(q,false);
+  else renderReaderSearchFilteredBooks();
+}
+async function renderReaderSearchFilters(box){
+  if(readerSearchKind!=='publications'||!box)return;
+  const seq=++readerSearchFilterSeq;
+  let metas=[];
+  try{metas=(await allBooks()).filter(m=>!m.hasBible)}catch(e){}
+  if(seq!==readerSearchFilterSeq||box!==$('readerSearchScope')||readerSearchKind!=='publications')return;
+  const catCounts=new Map(),langCounts=new Map();
+  for(const m of metas){
+    const cid=String(m.categoryId||categoryPath(m)[0]||'uncategorized');
+    catCounts.set(cid,(catCounts.get(cid)||0)+1);
+    const lid=String(Number(m.lang)||0);
+    langCounts.set(lid,(langCounts.get(lid)||0)+1);
+  }
+  if(readerSearchFilterCategory!=='all'&&!catCounts.has(readerSearchFilterCategory))readerSearchFilterCategory='all';
+  if(readerSearchFilterLang!=='all'&&!langCounts.has(readerSearchFilterLang))readerSearchFilterLang='all';
+  const cats=[...catCounts.keys()].sort((a,b)=>{
+    const ai=BOOK_CATEGORIES.indexOf(a),bi=BOOK_CATEGORIES.indexOf(b);
+    return (ai<0?999:ai)-(bi<0?999:bi)||String(catLabel(a)).localeCompare(String(catLabel(b)),uiLocale());
+  });
+  const langs=[...langCounts.entries()].sort((a,b)=>Number(a[0])-Number(b[0]));
+  const row=document.createElement('div');row.className='reader-search-filters';
+  const addSelect=(labelText,value,items,kind)=>{
+    const label=document.createElement('label');label.className='reader-search-filter';
+    const sel=document.createElement('select');sel.className='reader-search-filter-select';
+    sel.setAttribute('aria-label',labelText);
+    for(const [v,text] of items){const o=document.createElement('option');o.value=v;o.textContent=text;if(v===value)o.selected=true;sel.appendChild(o)}
+    sel.onchange=()=>{setReaderSearchFilter(kind,sel.value);renderReaderSearchScope()};
+    label.appendChild(sel);row.appendChild(label);
+  };
+  addSelect(t('类别'),readerSearchFilterCategory,[['all',t('全部类别')],...cats.map(id=>[id,`${catLabel(id)} (${catCounts.get(id)})`])],'category');
+  addSelect(t('语言'),readerSearchFilterLang,[['all',t('全部语言')],...langs.map(([id,n])=>[id,`${contentLangName(Number(id))} (${n})`])],'lang');
+  const fav=document.createElement('button');fav.type='button';fav.className='reader-search-filter-toggle'+(readerSearchFilterFavorite?' active':'');
+  fav.textContent=t('只看收藏');fav.setAttribute('aria-pressed',readerSearchFilterFavorite?'true':'false');
+  fav.onclick=()=>{setReaderSearchFilter('favorite',!readerSearchFilterFavorite);renderReaderSearchScope()};
+  row.appendChild(fav);
+  if(readerSearchFiltersActive()){
+    const reset=document.createElement('button');reset.type='button';reset.className='reader-search-scope-link';
+    reset.textContent=t('重置筛选');
+    reset.onclick=()=>{readerSearchFilterCategory='all';readerSearchFilterLang='all';readerSearchFilterFavorite=false;renderReaderSearchScope();refreshReaderSearchAfterFilters()};
+    row.appendChild(reset);
+  }
+  box.appendChild(row);
 }
 function renderReaderSearchScope(){
   const box=$('readerSearchScope');if(!box)return;
@@ -7642,6 +7868,7 @@ function renderReaderSearchScope(){
       readerSearchScope=id;renderReaderSearchScope();
       const q=$('readerSearchInput')?String($('readerSearchInput').value||'').trim():'';
       if(q)runReaderSearch(q,false);
+      else if(readerSearchFiltersActive())renderReaderSearchFilteredBooks();
     };
     row.appendChild(b);
   }
@@ -7657,6 +7884,31 @@ function renderReaderSearchScope(){
     edit.textContent=t('选择出版物…');edit.onclick=openReaderSearchPicker;hint.appendChild(edit);
     box.appendChild(hint);
   }
+  renderReaderSearchFilters(box);
+}
+async function renderReaderSearchFilteredBooks(){
+  if(readerSearchKind!=='publications')return;
+  const box=$('readerSearchResults');if(!box)return;
+  if(!readerSearchFiltersActive()){box.innerHTML='';return}
+  const run=++readerSearchRunId;
+  const metas=await searchScopeMetas();
+  if(run!==readerSearchRunId||box!==$('readerSearchResults')||!readerSearchFiltersActive())return;
+  const input=$('readerSearchInput');
+  if(input&&String(input.value||'').trim())return;
+  box.innerHTML='';
+  if(!metas.length){readerSearchStatus(box,t('没有匹配的出版物'));return}
+  const summary=document.createElement('div');summary.className='reader-search-summary';
+  summary.textContent=`${t('共')} ${metas.length} ${t('本出版物')}`;box.appendChild(summary);
+  const list=document.createElement('div');list.className='reader-search-book-list';
+  for(const meta of metas){
+    const b=document.createElement('button');b.type='button';b.className='reader-search-result';
+    const title=document.createElement('strong');title.textContent=String(meta.displayTitle||meta.title||meta.symbol||meta.id);
+    const sub=document.createElement('span');sub.textContent=`${catLabel(String(meta.categoryId||categoryPath(meta)[0]||'uncategorized'))} · ${contentLangName(Number(meta.lang)||0)}`;
+    b.append(title,sub);
+    b.onclick=async()=>{prepareReaderSearchReturn('');closeReaderSearch();try{await openBook(meta.id)}catch(e){}};
+    list.appendChild(b);
+  }
+  box.appendChild(list);
 }
 function publicationSearchRank(meta){
   const path=categoryPath(meta),top=String(path[0]||'uncategorized');
@@ -7670,10 +7922,12 @@ async function searchScopeMetas(){
   const all=(await allBooks()).filter(m=>!m.hasBible);
   let list;
   if(readerSearchScope==='publication'&&readerSearchBook)list=all.filter(m=>String(m.id)===String(readerSearchBook.id));
-  else if(readerSearchScope==='category'&&categoryTrail.length)list=all.filter(m=>{const p=categoryPath(m);return categoryTrail.every((x,i)=>p[i]===x)});
   else if(readerSearchScope==='selected'){
     const set=new Set(readerSearchSelected.map(String));list=all.filter(m=>set.has(String(m.id)));
   }else list=all;
+  if(readerSearchFilterFavorite)list=list.filter(m=>m.favorite);
+  if(readerSearchFilterCategory!=='all')list=list.filter(m=>String(m.categoryId||categoryPath(m)[0]||'uncategorized')===readerSearchFilterCategory);
+  if(readerSearchFilterLang!=='all')list=list.filter(m=>String(Number(m.lang)||0)===readerSearchFilterLang);
   return sortPublicationSearchOrder(list);
 }
 async function openReaderSearchPicker(){
@@ -7736,21 +7990,35 @@ async function openReaderSearch(opts={}){
   const results=$('readerSearchResults');if(results)results.innerHTML='';
   const input=$('readerSearchInput');if(input)input.value='';
   renderReaderSearchRecent();
+  if(readerSearchKind==='publications'&&readerSearchFiltersActive())renderReaderSearchFilteredBooks();
   requestAnimationFrame(()=>{try{$('readerSearchInput').focus()}catch(e){}});
 }
 async function restoreReaderSearch(state){
   if(!state)return;
+  if(state.filters){
+    readerSearchFilterCategory=String(state.filters.category||'all');
+    readerSearchFilterLang=String(state.filters.lang||'all');
+    readerSearchFilterFavorite=!!state.filters.favorite;
+  }
   await openReaderSearch({kind:state.kind,bookId:state.bookId,tab:state.tab});
   if(state.scope&&readerSearchScopeOptions().includes(state.scope)){readerSearchScope=state.scope;renderReaderSearchScope()}
   const input=$('readerSearchInput');if(input)input.value=state.query||'';
   if(state.query)await runReaderSearch(state.query,false);
+  else if(readerSearchFiltersActive())await renderReaderSearchFilteredBooks();
 }
 function closeReaderSearch(){
   readerSearchRunId++;if(readerSearchTimer){clearTimeout(readerSearchTimer);readerSearchTimer=null}
   const panel=$('readerSearchPanel');if(panel){panel.classList.remove('show');restorePanelFocus(panel)}
 }
 function prepareReaderSearchReturn(q){
-  readerSearchReturn={kind:readerSearchKind,query:String(q||''),tab:readerSearchTab,bookId:readerSearchBook&&readerSearchBook.id,scope:readerSearchScope};
+  readerSearchReturn={
+    kind:readerSearchKind,
+    query:String(q||''),
+    tab:readerSearchTab,
+    bookId:readerSearchBook&&readerSearchBook.id,
+    scope:readerSearchScope,
+    filters:{category:readerSearchFilterCategory,lang:readerSearchFilterLang,favorite:readerSearchFilterFavorite}
+  };
 }
 function readerSearchStatus(box,text){
   const d=document.createElement('div');d.className='reader-search-status';d.textContent=text;box.appendChild(d);return d;
@@ -7812,7 +8080,11 @@ function renderReaderSearchHits(q,hits,openResult){
 async function runReaderSearch(raw,remember){
   const q=String(raw||'').trim();const box=$('readerSearchResults');if(!box)return;
   renderReaderSearchRecent();
-  if(!q){box.innerHTML='';return}
+  if(!q){
+    if(readerSearchKind==='publications'&&readerSearchFiltersActive())await renderReaderSearchFilteredBooks();
+    else box.innerHTML='';
+    return;
+  }
   if(remember)rememberReaderSearch(q);
   const run=++readerSearchRunId;
   box.innerHTML='';const status=readerSearchStatus(box,t('搜索中…'));
@@ -9554,7 +9826,7 @@ function buildToc(){
     const bookNum=item.group?bibleTocBookNumber(item.title):0;
     if(bookNum)el.classList.add('toc-book-link');
     const activate=()=>{
-      if(!item.group){const ix=currentBook.docs.findIndex(d=>d.id===item.docId);if(ix>=0){pushReaderHistory(historyTab());currentIndex=ix;showDoc();buildToc();$('drawer').style.display='none'}}
+      if(!item.group){const ix=currentBook.docs.findIndex(d=>d.id===item.docId);if(ix>=0){pushReaderHistory(historyTab());if(ix!==currentIndex)pushReaderUpToc();currentIndex=ix;showDoc();buildToc();$('drawer').style.display='none'}}
       else if(bookNum)openBibleBookFromToc(bookNum);
     };
     if(!item.group||bookNum)el.onclick=activate;
@@ -9711,13 +9983,89 @@ $('importConfirm').onclick=async()=>{
  closeImportDialog();
  await importFiles(chosen.map(x=>x.file),{overwriteNames});
 };
-document.querySelectorAll('#libraryTabs button').forEach(btn=>btn.onclick=()=>setLibraryTab(btn.dataset.tab));
+function readerUpTab(){return readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||'home'))}
+function readerUpSectionSnapshot(tab,extra={}){
+  const target=tab||'home';
+  return {
+    type:'section',tab:target,
+    categoryTrail:categoryTrail.slice(),
+    bibleSelectedBook:extra.bibleSelectedBook!==undefined?extra.bibleSelectedBook:bibleSelectedBook,
+    bibleSection:extra.bibleSection||bibleSection,
+    scrollTop:Number(navScroll[target]||0)
+  };
+}
+function resetReaderUpStack(tab,extra){
+  if(readerUpRestoring)return;
+  readerUpStack=[readerUpSectionSnapshot(tab,extra)];
+}
+function pushReaderUpView(){
+  if(readerUpRestoring||!currentBook)return;
+  const doc=currentBook.docs&&currentBook.docs[currentIndex];
+  if(!doc)return;
+  readerUpStack.push({
+    type:'reader',tab:readerUpTab(),bookId:currentBook.id,docId:doc.id,
+    scrollTop:Number($('readerBody').scrollTop||0),anchor:readerVisiblePid(),
+    linkPanel:captureLinkPanelSnapshot()
+  });
+}
+function pushReaderUpToc(){
+  if(readerUpRestoring||!currentBook)return;
+  const top=readerUpStack[readerUpStack.length-1];
+  if(top&&top.type==='toc')return;
+  readerUpStack.push({type:'toc',tab:readerUpTab(),bookId:currentBook.id});
+}
+function showReaderTocLevel(){
+  closeReaderToolsMenu();
+  if(window.innerWidth<1100){rememberPanelFocus($('drawer'));$('drawer').style.display='block';setTimeout(()=>focusSafely($('closeDrawer')),0)}
+  else if(tocHidden){tocHidden=false;try{localStorage.setItem('offlineLibraryTocHidden','0')}catch(e){};applyTocState()}
+}
+async function restoreReaderUpView(snap){
+  if(!snap||!snap.bookId||!snap.docId)return false;
+  readerUpRestoring=true;
+  try{
+    const ok=await openReaderSnapshot({bookId:snap.bookId,docId:snap.docId,scrollTop:snap.scrollTop,anchor:snap.anchor},snap.tab);
+    if(!ok)return false;
+    restoreReaderPosition(snap,snap.tab);
+    if(snap.linkPanel)setTimeout(()=>restoreLinkPanelSnapshot(snap.linkPanel),0);
+    return true;
+  }finally{readerUpRestoring=false}
+}
+async function readerUpExitToSection(snap){
+  readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+  clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);
+  $('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+  if(snap.tab==='bible'){bibleSelectedBook=snap.bibleSelectedBook!==undefined?snap.bibleSelectedBook:null;bibleSection=snap.bibleSection||'正文'}
+  categoryTrail=Array.isArray(snap.categoryTrail)?snap.categoryTrail.slice():[];
+  readerUpStack=[];
+  try{delete sectionViews[snap.tab]}catch(e){}
+  clearReaderHistory(snap.tab);
+  await setPrimaryNav(snap.tab||'home',{skipRestore:true,forceRender:true});
+  if(snap.scrollTop)setTimeout(()=>{try{window.scrollTo(0,Number(snap.scrollTop)||0)}catch(e){}},0);
+}
+$('readerUpBtn').onclick=async()=>{
+  if($('reader').style.display!=='block')return;
+  hideVerseActions();cancelReaderPositionRestore();tabEpoch++;
+  if(currentBook&&!bibleMode&&currentIndex>=0){const hd=currentBook.docs[currentIndex];if(hd)await recordHistory(currentBook,hd,$('readerBody').scrollTop)}
+  closeLinkPopover();
+  while(readerUpStack.length){
+    const snap=readerUpStack.pop();
+    if(snap.type==='toc'){showReaderTocLevel();return}
+    if(snap.type==='reader'){
+      const cur=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
+      if(cur&&String(currentBook.id)===String(snap.bookId)&&String(cur.id)===String(snap.docId))continue;
+      if(await restoreReaderUpView(snap))return;
+      continue;
+    }
+    if(snap.type==='section'){await readerUpExitToSection(snap);return}
+  }
+  await readerUpExitToSection(readerUpSectionSnapshot(readerUpTab()));
+};
 $('backBtn').onclick=async()=>{
  hideVerseActions();closeLinkPopover();cancelReaderPositionRestore();tabEpoch++;
  if(readerSearchReturn){
    const state=readerSearchReturn;readerSearchReturn=null;
    const tab=state.tab||primarySection||'library';
-   readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;
+   readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerUpStack=[];
    clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
    setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    try{delete sectionViews[tab]}catch(e){}
@@ -9750,7 +10098,7 @@ $('backBtn').onclick=async()=>{
  }
  if(bibleMode&&bibleReturn){const r=bibleReturn;bibleMode=false;bibleReturn=null;setBibleToolbar(false);const b=await loadBook(r.bookId);if(b){await openDocInBook(b,r.docId||b.docs[0]?.id);return;}}
  const ret=readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||readerReturnSection));
- readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+ readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;readerUpStack=[];
  clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
  if(ret){
    // Leaving the reader with the back arrow means this tab's current page is
@@ -9816,7 +10164,7 @@ function readerNext(){
     const d=currentBook.docs[currentIndex],m=/^bible-(\d+)-(\d+)$/.exec(String(d&&d.id));if(!m)return;
     let b=Number(m[1]),c=Number(m[2])+1;const max=bibleChapterMax(b);
     if(c>max){b++;c=1;if(b>66)return}
-    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible');return;
+    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible',{skipUp:true});return;
   }
   if(currentIndex<currentBook.docs.length-1){pushReaderHistory(historyTab());currentIndex++;showDoc();buildToc()}
 }
@@ -9826,7 +10174,7 @@ function readerPrev(){
     const d=currentBook.docs[currentIndex],m=/^bible-(\d+)-(\d+)$/.exec(String(d&&d.id));if(!m)return;
     let b=Number(m[1]),c=Number(m[2])-1;
     if(c<1){b--;if(b<1)return;c=bibleChapterMax(b)}
-    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible');return;
+    openBibleChapterReader(currentBook.id,b,c,0,readerSessionTab||readerOriginSection||primarySection||'bible',{skipUp:true});return;
   }
   if(currentIndex>0){pushReaderHistory(historyTab());currentIndex--;showDoc();buildToc()}
 }
@@ -9886,7 +10234,7 @@ $('readerMoreBtn').onclick=e=>{e.stopPropagation();toggleReaderToolsMenu()};
 $('readerReimportBtn').onclick=()=>{closeReaderToolsMenu();if(currentBook)updatePublication(currentBook)};
 $('readerShareBtn').onclick=()=>{closeReaderToolsMenu();if(currentBook)openShareMenu(currentBook,$('readerMoreBtn'))};
 function decorateReaderTools(){
-  const map={tocBtn:'list',readerSearchBtn:'search',prevBtn:'swipeLeft',nextBtn:'swipeRight',bookmarkBtn:'starOn',noteBtn:'note',readerLangBtn:'language',pronunciationBtn:'language',fontDown:'minus',fontUp:'plus',readerReimportBtn:'download',readerShareBtn:'upload'};
+  const map={readerSearchBtn:'search',prevBtn:'swipeLeft',nextBtn:'swipeRight',bookmarkBtn:'starOn',noteBtn:'note',readerLangBtn:'language',pronunciationBtn:'language',fontDown:'minus',fontUp:'plus',readerReimportBtn:'download',readerShareBtn:'upload'};
   for(const [id,icon] of Object.entries(map)){
     const b=$(id);if(!b||b.querySelector('.btn-icon'))continue;
     const s=document.createElement('span');s.className='btn-icon';s.innerHTML=svgIcon(icon,18);
@@ -9894,7 +10242,7 @@ function decorateReaderTools(){
   }
 }
 setTimeout(decorateReaderTools,0);
-$('readerToolsMenu').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#readerLangBtn,#tocBtn,#readerSearchBtn,#noteBtn'))closeReaderToolsMenu()});
+$('readerToolsMenu').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#readerLangBtn,#readerSearchBtn,#noteBtn'))closeReaderToolsMenu()});
 document.addEventListener('click',e=>{
   const menu=$('readerToolsMenu');
   if(!menu||!menu.classList.contains('show'))return;
@@ -10392,6 +10740,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',
   '2.7 · 圣经索引分离/正文 2Q 缓存/小书整本缓存',
   '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
   '2.0.1 · 安全加固/恢复顺序/构建检查/分享修复',
@@ -10429,15 +10778,44 @@ async function showAbout(){
   }catch(e){say(t('设置与关于'),e.message||String(e))}
 }
 let appBooted=false;
+function focusLockPassword(){
+  const pw=$('lockPassword');
+  if(!pw||pw.hidden)return;
+  try{pw.focus({preventScroll:true});const n=String(pw.value||'').length;pw.setSelectionRange(n,n)}catch(e){}
+}
+function setLockKeypadMode(keyboard){
+  const pw=$('lockPassword'),pad=$('lockKeypad'),toggle=$('lockKeyboardToggle');
+  if(!pw)return;
+  const useKeyboard=!!keyboard;
+  pw.setAttribute('inputmode',useKeyboard?'text':'none');
+  if(pad)pad.hidden=useKeyboard;
+  if(toggle){toggle.hidden=pw.hidden;toggle.textContent=t(useKeyboard?'使用数字键盘':'使用键盘输入')}
+  if(!pw.hidden)focusLockPassword();
+}
 function showLockScreen(message=''){
   const screen=$('lockScreen');if(!screen)return;
   screen.hidden=false;screen.style.display='flex';
   const err=$('lockError');if(err)err.textContent=message||'';
   const pw=$('lockPassword'),rc=$('lockRecovery');
-  if(pw){pw.hidden=false;pw.value='';try{pw.focus()}catch(e){}}
+  if(pw){pw.hidden=false;pw.value=''}
   if(rc){rc.hidden=true;rc.value=''}
-  const hint=$('lockHint');if(hint)hint.textContent=t('输入密码继续');
+  // Default to the on-screen numeric keypad and put the caret in the password
+  // field, so a numeric password needs no extra tap or system keyboard.
+  setLockKeypadMode(false);
+  requestAnimationFrame(focusLockPassword);
+  setTimeout(focusLockPassword,80);
+  setTimeout(focusLockPassword,350);
 }
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){
+    const s=$('lockScreen'),pw=$('lockPassword');
+    if(s&&!s.hidden&&pw&&!pw.hidden)focusLockPassword();
+  }
+});
+window.addEventListener('pageshow',()=>{
+  const s=$('lockScreen'),pw=$('lockPassword');
+  if(s&&!s.hidden&&pw&&!pw.hidden)focusLockPassword();
+});
 function hideLockScreen(){const screen=$('lockScreen');if(screen){screen.hidden=true;screen.style.display='none'}}
 function lockNow(){
   if(!lockEnabled()||importBusy)return;
@@ -10449,6 +10827,7 @@ function lockNow(){
   try{sourceDocCache.clear()}catch(e){}
   try{lockSourceState.clear()}catch(e){}
   currentBook=null;currentIndex=0;
+  readerUpStack=[];
   studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
   try{CUSTOM_CATEGORIES.clear()}catch(e){}
   try{publicationSearchCache.clear();bibleSearchCache.clear();readerLangCache={key:'',at:0,list:[]}}catch(e){}
@@ -10518,12 +10897,30 @@ function bindLockUI(){
     }
   };
   if(recovery)recovery.onclick=()=>{
-    const pw=$('lockPassword'),rc=$('lockRecovery'),hint=$('lockHint');
+    const pw=$('lockPassword'),rc=$('lockRecovery'),hint=$('lockHint'),pad=$('lockKeypad'),toggle=$('lockKeyboardToggle');
     const usingRecovery=rc&&rc.hidden;
     if(rc)rc.hidden=!usingRecovery;
     if(pw)pw.hidden=usingRecovery;
+    if(pad)pad.hidden=usingRecovery;
+    if(toggle)toggle.hidden=usingRecovery;
     if(hint)hint.textContent=usingRecovery?t('输入恢复码继续'):t('输入密码继续');
-    try{(usingRecovery?rc:pw).focus()}catch(e){}
+    if(usingRecovery){try{rc.focus()}catch(e){}}
+    else setLockKeypadMode(false);
+  };
+  const keypad=$('lockKeypad');
+  if(keypad)keypad.addEventListener('click',e=>{
+    const b=e.target&&e.target.closest?e.target.closest('[data-lock-key]'):null;if(!b)return;
+    const pw=$('lockPassword');if(!pw||pw.hidden)return;
+    const key=b.getAttribute('data-lock-key');
+    if(key==='clear')pw.value='';
+    else if(key==='back')pw.value=String(pw.value||'').slice(0,-1);
+    else pw.value=String(pw.value||'')+key;
+    try{pw.focus({preventScroll:true});const n=String(pw.value||'').length;pw.setSelectionRange(n,n)}catch(e){}
+  });
+  const keyToggle=$('lockKeyboardToggle');
+  if(keyToggle)keyToggle.onclick=()=>{
+    const pw=$('lockPassword');if(!pw)return;
+    setLockKeypadMode(pw.getAttribute('inputmode')!=='text');
   };
   if(reset)reset.onclick=async()=>{
     if(!(await askConfirm(t('忘记密码'),t('没有恢复码时只能清空全部出版物、笔记和设置。请先确认已经备份。继续？'),t('清空'))))return;

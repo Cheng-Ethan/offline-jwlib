@@ -2,7 +2,8 @@ const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
 let hlPendingRange=null,hlToolbarTimer=null,hlActiveId=null,hlOutlineEls=[],annotationState=null;
 let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
-let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null;
+let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null,readerSearchScope='all';
+let readerSearchFilterCategory='all',readerSearchFilterLang='all',readerSearchFilterFavorite=false,readerSearchFilterSeq=0;
 const bibleSearchCache=new Map();
 const publicationSearchCache=new Map();
 const READER_SEARCH_KEY='offlineLibraryRecentSearches';
@@ -319,15 +320,71 @@ function renderReaderSearchRecent(){
 function readerSearchScopeOptions(){
   const out=[];
   if(readerSearchKind==='publications'&&readerSearchBook&&!readerSearchBook.bibleData)out.push('publication');
-  if(categoryTrail.length)out.push('category');
   out.push('selected','all');
   return out;
 }
 function readerSearchScopeLabel(id){
   if(id==='publication')return t('当前出版物');
-  if(id==='category')return categoryTrail.length?`${t('当前分类')} · ${catLabel(categoryTrail[categoryTrail.length-1])}`:t('当前分类');
   if(id==='selected')return readerSearchSelected.length?`${t('所选出版物')} (${readerSearchSelected.length})`:t('所选出版物');
   return t('全部出版物');
+}
+function readerSearchFiltersActive(){
+  return readerSearchFilterCategory!=='all'||readerSearchFilterLang!=='all'||readerSearchFilterFavorite;
+}
+function setReaderSearchFilter(kind,value){
+  if(kind==='category')readerSearchFilterCategory=String(value||'all');
+  else if(kind==='lang')readerSearchFilterLang=String(value||'all');
+  else if(kind==='favorite')readerSearchFilterFavorite=!!value;
+  refreshReaderSearchAfterFilters();
+}
+function refreshReaderSearchAfterFilters(){
+  const input=$('readerSearchInput');
+  const q=input?String(input.value||'').trim():'';
+  if(q)runReaderSearch(q,false);
+  else renderReaderSearchFilteredBooks();
+}
+async function renderReaderSearchFilters(box){
+  if(readerSearchKind!=='publications'||!box)return;
+  const seq=++readerSearchFilterSeq;
+  let metas=[];
+  try{metas=(await allBooks()).filter(m=>!m.hasBible)}catch(e){}
+  if(seq!==readerSearchFilterSeq||box!==$('readerSearchScope')||readerSearchKind!=='publications')return;
+  const catCounts=new Map(),langCounts=new Map();
+  for(const m of metas){
+    const cid=String(m.categoryId||categoryPath(m)[0]||'uncategorized');
+    catCounts.set(cid,(catCounts.get(cid)||0)+1);
+    const lid=String(Number(m.lang)||0);
+    langCounts.set(lid,(langCounts.get(lid)||0)+1);
+  }
+  if(readerSearchFilterCategory!=='all'&&!catCounts.has(readerSearchFilterCategory))readerSearchFilterCategory='all';
+  if(readerSearchFilterLang!=='all'&&!langCounts.has(readerSearchFilterLang))readerSearchFilterLang='all';
+  const cats=[...catCounts.keys()].sort((a,b)=>{
+    const ai=BOOK_CATEGORIES.indexOf(a),bi=BOOK_CATEGORIES.indexOf(b);
+    return (ai<0?999:ai)-(bi<0?999:bi)||String(catLabel(a)).localeCompare(String(catLabel(b)),uiLocale());
+  });
+  const langs=[...langCounts.entries()].sort((a,b)=>Number(a[0])-Number(b[0]));
+  const row=document.createElement('div');row.className='reader-search-filters';
+  const addSelect=(labelText,value,items,kind)=>{
+    const label=document.createElement('label');label.className='reader-search-filter';
+    const sel=document.createElement('select');sel.className='reader-search-filter-select';
+    sel.setAttribute('aria-label',labelText);
+    for(const [v,text] of items){const o=document.createElement('option');o.value=v;o.textContent=text;if(v===value)o.selected=true;sel.appendChild(o)}
+    sel.onchange=()=>{setReaderSearchFilter(kind,sel.value);renderReaderSearchScope()};
+    label.appendChild(sel);row.appendChild(label);
+  };
+  addSelect(t('类别'),readerSearchFilterCategory,[['all',t('全部类别')],...cats.map(id=>[id,`${catLabel(id)} (${catCounts.get(id)})`])],'category');
+  addSelect(t('语言'),readerSearchFilterLang,[['all',t('全部语言')],...langs.map(([id,n])=>[id,`${contentLangName(Number(id))} (${n})`])],'lang');
+  const fav=document.createElement('button');fav.type='button';fav.className='reader-search-filter-toggle'+(readerSearchFilterFavorite?' active':'');
+  fav.textContent=t('只看收藏');fav.setAttribute('aria-pressed',readerSearchFilterFavorite?'true':'false');
+  fav.onclick=()=>{setReaderSearchFilter('favorite',!readerSearchFilterFavorite);renderReaderSearchScope()};
+  row.appendChild(fav);
+  if(readerSearchFiltersActive()){
+    const reset=document.createElement('button');reset.type='button';reset.className='reader-search-scope-link';
+    reset.textContent=t('重置筛选');
+    reset.onclick=()=>{readerSearchFilterCategory='all';readerSearchFilterLang='all';readerSearchFilterFavorite=false;renderReaderSearchScope();refreshReaderSearchAfterFilters()};
+    row.appendChild(reset);
+  }
+  box.appendChild(row);
 }
 function renderReaderSearchScope(){
   const box=$('readerSearchScope');if(!box)return;
@@ -353,6 +410,7 @@ function renderReaderSearchScope(){
       readerSearchScope=id;renderReaderSearchScope();
       const q=$('readerSearchInput')?String($('readerSearchInput').value||'').trim():'';
       if(q)runReaderSearch(q,false);
+      else if(readerSearchFiltersActive())renderReaderSearchFilteredBooks();
     };
     row.appendChild(b);
   }
@@ -368,6 +426,31 @@ function renderReaderSearchScope(){
     edit.textContent=t('选择出版物…');edit.onclick=openReaderSearchPicker;hint.appendChild(edit);
     box.appendChild(hint);
   }
+  renderReaderSearchFilters(box);
+}
+async function renderReaderSearchFilteredBooks(){
+  if(readerSearchKind!=='publications')return;
+  const box=$('readerSearchResults');if(!box)return;
+  if(!readerSearchFiltersActive()){box.innerHTML='';return}
+  const run=++readerSearchRunId;
+  const metas=await searchScopeMetas();
+  if(run!==readerSearchRunId||box!==$('readerSearchResults')||!readerSearchFiltersActive())return;
+  const input=$('readerSearchInput');
+  if(input&&String(input.value||'').trim())return;
+  box.innerHTML='';
+  if(!metas.length){readerSearchStatus(box,t('没有匹配的出版物'));return}
+  const summary=document.createElement('div');summary.className='reader-search-summary';
+  summary.textContent=`${t('共')} ${metas.length} ${t('本出版物')}`;box.appendChild(summary);
+  const list=document.createElement('div');list.className='reader-search-book-list';
+  for(const meta of metas){
+    const b=document.createElement('button');b.type='button';b.className='reader-search-result';
+    const title=document.createElement('strong');title.textContent=String(meta.displayTitle||meta.title||meta.symbol||meta.id);
+    const sub=document.createElement('span');sub.textContent=`${catLabel(String(meta.categoryId||categoryPath(meta)[0]||'uncategorized'))} · ${contentLangName(Number(meta.lang)||0)}`;
+    b.append(title,sub);
+    b.onclick=async()=>{prepareReaderSearchReturn('');closeReaderSearch();try{await openBook(meta.id)}catch(e){}};
+    list.appendChild(b);
+  }
+  box.appendChild(list);
 }
 function publicationSearchRank(meta){
   const path=categoryPath(meta),top=String(path[0]||'uncategorized');
@@ -381,10 +464,12 @@ async function searchScopeMetas(){
   const all=(await allBooks()).filter(m=>!m.hasBible);
   let list;
   if(readerSearchScope==='publication'&&readerSearchBook)list=all.filter(m=>String(m.id)===String(readerSearchBook.id));
-  else if(readerSearchScope==='category'&&categoryTrail.length)list=all.filter(m=>{const p=categoryPath(m);return categoryTrail.every((x,i)=>p[i]===x)});
   else if(readerSearchScope==='selected'){
     const set=new Set(readerSearchSelected.map(String));list=all.filter(m=>set.has(String(m.id)));
   }else list=all;
+  if(readerSearchFilterFavorite)list=list.filter(m=>m.favorite);
+  if(readerSearchFilterCategory!=='all')list=list.filter(m=>String(m.categoryId||categoryPath(m)[0]||'uncategorized')===readerSearchFilterCategory);
+  if(readerSearchFilterLang!=='all')list=list.filter(m=>String(Number(m.lang)||0)===readerSearchFilterLang);
   return sortPublicationSearchOrder(list);
 }
 async function openReaderSearchPicker(){
@@ -447,21 +532,35 @@ async function openReaderSearch(opts={}){
   const results=$('readerSearchResults');if(results)results.innerHTML='';
   const input=$('readerSearchInput');if(input)input.value='';
   renderReaderSearchRecent();
+  if(readerSearchKind==='publications'&&readerSearchFiltersActive())renderReaderSearchFilteredBooks();
   requestAnimationFrame(()=>{try{$('readerSearchInput').focus()}catch(e){}});
 }
 async function restoreReaderSearch(state){
   if(!state)return;
+  if(state.filters){
+    readerSearchFilterCategory=String(state.filters.category||'all');
+    readerSearchFilterLang=String(state.filters.lang||'all');
+    readerSearchFilterFavorite=!!state.filters.favorite;
+  }
   await openReaderSearch({kind:state.kind,bookId:state.bookId,tab:state.tab});
   if(state.scope&&readerSearchScopeOptions().includes(state.scope)){readerSearchScope=state.scope;renderReaderSearchScope()}
   const input=$('readerSearchInput');if(input)input.value=state.query||'';
   if(state.query)await runReaderSearch(state.query,false);
+  else if(readerSearchFiltersActive())await renderReaderSearchFilteredBooks();
 }
 function closeReaderSearch(){
   readerSearchRunId++;if(readerSearchTimer){clearTimeout(readerSearchTimer);readerSearchTimer=null}
   const panel=$('readerSearchPanel');if(panel){panel.classList.remove('show');restorePanelFocus(panel)}
 }
 function prepareReaderSearchReturn(q){
-  readerSearchReturn={kind:readerSearchKind,query:String(q||''),tab:readerSearchTab,bookId:readerSearchBook&&readerSearchBook.id,scope:readerSearchScope};
+  readerSearchReturn={
+    kind:readerSearchKind,
+    query:String(q||''),
+    tab:readerSearchTab,
+    bookId:readerSearchBook&&readerSearchBook.id,
+    scope:readerSearchScope,
+    filters:{category:readerSearchFilterCategory,lang:readerSearchFilterLang,favorite:readerSearchFilterFavorite}
+  };
 }
 function readerSearchStatus(box,text){
   const d=document.createElement('div');d.className='reader-search-status';d.textContent=text;box.appendChild(d);return d;
@@ -523,7 +622,11 @@ function renderReaderSearchHits(q,hits,openResult){
 async function runReaderSearch(raw,remember){
   const q=String(raw||'').trim();const box=$('readerSearchResults');if(!box)return;
   renderReaderSearchRecent();
-  if(!q){box.innerHTML='';return}
+  if(!q){
+    if(readerSearchKind==='publications'&&readerSearchFiltersActive())await renderReaderSearchFilteredBooks();
+    else box.innerHTML='';
+    return;
+  }
   if(remember)rememberReaderSearch(q);
   const run=++readerSearchRunId;
   box.innerHTML='';const status=readerSearchStatus(box,t('搜索中…'));

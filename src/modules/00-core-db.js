@@ -2,12 +2,13 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='2.7.0';
+const APP_VERSION='2.8.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
+let readerUpStack=[], readerUpRestoring=false;
 let bibleState={bookId:null,tab:'books',book:null};
-let libraryTab='publications', categoryTrail=[], primarySection='home', tabEpoch=0;
+let primarySection='home', tabEpoch=0, categoryTrail=[];
 let currentBibleId=null, bibleSection='正文', bibleSelectedBook=null;
 let meetingBookId=null, meetingWeekDocId=null, meetingsExpanded=true;
 let studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
@@ -176,8 +177,8 @@ Object.assign(I18N.en,{'收起':'Minimize','撤销':'Undo','前进':'Redo','相�
 Object.assign(I18N.ja,{'收起':'最小化','撤销':'元に戻す','前进':'やり直す','相关经文':'参照聖句','经文信息':'聖句情報','整节经文':'節全体','这一节没有可显示的脚注或相关经文。':'この節には表示できる脚注や参照聖句がありません。','脚注':'脚注','没有找到对应的脚注正文。':'対応する脚注本文が見つかりません。','无法确定当前经卷。':'現在の聖書の書を特定できません。','添加笔记':'メモを追加','复制本章':'この節をコピー','复制经文':'この節をコピー','没有找到相关经文。':'参照聖句が見つかりません。','没有找到经文正文。':'聖句の本文が見つかりません。','正在读取…':'読み込み中…','仅显示前 20 条':'最初の20件を表示しています。','经文已复制。':'聖句をコピーしました。','这份圣经是在旧版本导入的，没有串珠索引。请重新导入该圣经 PUB。':'この聖書は古い版でインポートされたため、参照聖句索引がありません。聖書のPUBを再インポートしてください。','搜索或新建标签':'タグを検索または作成','搜索标题、正文或标签':'タイトル・本文・タグを検索'});
 Object.assign(I18N.en,{'摩西五经':'Pentateuch','历史书':'Historical Books','诗歌智慧书':'Poetry & Wisdom','大先知书':'Major Prophets','小先知书':'Minor Prophets','福音书':'Gospels','使徒行传':'Acts','保罗书信':'Pauline Epistles','一般书信':'General Epistles','启示录':'Revelation','周末守望台研经班':'Weekend Watchtower Study'});
 Object.assign(I18N.ja,{'摩西五经':'モーセ五書','历史书':'歴史書','诗歌智慧书':'詩歌・知恵文学','大先知书':'大預言者','小先知书':'小預言者','福音书':'福音書','使徒行传':'使徒言行録','保罗书信':'パウロ書簡','一般书信':'公同書簡','启示录':'黙示録','周末守望台研经班':'週末のものみの塔研究'});
-Object.assign(I18N.en,{'设置与关于':'Settings & About','应用版本':'App version','数据库版本':'Database version','存储':'Storage','笔记':'Notes','划线':'Highlights','更新记录':'Update notes','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'This offline app does not check for updates online. To update, replace it with the new single HTML file and export a backup first.'});
-Object.assign(I18N.ja,{'设置与关于':'設定と情報','应用版本':'アプリ版','数据库版本':'データベース版','存储':'保存容量','笔记':'メモ','划线':'ハイライト','更新记录':'更新履歴','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'このオフラインアプリは更新をオンライン確認しません。更新する場合は新しい単一HTMLに置き換え、先にバックアップを書き出してください。'});
+Object.assign(I18N.en,{'设置与关于':'Settings & About','应用版本':'App version','数据库版本':'Database version','存储':'Storage','笔记':'Notes','划线':'Highlights','更新记录':'Update notes','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'This offline app does not check for updates online. To update, replace it with the new single HTML file and export a backup first.','阅读与存储设置':'Reading & storage settings'});
+Object.assign(I18N.ja,{'设置与关于':'設定と情報','应用版本':'アプリ版','数据库版本':'データベース版','存储':'保存容量','笔记':'メモ','划线':'ハイライト','更新记录':'更新履歴','离线应用不会联网检查更新；更新时请用新的单 HTML 文件替换，并先导出备份。':'このオフラインアプリは更新をオンライン確認しません。更新する場合は新しい単一HTMLに置き換え、先にバックアップを書き出してください。','阅读与存储设置':'読書と保存の設定'});
 Object.assign(I18N.en,{'导入《守望台》研读版后，这里会显示本周末研经文章的日期和链接。':'Import the Watchtower Study edition to see this weekend’s study article date and link here.'});
 Object.assign(I18N.ja,{'导入《守望台》研读版后，这里会显示本周末研经文章的日期和链接。':'ものみの塔研究版をインポートすると、今週末の研究記事の日付とリンクがここに表示されます。'});
 Object.assign(I18N.en,{'希伯来语及阿拉米语经卷':'Hebrew and Aramaic Scriptures','传道与生活聚会':'We Are Jehovah’s Witnesses — Life and Ministry Meeting','守望台研经班聚会':'Watchtower Study'});
@@ -227,7 +228,7 @@ I18N.ko={
  '希伯来语及阿拉米语经卷':'히브리어 및 아람어 성경','传道与生活聚会':'전도와 생활 집회','守望台研经班聚会':'파수대 연구 집회',
  '语言':'언어','文档':'문서','添加语言':'언어 추가','导入语言包':'언어 팩 가져오기','语言包导入失败':'언어 팩 가져오기 실패','语言包已导入':'언어 팩을 가져왔습니다','语言包格式不正确':'언어 팩 형식이 올바르지 않습니다','内容语言':'콘텐츠 언어','全部语言':'모든 언어','勾选可覆盖重新导入':'선택하면 덮어쓰기로 다시 가져옵니다','未导入的文件默认勾选；':'가져오지 않은 파일은 기본으로 선택됩니다. ','默认不勾选；如需覆盖重新解析，请勾选对应文件。':'가져온 파일은 기본으로 선택되지 않습니다. 덮어쓰기로 다시 분석하려면 해당 파일을 선택하십시오.','语言版本':'언어판','切换语言版本':'언어판 전환','其他语言笔记':'다른 언어 메모','没有可用的其他语言版本':'가져온 다른 언어판이 없습니다.','当前内容语言':'현재 콘텐츠 언어','守望台':'파수대','守望台 · 研读版':'파수대 연구판','守望台 · 公众版':'파수대 공개판','警醒！':'깨어라!','其他杂志':'기타 잡지','单张和邀请函':'전도지 및 초대장','册子':'소책자','未分类':'미분류','新建分类…':'새 분류…','新分类名称':'분류 이름','按此分类浏览':'이 분류로 보기','守望台研读版':'파수대 연구판','守望台公众版':'파수대 공개판','其他出版物':'기타 출판물','尚未归类的出版物':'아직 분류되지 않음'
 };
-Object.assign(I18N.ko,{'分类管理':'분류 관리','还没有自定义分类。':'사용자 분류가 없습니다.','重命名分类':'분류 이름 바꾸기','删除分类':'분류 삭제','重新自动分类未手动归类的出版物':'수동 분류가 없는 출판물 다시 자동 분류','已重新分类':'다시 분류함'});
+Object.assign(I18N.ko,{'分类管理':'분류 관리','还没有自定义分类。':'사용자 분류가 없습니다.','重命名分类':'분류 이름 바꾸기','删除分类':'분류 삭제','重新自动分类未手动归类的出版物':'수동 분류가 없는 출판물 다시 자동 분류','已重新分类':'다시 분류함','阅读与存储设置':'읽기 및 저장 설정'});
 Object.assign(I18N.en,{'清除颜色':'Clear highlight'});
 Object.assign(I18N.ja,{'清除颜色':'ハイライトを消す'});
 Object.assign(I18N.ko,{'清除颜色':'하이라이트 지우기'});
@@ -282,6 +283,12 @@ Object.assign(I18N.ko,{"从原始包读取正文（实验）":"원본 패키지�
 Object.assign(I18N.en,{"当前出版物":"Current publication","当前分类":"Current category","所选出版物":"Selected publications","全部出版物":"All publications","还没有选择出版物。":"No publications selected yet.","已选择":"Selected","本出版物":"publications","选择出版物…":"Choose publications…","选择要搜索的出版物":"Choose publications to search","还没有导入出版物。":"No publications imported yet.","全选":"Select all","清空":"Clear","完成":"Done","共":"","条结果":"results","条":"hits","章":"chapters","展开其余":"Show remaining","结果较多，已显示前面的部分。可以缩小搜索范围。":"Many results; only the first part is shown. Narrow the search scope to see more."});
 Object.assign(I18N.ja,{"当前出版物":"現在の出版物","当前分类":"現在のカテゴリ","所选出版物":"選択した出版物","全部出版物":"すべての出版物","还没有选择出版物。":"出版物が選択されていません。","已选择":"選択済み","本出版物":"件","选择出版物…":"出版物を選択…","选择要搜索的出版物":"検索する出版物を選択","还没有导入出版物。":"出版物がまだありません。","全选":"すべて選択","清空":"クリア","完成":"完了","共":"","条结果":"件の結果","条":"件","章":"章","展开其余":"残りを表示","结果较多，已显示前面的部分。可以缩小搜索范围。":"結果が多いため、先頭のみ表示しています。検索範囲を狭めてください。"});
 Object.assign(I18N.ko,{"当前出版物":"현재 출판물","当前分类":"현재 분류","所选出版物":"선택한 출판물","全部出版物":"모든 출판물","还没有选择出版物。":"선택한 출판물이 없습니다.","已选择":"선택됨","本出版物":"개","选择出版物…":"출판물 선택…","选择要搜索的出版物":"검색할 출판물 선택","还没有导入出版物。":"아직 가져온 출판물이 없습니다.","全选":"모두 선택","清空":"지우기","完成":"완료","共":"","条结果":"개 결과","条":"개","章":"장","展开其余":"나머지 보기","结果较多，已显示前面的部分。可以缩小搜索范围。":"결과가 많아 앞부분만 표시합니다. 검색 범위를 좁혀 보십시오."});
+Object.assign(I18N.en,{'类别':'Category','只看收藏':'Favorites only','重置筛选':'Reset filters','没有匹配的出版物':'No matching publications'});
+Object.assign(I18N.en,{'返回来源':'Return to source'});
+Object.assign(I18N.ja,{'返回来源':'元の画面に戻る'});
+Object.assign(I18N.ko,{'返回来源':'원래 화면으로'});
+Object.assign(I18N.ja,{'类别':'カテゴリ','只看收藏':'お気に入りのみ','重置筛选':'フィルターをリセット','没有匹配的出版物':'一致する出版物がありません'});
+Object.assign(I18N.ko,{'类别':'분류','只看收藏':'즐겨찾기만','重置筛选':'필터 초기화','没有匹配的出版物':'일치하는 출판물이 없습니다'});
 Object.assign(I18N.en,{"以原始包为主（实验）":"Use original package as primary (experimental)","开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。":"When enabled, newly imported publications keep only metadata; bodies are read from the original package on demand. Existing books are unchanged until re-imported. Cleared bodies are not restored automatically.","开启":"Enable","已开启。重新导入出版物后生效。":"Enabled. Re-import publications to apply.","已关闭。已清理的正文需要重新导入才能恢复。":"Disabled. Cleared bodies require a re-import to restore."});
 Object.assign(I18N.ja,{"以原始包为主（实验）":"元パッケージを優先（実験）","开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。":"有効にすると、新しくインポートした出版物はメタデータのみを保持し、本文は元パッケージから必要時に読み込みます。既存の本は再インポートするまで変わりません。削除された本文は自動復元されません。","开启":"有効にする","已开启。重新导入出版物后生效。":"有効にしました。出版物を再インポートすると適用されます。","已关闭。已清理的正文需要重新导入才能恢复。":"オフにしました。削除された本文は再インポートで復元できます。"});
 Object.assign(I18N.ko,{"以原始包为主（实验）":"원본 패키지 우선 (실험)","开启后，新导入的出版物只保留目录/元数据，正文从原始包按需读取；旧书不受影响，重新导入后才会切换。已清理的正文不会自动恢复。":"켜면 새로 가져온 출판물은 메타데이터만 보관하고 본문은 원본 패키지에서 필요할 때 읽습니다. 기존 책은 다시 가져오기 전까지 그대로입니다. 삭제된 본문은 자동으로 복원되지 않습니다.","开启":"켜기","已开启。重新导入出版物后生效。":"켜졌습니다. 출판물을 다시 가져오면 적용됩니다.","已关闭。已清理的正文需要重新导入才能恢复。":"껐습니다. 삭제된 본문은 다시 가져와야 복원됩니다."});
@@ -303,7 +310,7 @@ Object.assign(I18N.ko,{"上一章":"이전 장","下一章":"다음 장"});
 Object.assign(I18N.en,{"当前文件":"Current file","所选资料":"Selected publication"});
 Object.assign(I18N.ja,{"当前文件":"現在のファイル","所选资料":"選択した資料"});
 Object.assign(I18N.ko,{"当前文件":"현재 파일","所选资料":"선택한 자료"});
-Object.assign(I18N.en,{"应用已锁定":"App locked","输入密码继续":"Enter your password to continue","密码":"Password","解锁":"Unlock","使用恢复码":"Use recovery code","恢复码":"Recovery code","忘记密码":"Forgot password","密码或恢复码不正确":"Incorrect password or recovery code","输入恢复码继续":"Enter your recovery code to continue","以下出版物没有原始包，请先重新导入":"These publications have no original package; re-import them first","保存恢复码":"Save your recovery code","恢复码只显示一次，请离线保存。忘记密码时用它重置并保留数据。":"The recovery code is shown once. Keep it offline; it resets your password and preserves data.","复制":"Copy","我已保存":"I saved it","设置应用密码":"Set app password","密码至少 6 位。启用后数据会加密，请先导出备份。":"At least 6 characters. Data will be encrypted; export a backup first.","再次输入密码":"Confirm password","后台自动锁定":"Auto-lock after background","分钟":"minutes","启用应用锁":"Enable app lock","密码至少需要 6 位":"Password must be at least 6 characters","两次密码不一致":"Passwords do not match","应用锁":"App lock","更改密码":"Change password","重新生成恢复码":"Regenerate recovery code","立即锁定":"Lock now","新密码（至少 6 位）":"New password (at least 6 characters)","再次输入新密码":"Confirm new password","密码已更改。":"Password changed.","旧恢复码将立即失效。继续？":"The old recovery code will stop working. Continue?","清空":"Erase","清空全部数据":"Erase all data","没有恢复码时只能清空全部出版物、笔记和设置。请先确认已经备份。继续？":"Without the recovery code, all publications, notes and settings must be erased. Confirm you have a backup. Continue?","这会删除本机所有图书馆数据，无法撤销。":"This deletes all library data on this device and cannot be undone.","无法解锁":"Cannot unlock","恢复码已复制到剪贴板。":"Recovery code copied to the clipboard.","输入备份密码或恢复码":"Enter the backup password or recovery code","应用锁已启用，请先解锁":"The app lock is enabled; unlock it first","应用锁已启用。请用密码解锁后重新生成恢复码。":"The app lock is enabled. Unlock with your password, then regenerate the recovery code.","应用锁启用期间必须保留原始包。":"The original package is required while the app lock is on.","应用锁启用期间始终以原始包为主。":"Source-first stays on while the app lock is enabled.","应用锁已启用，但这份文件没有可保存的原始包，已取消导入。":"The app lock is on, but this file has no package that can be stored; import cancelled.","应用锁已启用，但原始包保存失败，已取消导入。":"The app lock is on and the package could not be saved; import cancelled.","原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。":"The package could not be saved, so this book's body is temporarily stored as plaintext. Re-import it as soon as possible."});
+Object.assign(I18N.en,{"应用已锁定":"App locked","输入密码继续":"Enter your password to continue","密码":"Password","解锁":"Unlock","使用恢复码":"Use recovery code","恢复码":"Recovery code","忘记密码":"Forgot password","密码或恢复码不正确":"Incorrect password or recovery code","输入恢复码继续":"Enter your recovery code to continue","以下出版物没有原始包，请先重新导入":"These publications have no original package; re-import them first","保存恢复码":"Save your recovery code","恢复码只显示一次，请离线保存。忘记密码时用它重置并保留数据。":"The recovery code is shown once. Keep it offline; it resets your password and preserves data.","复制":"Copy","我已保存":"I saved it","设置应用密码":"Set app password","密码至少 6 位。启用后数据会加密，请先导出备份。":"At least 6 characters. Data will be encrypted; export a backup first.","再次输入密码":"Confirm password","后台自动锁定":"Auto-lock after background","分钟":"minutes","启用应用锁":"Enable app lock","密码至少需要 6 位":"Password must be at least 6 characters","两次密码不一致":"Passwords do not match","应用锁":"App lock","更改密码":"Change password","重新生成恢复码":"Regenerate recovery code","立即锁定":"Lock now","新密码（至少 6 位）":"New password (at least 6 characters)","再次输入新密码":"Confirm new password","密码已更改。":"Password changed.","旧恢复码将立即失效。继续？":"The old recovery code will stop working. Continue?","清空":"Erase","清空全部数据":"Erase all data","没有恢复码时只能清空全部出版物、笔记和设置。请先确认已经备份。继续？":"Without the recovery code, all publications, notes and settings must be erased. Confirm you have a backup. Continue?","这会删除本机所有图书馆数据，无法撤销。":"This deletes all library data on this device and cannot be undone.","无法解锁":"Cannot unlock","恢复码已复制到剪贴板。":"Recovery code copied to the clipboard.","输入备份密码或恢复码":"Enter the backup password or recovery code","应用锁已启用，请先解锁":"The app lock is enabled; unlock it first","应用锁已启用。请用密码解锁后重新生成恢复码。":"The app lock is enabled. Unlock with your password, then regenerate the recovery code.","应用锁启用期间必须保留原始包。":"The original package is required while the app lock is on.","应用锁启用期间始终以原始包为主。":"Source-first stays on while the app lock is enabled.","应用锁已启用，但这份文件没有可保存的原始包，已取消导入。":"The app lock is on, but this file has no package that can be stored; import cancelled.","应用锁已启用，但原始包保存失败，已取消导入。":"The app lock is on and the package could not be saved; import cancelled.","原始包保存失败，这本书暂时仍以明文保存正文，请尽快重新导入。":"The package could not be saved, so this book's body is temporarily stored as plaintext. Re-import it as soon as possible.","使用键盘输入":"Use keyboard","使用数字键盘":"Use number pad"});
 Object.assign(I18N.en,{
 "未加密的出版物":"Unencrypted publications",
 "没有原始包":"No original package",
@@ -457,6 +464,31 @@ function closeModal(){
   restoreFocus(modalReturnFocus);modalReturnFocus=null;
 }
 function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
+// While any dialog/panel is open, freeze the page behind it so touch scrolling
+// inside the dialog cannot chain to the home/reader underneath. The observer
+// keeps this in sync with the many open/close paths instead of touching each
+// handler. Inner scroll areas also use overscroll-behavior:contain in CSS.
+const SCROLL_LOCK_OVERLAYS=['modal','diagModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
+function overlayScrollLockTarget(id){
+  const el=document.getElementById(id);
+  if(!el||el.hidden)return false;
+  const cs=getComputedStyle(el);
+  return cs.display!=='none'&&cs.visibility!=='hidden';
+}
+function updateOverlayScrollLock(){
+  if(!document.body)return;
+  const open=SCROLL_LOCK_OVERLAYS.some(overlayScrollLockTarget);
+  document.documentElement.classList.toggle('overlay-open',open);
+  document.body.classList.toggle('overlay-open',open);
+}
+function watchOverlayScrollLock(){
+  try{
+    new MutationObserver(updateOverlayScrollLock).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style','class','hidden']});
+    updateOverlayScrollLock();
+  }catch(e){}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watchOverlayScrollLock,{once:true});
+else watchOverlayScrollLock();
 // The visible area on iOS is the visual viewport: it shrinks when the keyboard
 // opens and moves when Safari's toolbars collapse. Keep it in CSS variables so
 // overlays can size themselves to what the user can actually see and tap.
@@ -1474,9 +1506,10 @@ async function countBookSources(){
 }
 async function bookSourceTotalBytes(){
   try{
-    const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return rows.reduce((n,r)=>n+Number(r&&r.size||0),0);
+    const map=await sourceRecordsMap();
+    let total=0;
+    for(const r of map.values())total+=Number(r&&r.size||0);
+    return total;
   }catch(e){return 0}
 }
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
@@ -1854,10 +1887,35 @@ async function sealLockedNames(){
   return sealed;
 }
 async function sourceRecordsMap(){
+  // Only flags and size are needed for auditing/diagnostics. Reading every
+  // source record with getAll() also pulls every original JWPUB blob (or its
+  // encrypted buffer) into memory at once, which can exceed the tab's budget
+  // and cause a reload. Walk the store with a cursor and keep one small
+  // summary per book instead.
   try{
     const db=await openSourceDB();
-    const rows=await reqP(db.transaction('sources','readonly').objectStore('sources').getAll());
-    return new Map(rows.map(r=>[String(r.id),r]));
+    const out=new Map();
+    await new Promise((res,rej)=>{
+      const req=db.transaction('sources','readonly').objectStore('sources').openCursor();
+      req.onsuccess=()=>{
+        const cur=req.result;
+        if(!cur)return res();
+        const r=cur.value||{};
+        const encrypted=!!r.jwpubEnc;
+        out.set(String(r.id),{
+          id:r.id,
+          size:Number(r.size||0)||null,
+          encrypted,
+          jwpubEnc:encrypted,
+          jwpub:!!r.jwpub,
+          innerZip:!!r.innerZip,
+          db:!!r.db
+        });
+        cur.continue();
+      };
+      req.onerror=()=>rej(req.error);
+    });
+    return out;
   }catch(e){return new Map()}
 }
 // Which books would still be readable in plaintext after the app lock is on.
@@ -2507,7 +2565,6 @@ async function buildDiagnostics(){
     for(const s of ['books','bookMeta','bookDocs','bookAssets','bookAux','notes','tags','highlights','bookmarks','history','categories'])counts[s]=await countStore(s);
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
-    let sourceMap=new Map();try{sourceMap=await sourceRecordsMap()}catch(e){}
     let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
     return {
       appVersion:APP_VERSION,
@@ -2525,7 +2582,18 @@ async function buildDiagnostics(){
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
         hasBible:!!m.hasBible,hasExtracts:!!m.hasExtracts,extractsMissingHtml:Number(m.extractsMissingHtml||0),hasCommentaries:!!m.hasCommentaries,hasDatedText:!!m.hasDatedText,
         legacy:!m.gen,
-        source:(()=>{const r=sourceMap.get(String(m.id));if(!r)return null;return {kind:r.jwpubEnc?'encrypted-jwpub':r.jwpub?'plaintext-jwpub':r.innerZip?'inner-zip':r.db?'db':'none',encrypted:!!r.jwpubEnc,size:Number(r.size||0)||null}})(),
+        source:(()=>{
+          // Never read the sources store here: with the app lock on it holds
+          // every encrypted JWPUB, and getAll()/cursor values can blow the tab's
+          // memory budget. bookMeta already carries what diagnostics needs.
+          const st=lockSourceState.get(String(m.id));
+          if(!m.hasSource&&!st)return null;
+          return {
+            kind:st==='encrypted'?'encrypted-jwpub':st==='plaintext'?'plaintext-jwpub':st==='legacy'?'inner-zip':st==='missing'?'none':'source',
+            encrypted:st==='encrypted',
+            size:Number(m.sourceSize||0)||null
+          };
+        })(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
       })),
