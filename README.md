@@ -34,7 +34,7 @@
 | [备份格式](docs/dev/BACKUP_FORMAT.md) | JSON 格式、二进制打包、ID 重映射 |
 | [测试与验证](docs/dev/TESTING.md) | 测试矩阵、样本、验收标准 |
 | [发布流程](docs/dev/RELEASING.md) | 版本号、发布检查单、校验和 |
-| [开发计划](docs/dev/DEVELOPMENT_PLAN.md) | P0–P3 路线图与下一步 |
+| [开发计划](docs/dev/DEVELOPMENT_PLAN.md) | 2.10 / 2.11 两个里程碑与子版本节奏 |
 | [设计文档归档](docs/superpowers/specs/) | 历次设计决策 |
 
 补充文档：[贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [行为准则](CODE_OF_CONDUCT.md) · [第三方声明](THIRD_PARTY_NOTICES.md) · [更新记录](CHANGELOG.md)

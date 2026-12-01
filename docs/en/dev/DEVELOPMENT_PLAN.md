@@ -1,132 +1,200 @@
 # Development plan
 
-[简体中文](../../dev/DEVELOPMENT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)
+[简体中文](../../dev/DEVELOPMENT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) · [JW Library compatibility research](../../../reference_cases/RESEARCH_NOTES.md)
 
-> Based on the 0.13.0 code. Principle: **fix correctness and security first, then engineering/release, then plugins and refactoring.**
+> Current baseline: **2.9.0**. Only two milestones are planned next:
+>
+> - **Milestone A**: personal notes import/export with JW Library backup compatibility (target `2.10.0`)
+> - **Milestone B**: audio and video import (target `2.11.0`)
+>
+> Everything else waits for the sub-releases after these two milestones. Under the [AGENTS.md](../../../AGENTS.md) version rules both are **minor** releases; `major` is reserved for changes that break old data, backups or callers.
+
+---
 
 ## 0. Baseline
 
-- Features are in place: import, five sections, reader, annotations, backup/restore.
-- Documentation lags badly: historical docs say 0.4.0, code is 0.13.0.
-- Build/release governance is messy: `_cf` files are unexplained; `build.mjs` and `build.ps1` behave differently.
-- No automated tests; Sitecase has not been verified on device.
-- No code-plugin system; data-type extensions (plugin v0) exist: user language packs and category rules.
-- The current local workspace was initialised from API-fetched files as a **single-commit snapshot**, so its Git history differs from the remote (see [BUILD.md](BUILD.md)).
+- 2.9.0 already provides: JWPUB import, five sections, reader, annotations, backup/restore, app lock, settings/help dialogs.
+- Data layer: IndexedDB `OfflineJwLibrary` v5; backup format `offline-library-library-v2`; notes backup `offline-library-notes-v1`.
+- Build: single-file `offline_library.html` + `dist/`, produced by `npm run build`, checked by `npm test`.
+- Prior research: database structure, merge strategies and backup reconstruction in the three reference projects are documented in [JW Library compatibility research](../../../reference_cases/RESEARCH_NOTES.md).
+
+**Standing constraints**
+
+- Offline, single-file, no server, no telemetry; no external scripts or business network requests.
+- Do not break existing backup formats; when a format must change, follow the version rules and keep importing the old one.
+- No `getAll()` on large stores (`sources`, `bookDocs`, `bookAssets`, `bookAux`, `bookMeta`); use `getAllKeys()` + single `get()` or cursors.
+- Every user-visible change updates the Chinese and English user docs, the developer docs and `CHANGELOG.md`.
+- Never commit real JWPUB files, personal backups, tokens or keys.
 
 ---
 
-## P0 · Immediate (correctness & security)
+## 1. Release rhythm
 
-| # | Task | Acceptance |
+| Version | Content | Exit condition |
 |---|---|---|
-| P0-1 | Sync versions: complete CHANGELOG 0.5–0.13; mark legacy docs as historical | All docs point to 0.13.0; old records clearly labelled |
-| P0-2 | Fix rich-title injection in `03-reader-doc.js`: `titleRich` / `subtitleRich` must pass through `cleanHtml()` or fall back to plain text | Malicious PUB `<img onerror>` / `<script>` never executes; regression test added |
-| P0-3 | Fix highlight colour injection in `style` attributes: allow only whitelisted colours | Invalid colours cannot inject extra CSS declarations |
-| P0-4 | Add a baseline CSP: no external scripts/connections; allow required inline script/style and data/blob assets | Offline features unaffected; no outbound requests |
-| P0-5 | Resolve `_cf` artifacts: exclude from releases and document their legacy origin | No unexplained `_cf` files in release artifacts |
-| P0-6 | Repair local Git history once `github.com` is reachable: `git fetch origin`, reattach to `origin/main`, port documentation commits | `git log` shows remote history; `git push` needs no force; docs preserved |
-| P0-7 | Add malicious-sample tests for P0-2/P0-3 | Suite covers both and passes |
+| `2.10.0` | Milestone A: official notes import, merge, official-format export | Single-base import/export passes an on-device restore |
+| `2.10.x` | A fixes and small improvements; multi-base merge if it does not land in 2.10.0 | No new data format |
+| `2.11.0` | Milestone B: audio/video import, playback, management | On-device import → play → reopen → backup/restore loop passes |
+| `2.11.x` | B fixes and small improvements | Same |
+| `2.12+` | Regular work after the two milestones | Minor only for new capabilities, otherwise patch |
 
-### P0-6 suggested workflow (after network recovery)
+**Bump once per milestone.** Fixes accumulated during the work stay in the working tree or in patch commits until release. Pure fixes do not bump; docs/build-only changes do not bump either.
 
-```bash
-cd offline_lib
-git fetch origin
-# Option A: keep working-tree changes, reset base to remote main
-git branch backup-local-docs
-git reset --soft origin/main
-git commit -m "docs: add open-source documentation"
+Every milestone follows the same path:
 
-# Option B: follow remote history exactly
-git fetch origin
-git rebase origin/main develop
+```
+design → read-only probe/prototype → implementation → automated tests → device test → docs → release
 ```
 
-Back up the workspace first. Do **not** force-push to the remote until this is fixed.
+Do not start B's storage migration until A's export has passed an on-device restore; two unstable data layers must not move at once.
 
 ---
 
-## P1 · Engineering & release capability (1–2 iterations)
+## 2. Milestone A: personal notes and JW Library compatibility (2.10.0)
 
-| # | Task | Acceptance |
-|---|---|---|
-| P1-1 | Minimal test system: `tests/build-check.mjs`, sanitizer tests, backup-format tests | Repeatable via `npm test` or equivalent |
-| P1-2 | Unify `build.mjs` and `build.ps1`: rollback, artifact hashes, placeholder checks | Both produce identical artifacts with rollback protection |
-| P1-3 | Complete dependency ledger: version, licence, source URL, hash, updated-at | `THIRD_PARTY_NOTICES.md` is auditable |
-| P1-4 | Release checksums: generate `SHA256SUMS.txt` and use it in [RELEASING.md](RELEASING.md) | Every release includes checksums |
-| P1-5 | Sitecase on-device tests: persistence, file picker, memory, image layout | Mobile matrix in [TESTING.md](TESTING.md) passes |
-| P1-6 | Verify `jwpub://c/` with a real sample | Commentary links match locally or explain precisely why not |
-| P1-7 | Backup robustness: integrity checks, failure messaging, non-atomic risks documented | Large/interrupted restores have defined behaviour |
+### Goals
 
----
+1. Read an official `.jwlibrary` backup and merge notes, highlights, tags, bookmarks and study answers into this app.
+2. Keep official data this app does not support (playlists, independent notes, media, unknown columns) **exactly as it is**.
+3. Export official format as a base backup plus an overlay: no rebuilt schema, no deleted official rows, a restorable `.jwlibrary`.
+4. Write our plain-text notes back to official data: anchored notes return to their original position; unanchored notes become official independent notes.
 
-## P2 · Formal extension system (2–4 iterations)
+### Data scope
 
-Goal: evolve "configuration points" into "controlled plugins" while keeping the app offline, safe and reversible.
+- **O (official scope)**: `Location`, `Note`, `UserMark`, `BlockRange`, `Tag`, `TagMap`, `InputField`, `Bookmark`, `Playlist*`, user media, manifest.
+- **A (app scope)**: publications, raw JWPUB files, reading history, categories, UI/reading settings, language packs, diagnostics.
+- Official-format export = projection of O; full archive = O ∪ A. Never put A into `userData.db` custom tables or a custom member of the official ZIP.
 
-### P2-1 Stable core API
+### Work items
 
-- Evolve `window.__offlineLibrary` into a versioned API: `core/v1`;
-- freeze category-rule, language-pack, backup identifiers and localStorage keys;
-- breaking changes must bump `moduleApiVersion`.
+| # | Work | Key decisions | Acceptance |
+|---|---|---|---|
+| A0 | Read-only probe | Read an official backup plus the current library; report hit rates for `DocumentId → document`, `data-pid → paragraph`, `verseId → verse`, `TextTag → input`. Write nothing. | Coverage report; fix mappings before A1 if below threshold |
+| A1 | Official backup reader | Extract only `manifest.json` + `userData.db`; support schema 14/15/16; detect an empty WAL-only library; ZIP member/size/path allowlist | Invalid archives, zip bombs, path traversal and empty libraries fail with clear messages |
+| A2 | Field mapping | `KeySymbol=keySymbolFor(book)`, `IssueTagNumber=book.issue`, `MepsLanguage=book.lang`, `DocumentId=doc.mepsId`; `BlockType=1/2`, `BlockIdentifier`; `StartToken/EndToken` are word indices; `ColorIndex` 1..6 | Mapping table in developer docs; unmatched items listed |
+| A3 | Import and merge | Ledger in the existing `system` store (no new store, keep v5); GUID-based idempotence; three-way state for local/official/both changed | Re-import adds nothing; conflicts previewed and selectable |
+| A4 | Official-format export | Base copy + overlay; resolve/create `Location` by natural key; stable GUIDs; manifest/hash/media streamed; `foreign_key_check`, `integrity_check`, GUID set checks before download | No-op round trip matches table by table; one new note round-trips |
+| A5 | Multi-base and conflict UI | With several devices, structurally merge official bases first, then overlay; show both sides, keep local by default | Official notes from both devices survive; unsupported official data is not lost |
+| A6 | Device test and docs | Restore on a spare device → inspect → export again → compare; update user/dev docs and English mirrors | Notes/highlights/tags/bookmarks/answers behave as expected |
 
-### P2-2 Plugin infrastructure
+### Implementation principles
 
-- Design `plugin.json`: `id`, `version`, `apiVersion`, `permissions`, `entry`;
-- implement `registerPlugin` / `activatePlugin` / `deactivatePlugin` / `listPlugins`;
-- lifecycle: `validate → install → activate → deactivate → uninstall`;
-- plugin state lives in the `system` store with deterministic enable order.
+- **Base first**: export always starts from the user's official backup copy; never synthesise the DDL.
+- **Add/update only our rows**: never delete official rows; deletions do not propagate. Deleting requires explicit confirmation.
+- **Unmapped is visible**: official rows that cannot be mapped stay in the base, are exported unchanged, and appear in the report.
+- **Text compatibility**: official `Title/Content` are plain UTF-8 text and may contain newlines; never write HTML; do not let our auto-title overwrite an empty official title.
+- **Fallback for weak anchors**: never invent a `Location`; write an official independent note (`BlockType=0`) so the text survives.
+- **Privacy**: the base contains plaintext notes. With the app lock on it must be encrypted, or kept only in session memory and re-selected at export; it must not enter our own backups.
+- **Format boundary**: the official file contains O only; unknown ZIP members or custom tables are not a compatibility contract.
 
-### P2-3 First extension points (increasing risk)
+### Risks
 
-1. `catalog.classifyPublication`: classifier chain;
-2. `language.pack`: formalise language packs;
-3. `reader.theme`: scoped CSS only;
-4. `reader.routeJwpubLink`: resolver chain with built-in fallthrough;
-5. `backup.migrate`: migration hook with strict validation.
+- Whether `pid` equals the official paragraph number, the tokenizer behind `StartToken/EndToken`, and the mapping from `ColorIndex` to our four colours all need calibration against real samples and a device.
+- Official restore replaces data: the exported file must be a union; a single-device base cannot cover official data from other devices.
+- Whether JW Library validates the manifest `hash`, and whether the WAL header/journal mode must be normalised, still needs a device test.
 
-### P2-4 Isolation and security
+### Not in A
 
-- Web Worker or sandbox iframe + `postMessage`;
-- deny `fetch` / XHR / WebSocket / `eval` / `new Function` by default;
-- plugins get a limited facade, never the shared IIFE scope;
-- storage namespace `plugin:<id>:`;
-- one plugin's exception must not break startup;
-- external plugins require explicit import and permission confirmation; verify hash/signature.
-
-### P2-5 Examples and docs
-
-- one classifier plugin example;
-- one theme plugin example;
-- plugin API compatibility tests;
-- update [PLUGINS.md](PLUGINS.md) from "planned" to "implemented".
+- No reverse engineering of private official UI behaviour; no official-unknown tables/columns.
+- No cloud sync, account or server-side merge.
+- No change to the publication import pipeline.
 
 ---
 
-## P3 · Longer term
+## 3. Milestone B: audio and video import (2.11.0)
 
-| # | Task | Notes |
-|---|---|---|
-| P3-1 | Refactor six-file shared IIFE into explicit modules | Use build-time bundling to avoid runtime ESM issues on `file://` |
-| P3-2 | Replace blacklist `cleanHtml()` with a whitelist | Explicit allowed tags/attributes reduces XSS surface |
-| P3-3 | Backup integrity checks and optional encryption | Encryption needs clear recovery and key-loss behaviour |
-| P3-4 | Redacted diagnostic export | Allow sharing diagnostics without book titles/UA/storage details |
-| P3-5 | Mobile enhancements | Only after on-device storage/memory limits are confirmed |
-| P3-6 | Accessibility and i18n polish | Keyboard navigation, screen readers, RTL readiness |
+### Goals
+
+Import local audio/video into the offline library and browse, play, resume, back up and clean it up; no network, no transcoding, no service beyond the browser's own media stack.
+
+### Work items
+
+| # | Work | Key decisions | Acceptance |
+|---|---|---|---|
+| B0 | Scope | Decide first: local personal media, JW Library audio/video publications (`Location.Type=2/3`), or both; they can share the media layer but not the item model. Supported containers/codecs follow actual browser support; no transcoding; decide on subtitles, covers, chapters | Support matrix and target scope in user docs |
+| B1 | Storage and migration | Two new stores, `media` (Blob) and `mediaMeta` (metadata); IndexedDB v5→v6 only adds stores; media does not go into `bookAssets` | Existing publications/notes intact after upgrade; rollback path |
+| B2 | Import pipeline | Multi-select; SHA-256 dedupe; duration/dimensions/MIME; video frame or cover; progress/cancel; size and quota checks | A 100 MB video imports on a phone; duplicates do not double storage |
+| B3 | Player | `<audio>`/`<video>`; position, speed, captions, fullscreen, PiP where available; object URLs released | Reopen resumes; no leaked Blobs |
+| B4 | Organisation | "My media" entry; tags/favourites/search; playlists; optional publication links | Lists survive reload; sorting/filtering works |
+| B5 | Backup and export | Full archive can include media with a size warning; official-format export leaves personal media alone for now | Media plays after restore; no large files inside JSON |
+| B6 | Security and performance | Untrusted media is never executed; MIME sniffing; CSP `media-src blob:`; no retained ArrayBuffer; read on demand | Malicious files cannot run script; memory stable during long playback |
+| B7 | Device test | iOS/Android/desktop; background playback, lock screen, rotation, low memory | Capability differences documented |
+
+### Implementation principles
+
+- Media lives as Blobs, never Base64; lists read metadata only, playback fetches the Blob.
+- No `getAll()` on large stores: `getAllKeys()` + single `get()`, cursors or indexes.
+- Check quota before import; offer "clean unused media".
+- Unsupported codecs fail with a clear message, not silently.
+- If the backup format gains a media section, bump minor per the rules; older versions ignore the unknown section.
+
+### Risks
+
+- iOS Safari limits on background playback, autoplay, fullscreen and PiP.
+- Large files, IndexedDB quota, Blob lifetime and memory.
+- Codec differences (especially MKV/AVI/HEVC).
+- Backup size; offer "metadata only" and "with media" modes.
+
+### Not in B
+
+- No transcoding, trimming or re-encoding.
+- No DRM, online streaming or YouTube downloading.
+- No promise that every container/codec plays.
 
 ---
 
-## Suggested order
+## 4. Sub-releases and later work
 
-1. **Today**: update CHANGELOG to 0.13.0; fix `titleRich` / `subtitleRich` and highlight-colour injection; handle `_cf` files.
-2. **When network returns**: repair Git history, reattach to `origin/main`, preserve documentation commits.
-3. **This week**: add `tests/build-check.mjs` and sanitizer regressions; run the full matrix once.
-4. **Next iteration**: unify build scripts, complete dependency ledger, run Sitecase on-device tests.
-5. **After that**: start plugin API design. Do not write third-party plugins before the API is frozen.
+- `2.10.x`: A mapping fixes, conflict UI, performance, docs; no backup-format change.
+- `2.11.x`: B codec support, player details, quota and cleanup.
+- `2.12+`, after both milestones:
+  - note search and bulk tidy-up;
+  - Markdown / CSV / XLSX export;
+  - plugin API (classifiers, themes, language packs);
+  - accessibility and mobile polish.
 
-## Explicit non-goals
+Small work goes into the current milestone when it fits; otherwise it waits for the matching sub-release, not a new major.
 
-- No server, account or cloud sync;
-- no plugin system in P0/P1;
-- no mobile-specific work before on-device validation;
-- no sanitizer rewrite without regression tests.
+---
+
+## 5. Quality gates
+
+Every milestone release must pass:
+
+1. Reproducible `npm run build`; all of `npm test` green.
+2. Main HTML and `dist/` hashes match; `SHA256SUMS.txt` updated.
+3. Markdown links have zero failures; Chinese and English docs correspond.
+4. New tests:
+   - A: official backup fixtures, mapping coverage, no-op round trip, one-note round trip, conflict state machine.
+   - B: media import, dedupe, quota, player state, backup/restore.
+5. Security: ZIP/media as untrusted input; size limits, path checks, MIME checks, read-only SQL allowlist.
+6. Performance: no new full-store reads; stream large files; cursors for long lists.
+7. Docs: user docs explain usage; developer docs explain formats/APIs/limits; `CHANGELOG.md` carries upgrade notes only.
+
+---
+
+## 6. Open decisions
+
+### Milestone A
+
+1. Official base: encrypted persistence, or re-select the file at every export? (privacy vs disk use)
+2. Unanchored notes: export them as official independent notes — acceptable?
+3. Deletion policy: additive by default — acceptable?
+4. Multi-device: must A5 land in `2.10.0`, or may `2.10.x` finish it?
+
+### Milestone B
+
+1. First batch of supported containers/codecs.
+2. Subtitles (VTT/SRT) and covers: in or out?
+3. Media playlists, or tags/favourites first?
+4. Should full archives include media by default?
+
+---
+
+## 7. Explicit non-goals
+
+- No server, account, cloud sync or telemetry.
+- No app-specific tables/columns inside the official `userData.db`.
+- No claim of "fully official-compatible" before an on-device test.
+- No B storage migration before A's export is stable.
+- No DRM, transcoding or online streaming.
