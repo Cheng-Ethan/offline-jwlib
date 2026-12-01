@@ -1,4 +1,4 @@
-async function openBibleVersions(versions,range,href,anchorEl){
+async function openBibleVersions(versions,range,anchorEl){
   let html='',first=null,titleData=null;
   for(const v of versions){
     const r=await bibleRangeHtml(v,range);
@@ -157,7 +157,7 @@ async function openPublicationDocumentInPopover(pub,anchorEl){
   if(target.bibleTarget){
     const full=await loadBook(target.bibleTarget.bookId);if(!full||!full.bibleData)return false;
     const range={book:target.bibleTarget.bookNum,chapter:1,verse:1,endChapter:1,endVerse:1};
-    await openBibleVersions([full],range,'',anchorEl);
+    await openBibleVersions([full],range,anchorEl);
     return true;
   }
   await openDocInPopover(target.full,target.doc,anchorEl,target.anchor);
@@ -348,7 +348,7 @@ async function routeJwpubLink(href,anchorEl,opts={}){
     }
     const readingBible=!!(currentBook&&(currentBook.bibleData||currentBook.hasBible));
     const chosen=readingBible?(currentBook&&currentBook.bibleData?[currentBook]:(selected?[selected]:versions)):(versions);
-    await openBibleVersions(chosen,bible,href,anchorEl);return;
+    await openBibleVersions(chosen,bible,anchorEl);return;
   }
   if(/^jwpub:\/\/c\//i.test(String(href||''))){if(!(await routeBibleChapterLink(href,anchorEl))){await routeCommentaryLink(href,anchorEl)}return;}
   say('暂不支持的内部链接','当前版本无法识别这个 PUB 内部链接格式。已支持出版物段落链接和圣经经文链接；研究注释会在本地出版物包含对应 Commentary 数据时尝试预览。');
@@ -910,7 +910,7 @@ function sliceIndexEntry(html,begin,end){
   const stop=e>start?html.lastIndexOf('<p',e):html.length;
   return html.slice(start+4,stop>start+4?stop:html.length);
 }
-function digBodyFromSlice(slice,bookId,sourceLabel){
+function digBodyFromSlice(slice,bookId){
   const wrap=document.createElement('div');
   wrap.innerHTML=slice;
   const refs=[];

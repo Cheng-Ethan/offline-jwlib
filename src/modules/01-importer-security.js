@@ -589,7 +589,6 @@ async function parseJwpub(file,onProgress,opts){
     const cleanT=s=>String(s||'').replace(/[\u200b-\u200d\ufeff]/g,'').trim();
     const top=nodes.filter(n=>n.parent==='-1');
     const pickTop=pred=>top.filter(n=>pred(cleanT(n.title))).sort((a,b)=>Number(a.id)-Number(b.id))[0];
-    const docMetaById=new Map(docRows.map(r=>[normId(pick(r,['DocumentId','Id'],'')),r]));
     const rowDocMap=new Map(docRows.map(r=>[normId(pick(r,['DocumentId','Id','RowId'],'')),r]));
     const docOf=n=>{const d=n&&n.docId>=0?rowDocMap.get(normId(n.docId)):null;return d||null};
     const allNodes=[];const collect=n=>{allNodes.push(n);(n.children||[]).forEach(collect)};top.forEach(collect);

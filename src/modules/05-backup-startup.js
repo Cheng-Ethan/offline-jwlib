@@ -844,7 +844,6 @@ async function bootApp(){
   }catch(e){say('本地存储不可用','当前浏览器或容器未允许本地存储，无法保存图书：'+e.message)}
   finally{endBoot()}
 }
-const _settingsBtn=$('settingsBtn');if(_settingsBtn)_settingsBtn.onclick=showAbout;
 window.addEventListener('pagehide',()=>{saveReaderCache().catch(()=>{});closeSourceDbs();if(lockEnabled()&&vaultKey)lockHiddenAt=Date.now()});
 window.addEventListener('pageshow',()=>{
   if(lockEnabled()&&vaultKey&&lockHiddenAt){

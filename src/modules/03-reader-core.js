@@ -9,7 +9,7 @@ async function openBookCore(id){
   readerSessionTab=origin||'home';
   if(currentBook&&currentBook.id!==id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+  closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;setBibleToolbar(false);
   currentBook=await loadBook(id);if(!currentBook||epoch!==tabEpoch)return;
   if(currentBook.hasBible)currentBibleId=currentBook.id;
   const meta=await getBookMeta(id);
@@ -77,7 +77,7 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   readerSessionTab=origin;
   if(book&&currentBook&&currentBook.id!==book.id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;setBibleToolbar(false);
   if(!book||book.id===undefined)return false;
   const bibleMatch=String(docId).match(/^bible-(\d+)-(\d+)$/);
   if(bibleMatch){return await openBibleChapterReader(book.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,origin)===true;}
@@ -320,7 +320,6 @@ function clearUrls(bookId){
     try{URL.revokeObjectURL(u)}catch(e){}
     assetUrlCache.delete(k);
   }
-  currentObjectUrls=[];
 }
 async function docAssetMap(book,html){
   const bookId=book&&book.id;

@@ -26,14 +26,9 @@
       <button class="active" data-tab="publications" data-i18n="分类">分类</button>
       <button data-tab="favorites" data-i18n="收藏">收藏</button>
     </div>
-    <div class="toolbar" id="importToolbar" style="margin:12px 0">
-      <button class="btn" id="importBtn"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="导入 PUB">导入 PUB</span></button>
-      <button class="btn secondary" id="backupBtn" data-i18n="导出备份">导出备份</button>
-      <button class="btn ghost" id="restoreBtn" data-i18n="恢复备份">恢复备份</button>
-      <input id="fileInput" type="file" accept=".jwpub,.pub,application/octet-stream" multiple hidden>
-      <input id="backupInput" type="file" accept=".json,.olvault,application/json,application/octet-stream" hidden>
-      <input id="languagePackInput" type="file" accept=".json,application/json" hidden>
-    </div>
+    <input id="fileInput" type="file" accept=".jwpub,.pub,application/octet-stream" multiple hidden>
+    <input id="backupInput" type="file" accept=".json,.olvault,application/json,application/octet-stream" hidden>
+    <input id="languagePackInput" type="file" accept=".json,application/json" hidden>
     <div class="crumbs" id="breadcrumbs" style="display:none"></div>
     <div class="library-heading"><h2 id="listHeading" data-i18n="按类型浏览">按类型浏览</h2><span class="sub" id="count"></span><button class="section-help-btn" id="librarySearchBtn" data-i18n-title="搜索" title="搜索" aria-label="搜索" data-i18n-aria-label="搜索" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg></button></div>
     <div class="category-grid" id="categories"></div>

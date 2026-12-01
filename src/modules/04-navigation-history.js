@@ -15,8 +15,7 @@ function buildToc(){
     if(desktop){const copy=el.cloneNode(true);copy.onclick=el.onclick;desktop.appendChild(copy)}
   });
 }
-const _contentLangBtn=$('contentLangBtn');if(_contentLangBtn)_contentLangBtn.onclick=()=>showContentLangMenu(_contentLangBtn);$('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('importToolbar').style.display='none';$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
-$('importBtn').onclick=()=>$('fileInput').click();
+$('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
 $('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files)};
 let importStagingFiles=[];
 const SOURCE_PROMPT_BYTES=50*1024*1024;
@@ -26,7 +25,7 @@ async function importFiles(files,opts={}){
  importBusy=true;
  say(t('正在导入'),`0 / ${files.length}`);
  for(let i=0;i<files.length;i++){
-  const f=files[i];let b=null;try{$('importBtn').textContent=`${t('正在导入')} ${i+1}/${files.length}…`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
+  const f=files[i];let b=null;try{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
    let ident=null;try{ident=await readJwpubManifestIdentity(f)}catch(e){}
    let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
    const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
@@ -50,7 +49,7 @@ async function importFiles(files,opts={}){
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
    const endParse=perfStart('导入：解析文件');
-   try{b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
+   try{b=await parseJwpub(f,msg=>{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
    catch(parseErr){endParse({ok:0});throw parseErr}
    endParse({docs:(b.docs||[]).length});
    b.originalFilename=f.name;
@@ -122,7 +121,6 @@ async function importFiles(files,opts={}){
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
- $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
  if(lockEnabled()&&vaultKey&&lockHiddenAt){
@@ -171,7 +169,7 @@ $('backBtn').onclick=async()=>{
    const state=readerSearchReturn;readerSearchReturn=null;
    const tab=state.tab||primarySection||'library';
    readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;
-   clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+   clearUrls();bibleMode=false;setBibleToolbar(false);
    setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    try{delete sectionViews[tab]}catch(e){}
    clearReaderHistory(tab)
@@ -181,7 +179,7 @@ $('backBtn').onclick=async()=>{
  }
  if(readerReturnTarget&&readerReturnTarget.type==='publication'){
    const target=readerReturnTarget;readerReturnTarget=null;
-   clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+   clearUrls();bibleMode=false;setBibleToolbar(false);
    const source=await loadBook(target.bookId);
    if(source){
      const docId=target.docId||(source.docs&&source.docs[0]&&source.docs[0].id);
@@ -201,10 +199,9 @@ $('backBtn').onclick=async()=>{
    if(ok){restoreReaderPosition(previousPage,historySection);return}
    previousPage=popReaderHistory(historySection);
  }
- if(bibleMode&&bibleReturn){const r=bibleReturn;bibleMode=false;bibleReturn=null;setBibleToolbar(false);const b=await loadBook(r.bookId);if(b){await openDocInBook(b,r.docId||b.docs[0]?.id);return;}}
  const ret=readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||readerReturnSection));
  readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
- clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+ clearUrls();bibleMode=false;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
  if(ret){
    // Leaving the reader with the back arrow means this tab's current page is
    // the section page again. Do not reopen the article on the next tab tap.

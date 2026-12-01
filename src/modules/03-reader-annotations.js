@@ -1,5 +1,5 @@
 const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
-let hlPendingRange=null,hlToolbarTimer=null,hlActiveId=null,hlOutlineEls=[],annotationState=null;
+let hlToolbarTimer=null,hlOutlineEls=[],annotationState=null;
 let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
 let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null;
@@ -756,7 +756,7 @@ function hideContextActions(){
   if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.remove('block-action-active');
   removeHighlightOutline();
   document.querySelectorAll('.hl.context-highlight-active').forEach(el=>el.classList.remove('context-highlight-active'));
-  contextActionState=null;verseActionTarget=null;verseActionState=null;blockActionState=null;blockActionTarget=null;hlPendingRange=null;hlActiveId=null;contextToolbarRect=null;
+  contextActionState=null;verseActionTarget=null;verseActionState=null;blockActionState=null;blockActionTarget=null;contextToolbarRect=null;
 }
 function clearNativeArticleSelection(){
   try{
@@ -824,11 +824,8 @@ function showContextActions(state,rect){
     verseActionTarget=verseActionTargets[0]||state.ctx.el;
     for(const el of verseActionTargets)if(el&&el.classList)el.classList.add('verse-action-active');
   }else if(state.kind==='highlight'){
-    hlActiveId=String(state.highlightId);
     showHighlightOutline(state.highlightId);
     bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.toggle('active',String(b.getAttribute('data-context-color')).toLowerCase()===String(state.color||'').toLowerCase()));
-  }else if(state.kind==='selection'){
-    hlPendingRange=state.range;
   }else if(state.kind==='block'){
     blockActionState=state;blockActionTarget=state.el;
     if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.add('block-action-active');

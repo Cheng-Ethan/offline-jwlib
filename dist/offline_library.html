@@ -14,9 +14,9 @@
   --green:#4d7185;--green2:#e8f0f4;--gold:#a18a61;
   --surface-2:#fbfcfc;--surface-3:#f5f8f9;
   --danger:#a35b5b;--danger-2:#b55454;--danger-bg:#f8eeee;
-  --info:#1c5f93;--success:#365844;
+  --info:#1c5f93;
   /* highlight swatches */
-  --hl-yellow:#ffe58a;--hl-green:#b7e4c7;--hl-blue:#bcd9f2;--hl-pink:#f7c6d9;
+  --hl-yellow:#ffe58a;--hl-green:#b7e4c7;--hl-blue:#bcd9f2;
   /* shape */
   --radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-pill:999px;
   --shadow-1:0 8px 28px #25374412;--shadow-2:0 16px 48px #182b3a30;--shadow-dock:0 -8px 24px #182b3a18;
@@ -32,8 +32,9 @@ button,input{font:inherit}button{cursor:pointer;border:0}.app{min-height:100vh;p
 .iconbtn{background:transparent;color:var(--ink);font-size:var(--text-xl);padding:8px;border-radius:var(--radius-sm);min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;flex:none}.iconbtn:active,.btn:active{transform:scale(.97)}
 main{max-width:980px;margin:auto;padding:22px 18px 120px}.eyebrow{font-size:var(--text-2xs);letter-spacing:1.5px;color:var(--gold);font-weight:700;text-transform:uppercase}
 h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(--text-xl);margin:0 0 14px}.sub{color:var(--muted);font-size:var(--text-sm);line-height:1.6}
-.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:20px 0}.btn{border-radius:var(--radius-md);padding:11px 15px;background:var(--green);color:white;font-weight:600;font-size:var(--text-sm)}.btn.secondary{background:var(--green2);color:var(--green)}.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:20px 0}.btn{border-radius:var(--radius-md);padding:11px 15px;background:var(--green);color:white;font-weight:600;font-size:var(--text-sm)}
 .search{width:100%;border:1px solid var(--line);background:white;border-radius:var(--radius-md);padding:13px 14px;outline:none;margin:12px 0 20px}
+.search{margin:12px 0 12px}.btn.secondary{background:var(--green2);color:var(--green)}.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:14px}.book{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-lg);padding:15px;box-shadow:var(--shadow-1);min-height:170px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}.cover{width:44px;height:56px;border-radius:var(--radius-sm);background:linear-gradient(135deg,#668b75,#345844);color:#fff;display:grid;place-items:center;font-size:var(--text-2xl);box-shadow:3px 3px 0 #d7ddd5}.book h3{font-size:var(--text-sm);line-height:1.4;margin:15px 0 4px}.book small{font-size:var(--text-2xs);color:var(--muted)}
 .empty{border:1px dashed #d6d1c5;background:#fbfaf7;border-radius:var(--radius-lg);padding:28px;text-align:center;color:var(--muted);line-height:1.7}
 #reader{display:none;position:fixed;inset:0;background:var(--paper);z-index:10;overflow:hidden;padding-bottom:calc(64px + env(safe-area-inset-bottom))}.reader-head{height:56px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:1px solid var(--line);background:var(--paper)}
@@ -54,14 +55,13 @@ h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(-
 .reader-body article p{margin:0 0 1.15em}.reader-body article h1,.reader-body article h2,.reader-body article h3{font-family:var(--font-ui);line-height:1.35}
 .reader-body article img{max-width:100%;height:auto;border-radius:var(--radius-sm)}.reader-body article .bible-verse{margin:0 0 .85em;line-height:1.9}.reader-body article .bible-verse sup{font-size:.7em;color:var(--green);font-weight:700;margin-right:.25em}.reader-body article a{color:var(--green);text-decoration:underline}
 .reader-body article table{max-width:100%;border-collapse:collapse;display:block;overflow:auto}.reader-body article td,.reader-body article th{border:1px solid var(--line);padding:6px}
-.bottom-tools{position:fixed;bottom:calc(64px + env(safe-area-inset-bottom));left:0;right:0;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#ffffffed;border-top:1px solid var(--line);display:flex;justify-content:center;gap:10px;z-index:12}
 .drawer{position:fixed;inset:0;background:#0006;z-index:20;display:none}.drawer-panel{background:var(--paper);width:min(88vw,390px);height:100%;padding:20px;overflow:auto}.tocitem{padding:11px 9px;border-bottom:1px solid var(--line);font-size:var(--text-sm);line-height:1.4}.tocitem.group{font-weight:700;color:var(--green);background:#f6f8f5}.tocitem.toc-book-link{cursor:pointer}.tocitem.toc-book-link:active{background:var(--green2)}.tocitem.active{background:var(--green2);border-radius:var(--radius-sm)}
 .modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:70;padding:20px}.modalbox{background:white;border-radius:var(--radius-lg);padding:22px;max-width:460px;width:100%;max-height:80vh;overflow:auto;position:relative}.modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:#e9eef1;color:#44545d;display:grid;place-items:center;padding:0}.modalbox>h2{padding-right:44px}
 .modalbox>.toolbar,.modalbox>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}.status{font-size:var(--text-sm);color:var(--muted);line-height:1.5;white-space:pre-wrap;margin-top:10px}
 .note{background:#fff8df;border-left:3px solid #d4ad59;padding:10px 12px;border-radius:var(--radius-sm);margin:12px 0;font:var(--text-sm)/1.5 var(--font-ui)}
 
 .library-nav{display:flex;gap:8px;overflow:auto;margin:18px 0 14px;padding-bottom:4px;scrollbar-width:none}.library-nav button{white-space:nowrap;border-radius:var(--radius-pill);padding:9px 16px;background:#eeece5;color:#666;font-size:var(--text-sm)}.library-nav button.active{background:var(--green);color:#fff}
-.library-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 12px}.library-heading .section-help-btn{margin-left:auto}.library-heading h2{margin:0}.crumbs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 14px;color:var(--muted);font-size:var(--text-sm)}.crumbs button{background:transparent;color:var(--green);padding:4px 2px}.category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.category-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px 14px;min-height:104px;text-align:left;box-shadow:var(--shadow-1);display:flex;align-items:center;gap:12px}.category-icon{width:43px;height:43px;border-radius:var(--radius-md);background:var(--green2);display:grid;place-items:center;font-size:var(--text-2xl);flex:none}.category-card strong{display:block;font-size:var(--text-sm);line-height:1.4}.category-card small{display:block;color:var(--muted);font-size:var(--text-xs);margin-top:4px}.book{position:relative}.book .cover{background:linear-gradient(145deg,#789987,#365c47)}.book-meta{display:flex;justify-content:space-between;gap:6px;margin-top:8px}.book-actions{display:flex;justify-content:flex-end;gap:5px;margin-top:8px}.mini-action{background:#f2f0e9;color:#687166;border-radius:var(--radius-sm);padding:5px 8px;font-size:var(--text-xs)}.empty{margin-top:8px}.sort-select{border:1px solid var(--line);border-radius:var(--radius-sm);background:#fff;padding:7px 9px;color:var(--muted);font-size:var(--text-xs)}.search{margin:12px 0 12px}
+.library-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 12px}.library-heading .section-help-btn{margin-left:auto}.library-heading h2{margin:0}.crumbs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 14px;color:var(--muted);font-size:var(--text-sm)}.crumbs button{background:transparent;color:var(--green);padding:4px 2px}.category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.category-card{background:#fff;border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px 14px;min-height:104px;text-align:left;box-shadow:var(--shadow-1);display:flex;align-items:center;gap:12px}.category-icon{width:43px;height:43px;border-radius:var(--radius-md);background:var(--green2);display:grid;place-items:center;font-size:var(--text-2xl);flex:none}.category-card strong{display:block;font-size:var(--text-sm);line-height:1.4}.category-card small{display:block;color:var(--muted);font-size:var(--text-xs);margin-top:4px}.book{position:relative}.book .cover{background:linear-gradient(145deg,#789987,#365c47)}.mini-action{background:#f2f0e9;color:#687166;border-radius:var(--radius-sm);padding:5px 8px;font-size:var(--text-xs)}.empty{margin-top:8px}
 
 .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:14;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:7px 6px calc(7px + env(safe-area-inset-bottom));background:#ffffffed;border-top:1px solid var(--line);backdrop-filter:blur(14px)}
 .bottom-nav button{background:transparent;color:#758087;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 2px 3px;font-size:var(--text-2xs);min-width:0}
@@ -91,13 +91,13 @@ h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(-
 
 @media(min-width:700px){main{padding-top:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}.reader-body{padding-top:42px}.reader-body article{font-size:var(--text-xl)}}
 
-.top-actions{display:flex;align-items:center;gap:3px;flex:none}.source-file{display:block;max-width:100%;overflow-wrap:anywhere;margin-top:4px;color:var(--muted)!important;font-size:var(--text-2xs)!important}.book-actions{flex-wrap:wrap}.book-actions .delete{color:var(--danger);background:var(--danger-bg)}
+.top-actions{display:flex;align-items:center;gap:3px;flex:none}.source-file{display:block;max-width:100%;overflow-wrap:anywhere;margin-top:4px;color:var(--muted)!important;font-size:var(--text-2xs)!important}
 ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{display:ruby-text!important}html.pinyin-on.pinyin-fallback ruby rt{display:inline!important}#article img,#linkPopoverBody img{max-width:100%;height:auto;object-fit:contain}#article picture{display:block;max-width:100%}#article{overflow-wrap:anywhere}
-@media(min-width:900px){.app{padding-bottom:0}main{max-width:1280px;padding-left:34px;padding-right:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.book{min-height:205px}.reader-head{padding:0 max(24px,calc((100vw - 1100px)/2))}.reader-body{padding:28px 24px}.reader-body article{max-width:900px;margin:0 auto}.bottom-tools{justify-content:center}.bottom-tools .btn{min-width:120px}}
+@media(min-width:900px){.app{padding-bottom:0}main{max-width:1280px;padding-left:34px;padding-right:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.book{min-height:205px}.reader-head{padding:0 max(24px,calc((100vw - 1100px)/2))}.reader-body{padding:28px 24px}.reader-body article{max-width:900px;margin:0 auto}}
 
 
 /* Section home pages */
-.section-dashboard{display:none;margin:18px 0 24px}.section-panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px;margin:0 0 16px;box-shadow:var(--shadow-1)}.section-panel h2{margin:0 0 6px}.section-book-card{border:1px solid var(--line);border-radius:var(--radius-md);padding:14px;margin-top:12px;background:var(--surface-2)}.section-book-card h3{margin:0 0 5px;font-size:var(--text-md)}.section-book-card .sub{font-size:var(--text-xs);overflow-wrap:anywhere}.section-card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.section-card-actions .btn{padding:8px 12px;font-size:var(--text-sm)}.section-empty{padding:20px 4px;color:var(--muted);line-height:1.65}.section-empty strong{color:var(--ink)}.section-empty p{margin:6px 0 0}.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:14px}.stat-card{background:var(--surface-3);border-radius:var(--radius-md);padding:12px;text-align:center}.stat-card strong{display:block;font-size:var(--text-2xl);color:var(--green)}.stat-card span{font-size:var(--text-2xs);color:var(--muted)}.storage-note{font-size:var(--text-2xs);color:var(--muted);line-height:1.55;margin:14px 0 0}.manage-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:var(--ink)}.manage-row>span:first-child{min-width:0;display:flex;flex-direction:column;gap:3px}.manage-row strong{font-size:var(--text-sm)}.manage-row small{font-size:var(--text-2xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(65vw,560px)}.manage-row>span:last-child{font-size:var(--text-xs);color:var(--green);white-space:nowrap}.manage-actions{display:flex;gap:5px;flex:none}.mini-action.delete{color:var(--danger);background:var(--danger-bg)}
+.section-dashboard{display:none;margin:18px 0 24px}.section-panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px;margin:0 0 16px;box-shadow:var(--shadow-1)}.section-panel h2{margin:0 0 6px}.section-card-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.section-card-actions .btn{padding:8px 12px;font-size:var(--text-sm)}.section-empty{padding:20px 4px;color:var(--muted);line-height:1.65}.section-empty strong{color:var(--ink)}.section-empty p{margin:6px 0 0}.manage-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line);background:transparent;text-align:left;color:var(--ink)}.manage-row>span:first-child{min-width:0;display:flex;flex-direction:column;gap:3px}.manage-row strong{font-size:var(--text-sm)}.manage-row small{font-size:var(--text-2xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:min(65vw,560px)}.manage-row>span:last-child{font-size:var(--text-xs);color:var(--green);white-space:nowrap}.manage-actions{display:flex;gap:5px;flex:none}.mini-action.delete{color:var(--danger);background:var(--danger-bg)}
 
 /* Publication-type reading templates preserve the source HTML while applying a readable shell. */
 #article.reader-kind-bible{--reading-accent:#587a91}#article.reader-kind-bible .publication-content{font-family:var(--font-serif);max-width:760px;margin:auto}#article.reader-kind-bible .publication-content h1{text-align:center;margin:1.2em 0 .8em}#article.reader-kind-bible .publication-content p{line-height:1.95}#article.reader-kind-bible .publication-content .verseNum,#article.reader-kind-bible .publication-content sup{color:var(--reading-accent);font-weight:700}
@@ -122,11 +122,9 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
   .desktop-toc .tocitem.group{font-size:var(--text-xs)}
   .reader-body{height:100%;max-width:none;margin:0;padding:34px clamp(24px,4vw,72px) 60px;}
   .reader-body article{max-width:850px;margin:0 auto;font-size:var(--text-xl)}
-  .bottom-tools{position:static;bottom:auto;height:50px;padding:6px 12px;border-top:1px solid var(--line);background:var(--surface-2)}
-  .bottom-tools .btn{min-width:116px}
 }
 @media(max-width:1099px){.reader-layout{display:block;height:calc(100% - 56px)}.desktop-sidebar,.desktop-toc{display:none}.reader-body{height:100%}}
-@media(max-width:480px){.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.section-panel{padding:14px}.manage-row small{max-width:58vw}}
+@media(max-width:480px){.section-panel{padding:14px}.manage-row small{max-width:58vw}}
 
 .reader-generated-heading{text-align:center;margin:0 auto 1.5em;max-width:760px}.reader-generated-heading h1{font-size:1.55em}.reader-generated-subtitle{color:var(--muted);font-size:.92em}
 
@@ -134,8 +132,6 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 .daily-card{background:linear-gradient(135deg,#f2f7f4,#e9f1f5);border:1px solid #dfe9e4;border-radius:var(--radius-md);padding:16px;margin-top:10px}
 .daily-title{font-size:var(--text-sm);font-weight:700;color:var(--green);margin-bottom:6px}
 .daily-text{margin:0 0 12px;font-family:var(--font-serif);font-size:var(--text-lg);line-height:1.8;color:#2c3336}
-.home-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:10px}
-.bible-version-select{width:100%;margin-top:8px}
 .bible-tabs{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:4px 0 8px;scrollbar-width:none;white-space:nowrap;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}
 .bible-tab{border-radius:var(--radius-pill);padding:8px 15px;background:#eeece5;color:#5f696e;font-size:var(--text-sm);white-space:nowrap}
 .bible-tab.active{background:var(--green);color:#fff;font-weight:650}
@@ -152,9 +148,6 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 .bible-doc-item{text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:11px 12px;color:var(--ink);font-size:var(--text-sm)}
 .bible-doc-item:active{background:var(--green2)}
 @media(min-width:700px){.bible-book-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr))}.chapter-grid{grid-template-columns:repeat(auto-fill,minmax(50px,1fr))}}
-
-/* Meeting week parts */
-.meeting-week-head h3{margin:0 0 4px;font-size:var(--text-lg);line-height:1.35}
 .meeting-part-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
 .meeting-part{display:flex;gap:9px;align-items:flex-start;text-align:left;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;color:var(--ink);font-size:var(--text-sm);line-height:1.45}
 .meeting-part.section{background:#eef4f6;border-color:#d6e3e8;font-weight:700;color:#365d73}
@@ -167,8 +160,6 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 
 .daily-card{cursor:pointer}
 .bottom-nav button{touch-action:manipulation}
-
-.bible-head-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 8px}
 .bible-version-menu{display:flex;flex-direction:column;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-md);padding:8px;margin:0 0 10px}
 .bible-version-item{text-align:left;background:transparent;color:var(--ink);padding:10px;border-radius:var(--radius-sm);font-size:var(--text-sm)}
 .bible-version-item.active{background:var(--green2);color:var(--green);font-weight:700}
@@ -352,11 +343,6 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .note-editor-head h2{margin:0;font-size:var(--text-lg);flex:1;min-width:0}
 .note-editor .note-textarea{flex:1;min-height:60px}
 
-.verse-actions{display:none;position:fixed;z-index:47;gap:8px;background:#fff;border:1px solid var(--line);border-radius:var(--radius-pill);padding:7px 10px;box-shadow:var(--shadow-2);align-items:center}
-.verse-actions.show{display:flex}
-.verse-actions button{width:38px;height:38px;border-radius:var(--radius-sm);background:transparent;border:0;font-size:var(--text-lg);line-height:1;display:grid;place-items:center;padding:0}.verse-actions button:active{background:#edf3f5}.verse-actions button svg{display:block;width:24px;height:24px}
-.verse-actions button:active{transform:scale(.96)}
-
 .note-editor-head{gap:8px}
 .note-editor-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #article .m[data-mid]{color:var(--info);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;cursor:pointer}
@@ -483,8 +469,6 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .offline-media-placeholder img{display:block;max-width:100%;height:auto;margin:0 auto 8px;border-radius:var(--radius-sm)}
 .offline-media-placeholder figcaption{font-size:var(--text-xs);line-height:1.5;color:var(--muted)}
 .language-fallback-note{margin:0 0 10px;padding:8px 10px;border-radius:var(--radius-sm);background:#fff7e6;border:1px solid #f0dfbb;color:#7b5b1f;font:var(--text-xs)/1.5 var(--font-ui)}
-/* Keep the daily-text reader minimal: no day paging, note or bookmark bar. */
-body.daily-reader .bottom-tools{display:none!important}
 /* Mark only the active verse or paragraph with the same soft highlight.
    Never dim the rest of the page: an inverted-looking overlay made taps feel
    like they selected everything. */
@@ -873,14 +857,9 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
       <button class="active" data-tab="publications" data-i18n="分类">分类</button>
       <button data-tab="favorites" data-i18n="收藏">收藏</button>
     </div>
-    <div class="toolbar" id="importToolbar" style="margin:12px 0">
-      <button class="btn" id="importBtn"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="导入 PUB">导入 PUB</span></button>
-      <button class="btn secondary" id="backupBtn" data-i18n="导出备份">导出备份</button>
-      <button class="btn ghost" id="restoreBtn" data-i18n="恢复备份">恢复备份</button>
-      <input id="fileInput" type="file" accept=".jwpub,.pub,application/octet-stream" multiple hidden>
-      <input id="backupInput" type="file" accept=".json,.olvault,application/json,application/octet-stream" hidden>
-      <input id="languagePackInput" type="file" accept=".json,application/json" hidden>
-    </div>
+    <input id="fileInput" type="file" accept=".jwpub,.pub,application/octet-stream" multiple hidden>
+    <input id="backupInput" type="file" accept=".json,.olvault,application/json,application/octet-stream" hidden>
+    <input id="languagePackInput" type="file" accept=".json,application/json" hidden>
     <div class="crumbs" id="breadcrumbs" style="display:none"></div>
     <div class="library-heading"><h2 id="listHeading" data-i18n="按类型浏览">按类型浏览</h2><span class="sub" id="count"></span><button class="section-help-btn" id="librarySearchBtn" data-i18n-title="搜索" title="搜索" aria-label="搜索" data-i18n-aria-label="搜索" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg></button></div>
     <div class="category-grid" id="categories"></div>
@@ -1539,7 +1518,7 @@ else if (typeof exports === 'object'){
 const $ = id => document.getElementById(id);
 const APP_VERSION='2.7.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
-let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
+let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
 let bibleState={bookId:null,tab:'books',book:null};
 let libraryTab='publications', categoryTrail=[], primarySection='home', tabEpoch=0;
@@ -1964,7 +1943,6 @@ function applyI18n(){
     document.querySelectorAll('[data-i18n-title]').forEach(el=>{el.title=t(el.getAttribute('data-i18n-title'))});
     document.querySelectorAll('[data-i18n-aria-label]').forEach(el=>{el.setAttribute('aria-label',t(el.getAttribute('data-i18n-aria-label')))});
     const lb=document.getElementById('langBtn');if(lb){lb.textContent=uiLang==='zh'?'中':uiLang==='en'?'EN':uiLang==='ja'?'日':uiLang==='ko'?'한':String(uiLang).toUpperCase();lb.title=t('界面语言')+' · '+((UI_LANGS[uiLang]||UI_LANGS.zh).name||'')}
-    const cb=document.getElementById('contentLangBtn');if(cb)cb.textContent='文';
   }catch(e){}
 }
 const XOR='11cbb5587e32846d4c26790c633da289f66fe5842a3a585ce1bc3a294af5ada7';
@@ -4774,7 +4752,6 @@ async function parseJwpub(file,onProgress,opts){
     const cleanT=s=>String(s||'').replace(/[\u200b-\u200d\ufeff]/g,'').trim();
     const top=nodes.filter(n=>n.parent==='-1');
     const pickTop=pred=>top.filter(n=>pred(cleanT(n.title))).sort((a,b)=>Number(a.id)-Number(b.id))[0];
-    const docMetaById=new Map(docRows.map(r=>[normId(pick(r,['DocumentId','Id'],'')),r]));
     const rowDocMap=new Map(docRows.map(r=>[normId(pick(r,['DocumentId','Id','RowId'],'')),r]));
     const docOf=n=>{const d=n&&n.docId>=0?rowDocMap.get(normId(n.docId)):null;return d||null};
     const allNodes=[];const collect=n=>{allNodes.push(n);(n.children||[]).forEach(collect)};top.forEach(collect);
@@ -5296,7 +5273,7 @@ function activateTabCore(tab,reset,opts={}){
   if(readerOpen){
     const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
     storeReaderView(sourceTab,true);cancelReaderPositionRestore();
-    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
     // Hide the old tab's article immediately. Keeping it visible while the
     // target tab's article loaded made the old article look like part of the
     // new tab and confused both the back history and the reading position.
@@ -5553,7 +5530,6 @@ async function doRenderSection(filter){
   $('sectionDashboard').style.display=nonLibrary?'block':'none';const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display=nonLibrary?'none':'';
   if(nonLibrary){
     $('sectionDashboard').innerHTML='';$('libraryTabs').style.display='none';try{$('contentLangBar').style.display='none'}catch(e){}
-    $('importToolbar').style.display='none';
     $('categories').innerHTML='';$('books').innerHTML='';$('breadcrumbs').style.display='none';
     $('empty').style.display='none';$('count').textContent='';$('listHeading').textContent='';
   }
@@ -5570,7 +5546,7 @@ async function renderLibrary(books,q){
   books=books.filter(b=>{try{categoryPath(b);estimateBookSize(b);return true}catch(e){logDiag('warn','跳过无法分类的出版物',{id:b&&b.id,message:e&&e.message||String(e)});return false}});
   const addCards=list=>list.forEach(b=>{try{addBookCard(b)}catch(e){logDiag('warn','跳过无法显示的出版物',{id:b&&b.id,message:e&&e.message||String(e)})}});
   const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display='';
-  $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';$('importToolbar').style.display='none';renderContentLangBar();
+  $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';renderContentLangBar();
   document.querySelectorAll('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===libraryTab));
   let visible=books.filter(b=>bookMatches(b,q));
   $('libraryTitle').textContent=libraryTab==='favorites'?t('收藏'):t('多媒体图书馆');
@@ -5599,7 +5575,6 @@ async function renderHome(books){
   dailyHomeDirty=false;
   $('libraryTitle').textContent=t('首页');
 $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
-  const dash=$('sectionDashboard');
   const today=new Date();const dateLabel=today.toLocaleDateString(uiLocale(),{year:'numeric',month:'long',day:'numeric',weekday:'long'});
   const daily=await findTodayDaily(books);
   const dailyPanel=sectionPanel(t('今日经文'),'');
@@ -5852,7 +5827,6 @@ async function renderMeetings(books){
   $('libraryTitle').textContent=t('聚会');
   $('librarySubtitle').textContent=t('本周聚会安排、聚会工作手册和其他聚会资料。');
   const today=new Date();
-  const dateLabel=today.toLocaleDateString(uiLocale(),{year:'numeric',month:'long',day:'numeric',weekday:'long'});
   const items=books.filter(b=>categoryPath(b)[0]==='meetings').sort((a,b)=>Number(b.year||0)-Number(a.year||0)||Number(b.issue||0)-Number(a.issue||0)||Number(b.importedAt||0)-Number(a.importedAt||0));
   if(!items.length){
     const panel=sectionPanel(t('传道与生活聚会'),'');
@@ -6165,7 +6139,7 @@ document.querySelectorAll('#bottomNav button[data-primary]').forEach(btn=>btn.on
 document.querySelectorAll('[data-reader-primary]').forEach(btn=>btn.onclick=()=>{
   const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
   if($('reader').style.display==='block'&&currentBook)storeReaderView(sourceTab,true);
-  cancelReaderPositionRestore();setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;bibleReturn=null;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
+  cancelReaderPositionRestore();setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
 });
 const _noteDockOpen=$('noteDockOpen');if(_noteDockOpen)_noteDockOpen.onclick=async()=>{if(!noteEditorState)return;await setPrimaryNav('study',{skipRestore:true});openNoteEditor(noteEditorState.note)};
 const moreBtn=$('moreBtn');if(moreBtn)moreBtn.onclick=()=>showSystemMenu(moreBtn);
@@ -6222,7 +6196,7 @@ async function deletePublication(book){
  clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
 }
 async function recordHistory(book,doc,scrollTop){
- const id=`${book.id}:${doc.id}`;const old=await getOne('history',id);
+ const id=`${book.id}:${doc.id}`;
  await saveOne('history',{id,bookId:book.id,docId:doc.id,title:doc.title,bookTitle:book.displayTitle||book.title,scrollTop:Number(scrollTop||0),openedAt:Date.now(),originalFilename:book.originalFilename||book.manifestName||''});
 }
 
@@ -6237,7 +6211,7 @@ async function openBookCore(id){
   readerSessionTab=origin||'home';
   if(currentBook&&currentBook.id!==id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+  closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;setBibleToolbar(false);
   currentBook=await loadBook(id);if(!currentBook||epoch!==tabEpoch)return;
   if(currentBook.hasBible)currentBibleId=currentBook.id;
   const meta=await getBookMeta(id);
@@ -6305,7 +6279,7 @@ async function openDocInBook(book,docId,anchor='',returnSection=null){
   readerSessionTab=origin;
   if(book&&currentBook&&currentBook.id!==book.id)clearUrls();
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
-  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+  closeLinkPopover();showReaderNav(returnSection||origin||primarySection);bibleMode=false;setBibleToolbar(false);
   if(!book||book.id===undefined)return false;
   const bibleMatch=String(docId).match(/^bible-(\d+)-(\d+)$/);
   if(bibleMatch){return await openBibleChapterReader(book.id,Number(bibleMatch[1]),Number(bibleMatch[2]),0,origin)===true;}
@@ -6548,7 +6522,6 @@ function clearUrls(bookId){
     try{URL.revokeObjectURL(u)}catch(e){}
     assetUrlCache.delete(k);
   }
-  currentObjectUrls=[];
 }
 async function docAssetMap(book,html){
   const bookId=book&&book.id;
@@ -7388,7 +7361,7 @@ function bibleRangeTitle(data,range){
 }
 
 const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
-let hlPendingRange=null,hlToolbarTimer=null,hlActiveId=null,hlOutlineEls=[],annotationState=null;
+let hlToolbarTimer=null,hlOutlineEls=[],annotationState=null;
 let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
 let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null;
@@ -8145,7 +8118,7 @@ function hideContextActions(){
   if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.remove('block-action-active');
   removeHighlightOutline();
   document.querySelectorAll('.hl.context-highlight-active').forEach(el=>el.classList.remove('context-highlight-active'));
-  contextActionState=null;verseActionTarget=null;verseActionState=null;blockActionState=null;blockActionTarget=null;hlPendingRange=null;hlActiveId=null;contextToolbarRect=null;
+  contextActionState=null;verseActionTarget=null;verseActionState=null;blockActionState=null;blockActionTarget=null;contextToolbarRect=null;
 }
 function clearNativeArticleSelection(){
   try{
@@ -8213,11 +8186,8 @@ function showContextActions(state,rect){
     verseActionTarget=verseActionTargets[0]||state.ctx.el;
     for(const el of verseActionTargets)if(el&&el.classList)el.classList.add('verse-action-active');
   }else if(state.kind==='highlight'){
-    hlActiveId=String(state.highlightId);
     showHighlightOutline(state.highlightId);
     bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.toggle('active',String(b.getAttribute('data-context-color')).toLowerCase()===String(state.color||'').toLowerCase()));
-  }else if(state.kind==='selection'){
-    hlPendingRange=state.range;
   }else if(state.kind==='block'){
     blockActionState=state;blockActionTarget=state.el;
     if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.add('block-action-active');
@@ -8401,7 +8371,7 @@ async function setupAnswerFields(bookId,docId){
   });
 }
 
-async function openBibleVersions(versions,range,href,anchorEl){
+async function openBibleVersions(versions,range,anchorEl){
   let html='',first=null,titleData=null;
   for(const v of versions){
     const r=await bibleRangeHtml(v,range);
@@ -8560,7 +8530,7 @@ async function openPublicationDocumentInPopover(pub,anchorEl){
   if(target.bibleTarget){
     const full=await loadBook(target.bibleTarget.bookId);if(!full||!full.bibleData)return false;
     const range={book:target.bibleTarget.bookNum,chapter:1,verse:1,endChapter:1,endVerse:1};
-    await openBibleVersions([full],range,'',anchorEl);
+    await openBibleVersions([full],range,anchorEl);
     return true;
   }
   await openDocInPopover(target.full,target.doc,anchorEl,target.anchor);
@@ -8751,7 +8721,7 @@ async function routeJwpubLink(href,anchorEl,opts={}){
     }
     const readingBible=!!(currentBook&&(currentBook.bibleData||currentBook.hasBible));
     const chosen=readingBible?(currentBook&&currentBook.bibleData?[currentBook]:(selected?[selected]:versions)):(versions);
-    await openBibleVersions(chosen,bible,href,anchorEl);return;
+    await openBibleVersions(chosen,bible,anchorEl);return;
   }
   if(/^jwpub:\/\/c\//i.test(String(href||''))){if(!(await routeBibleChapterLink(href,anchorEl))){await routeCommentaryLink(href,anchorEl)}return;}
   say('暂不支持的内部链接','当前版本无法识别这个 PUB 内部链接格式。已支持出版物段落链接和圣经经文链接；研究注释会在本地出版物包含对应 Commentary 数据时尝试预览。');
@@ -9313,7 +9283,7 @@ function sliceIndexEntry(html,begin,end){
   const stop=e>start?html.lastIndexOf('<p',e):html.length;
   return html.slice(start+4,stop>start+4?stop:html.length);
 }
-function digBodyFromSlice(slice,bookId,sourceLabel){
+function digBodyFromSlice(slice,bookId){
   const wrap=document.createElement('div');
   wrap.innerHTML=slice;
   const refs=[];
@@ -9662,8 +9632,7 @@ function buildToc(){
     if(desktop){const copy=el.cloneNode(true);copy.onclick=el.onclick;desktop.appendChild(copy)}
   });
 }
-const _contentLangBtn=$('contentLangBtn');if(_contentLangBtn)_contentLangBtn.onclick=()=>showContentLangMenu(_contentLangBtn);$('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('importToolbar').style.display='none';$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
-$('importBtn').onclick=()=>$('fileInput').click();
+$('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
 $('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files)};
 let importStagingFiles=[];
 const SOURCE_PROMPT_BYTES=50*1024*1024;
@@ -9673,7 +9642,7 @@ async function importFiles(files,opts={}){
  importBusy=true;
  say(t('正在导入'),`0 / ${files.length}`);
  for(let i=0;i<files.length;i++){
-  const f=files[i];let b=null;try{$('importBtn').textContent=`${t('正在导入')} ${i+1}/${files.length}…`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
+  const f=files[i];let b=null;try{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
    let ident=null;try{ident=await readJwpubManifestIdentity(f)}catch(e){}
    let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
    const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
@@ -9697,7 +9666,7 @@ async function importFiles(files,opts={}){
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
    const endParse=perfStart('导入：解析文件');
-   try{b=await parseJwpub(f,msg=>{$('importBtn').textContent=`${i+1}/${files.length}：${msg}`;try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
+   try{b=await parseJwpub(f,msg=>{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
    catch(parseErr){endParse({ok:0});throw parseErr}
    endParse({docs:(b.docs||[]).length});
    b.originalFilename=f.name;
@@ -9769,7 +9738,6 @@ async function importFiles(files,opts={}){
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
- $('importBtn').innerHTML='<span class="btn-icon">'+svgIcon('plus',18)+'</span><span data-i18n="导入 PUB">'+t('导入 PUB')+'</span>';
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
  if(lockEnabled()&&vaultKey&&lockHiddenAt){
@@ -9818,7 +9786,7 @@ $('backBtn').onclick=async()=>{
    const state=readerSearchReturn;readerSearchReturn=null;
    const tab=state.tab||primarySection||'library';
    readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;
-   clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+   clearUrls();bibleMode=false;setBibleToolbar(false);
    setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
    try{delete sectionViews[tab]}catch(e){}
    clearReaderHistory(tab)
@@ -9828,7 +9796,7 @@ $('backBtn').onclick=async()=>{
  }
  if(readerReturnTarget&&readerReturnTarget.type==='publication'){
    const target=readerReturnTarget;readerReturnTarget=null;
-   clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);
+   clearUrls();bibleMode=false;setBibleToolbar(false);
    const source=await loadBook(target.bookId);
    if(source){
      const docId=target.docId||(source.docs&&source.docs[0]&&source.docs[0].id);
@@ -9848,10 +9816,9 @@ $('backBtn').onclick=async()=>{
    if(ok){restoreReaderPosition(previousPage,historySection);return}
    previousPage=popReaderHistory(historySection);
  }
- if(bibleMode&&bibleReturn){const r=bibleReturn;bibleMode=false;bibleReturn=null;setBibleToolbar(false);const b=await loadBook(r.bookId);if(b){await openDocInBook(b,r.docId||b.docs[0]?.id);return;}}
  const ret=readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||readerReturnSection));
  readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
- clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
+ clearUrls();bibleMode=false;setBibleToolbar(false);setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';
  if(ret){
    // Leaving the reader with the back arrow means this tab's current page is
    // the section page again. Do not reopen the article on the next tab tap.
@@ -10849,7 +10816,6 @@ async function bootApp(){
   }catch(e){say('本地存储不可用','当前浏览器或容器未允许本地存储，无法保存图书：'+e.message)}
   finally{endBoot()}
 }
-const _settingsBtn=$('settingsBtn');if(_settingsBtn)_settingsBtn.onclick=showAbout;
 window.addEventListener('pagehide',()=>{saveReaderCache().catch(()=>{});closeSourceDbs();if(lockEnabled()&&vaultKey)lockHiddenAt=Date.now()});
 window.addEventListener('pageshow',()=>{
   if(lockEnabled()&&vaultKey&&lockHiddenAt){

@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const APP_VERSION='2.7.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
-let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, currentObjectUrls=[], bibleMode=false, bibleReturn=null;
+let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
 let bibleState={bookId:null,tab:'books',book:null};
 let libraryTab='publications', categoryTrail=[], primarySection='home', tabEpoch=0;
@@ -429,7 +429,6 @@ function applyI18n(){
     document.querySelectorAll('[data-i18n-title]').forEach(el=>{el.title=t(el.getAttribute('data-i18n-title'))});
     document.querySelectorAll('[data-i18n-aria-label]').forEach(el=>{el.setAttribute('aria-label',t(el.getAttribute('data-i18n-aria-label')))});
     const lb=document.getElementById('langBtn');if(lb){lb.textContent=uiLang==='zh'?'中':uiLang==='en'?'EN':uiLang==='ja'?'日':uiLang==='ko'?'한':String(uiLang).toUpperCase();lb.title=t('界面语言')+' · '+((UI_LANGS[uiLang]||UI_LANGS.zh).name||'')}
-    const cb=document.getElementById('contentLangBtn');if(cb)cb.textContent='文';
   }catch(e){}
 }
 const XOR='11cbb5587e32846d4c26790c633da289f66fe5842a3a585ce1bc3a294af5ada7';

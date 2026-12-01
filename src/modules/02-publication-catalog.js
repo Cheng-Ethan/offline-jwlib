@@ -423,7 +423,7 @@ function activateTabCore(tab,reset,opts={}){
   if(readerOpen){
     const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
     storeReaderView(sourceTab,true);cancelReaderPositionRestore();
-    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;bibleReturn=null;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
+    hideVerseActions();closeLinkPopover();clearUrls();bibleMode=false;setBibleToolbar(false);readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerReturnTarget=null;readerSearchReturn=null;
     // Hide the old tab's article immediately. Keeping it visible while the
     // target tab's article loaded made the old article look like part of the
     // new tab and confused both the back history and the reading position.
@@ -680,7 +680,6 @@ async function doRenderSection(filter){
   $('sectionDashboard').style.display=nonLibrary?'block':'none';const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display=nonLibrary?'none':'';
   if(nonLibrary){
     $('sectionDashboard').innerHTML='';$('libraryTabs').style.display='none';try{$('contentLangBar').style.display='none'}catch(e){}
-    $('importToolbar').style.display='none';
     $('categories').innerHTML='';$('books').innerHTML='';$('breadcrumbs').style.display='none';
     $('empty').style.display='none';$('count').textContent='';$('listHeading').textContent='';
   }
@@ -697,7 +696,7 @@ async function renderLibrary(books,q){
   books=books.filter(b=>{try{categoryPath(b);estimateBookSize(b);return true}catch(e){logDiag('warn','跳过无法分类的出版物',{id:b&&b.id,message:e&&e.message||String(e)});return false}});
   const addCards=list=>list.forEach(b=>{try{addBookCard(b)}catch(e){logDiag('warn','跳过无法显示的出版物',{id:b&&b.id,message:e&&e.message||String(e)})}});
   const _lsb=$('librarySearchBtn');if(_lsb)_lsb.style.display='';
-  $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';$('importToolbar').style.display='none';renderContentLangBar();
+  $('sectionDashboard').style.display='none';$('libraryTabs').style.display='flex';renderContentLangBar();
   document.querySelectorAll('#libraryTabs button').forEach(x=>x.classList.toggle('active',x.dataset.tab===libraryTab));
   let visible=books.filter(b=>bookMatches(b,q));
   $('libraryTitle').textContent=libraryTab==='favorites'?t('收藏'):t('多媒体图书馆');
@@ -726,7 +725,6 @@ async function renderHome(books){
   dailyHomeDirty=false;
   $('libraryTitle').textContent=t('首页');
 $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
-  const dash=$('sectionDashboard');
   const today=new Date();const dateLabel=today.toLocaleDateString(uiLocale(),{year:'numeric',month:'long',day:'numeric',weekday:'long'});
   const daily=await findTodayDaily(books);
   const dailyPanel=sectionPanel(t('今日经文'),'');
@@ -979,7 +977,6 @@ async function renderMeetings(books){
   $('libraryTitle').textContent=t('聚会');
   $('librarySubtitle').textContent=t('本周聚会安排、聚会工作手册和其他聚会资料。');
   const today=new Date();
-  const dateLabel=today.toLocaleDateString(uiLocale(),{year:'numeric',month:'long',day:'numeric',weekday:'long'});
   const items=books.filter(b=>categoryPath(b)[0]==='meetings').sort((a,b)=>Number(b.year||0)-Number(a.year||0)||Number(b.issue||0)-Number(a.issue||0)||Number(b.importedAt||0)-Number(a.importedAt||0));
   if(!items.length){
     const panel=sectionPanel(t('传道与生活聚会'),'');
@@ -1292,7 +1289,7 @@ document.querySelectorAll('#bottomNav button[data-primary]').forEach(btn=>btn.on
 document.querySelectorAll('[data-reader-primary]').forEach(btn=>btn.onclick=()=>{
   const sourceTab=readerSessionTab||readerOriginSection||readerNavSection||primarySection;
   if($('reader').style.display==='block'&&currentBook)storeReaderView(sourceTab,true);
-  cancelReaderPositionRestore();setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;bibleReturn=null;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
+  cancelReaderPositionRestore();setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid';readerReturnTarget=null;readerReturnSection=null;readerOriginSection=null;readerSessionTab=null;readerSearchReturn=null;bibleMode=false;setBibleToolbar(false);onNavTap(btn.dataset.readerPrimary);
 });
 const _noteDockOpen=$('noteDockOpen');if(_noteDockOpen)_noteDockOpen.onclick=async()=>{if(!noteEditorState)return;await setPrimaryNav('study',{skipRestore:true});openNoteEditor(noteEditorState.note)};
 const moreBtn=$('moreBtn');if(moreBtn)moreBtn.onclick=()=>showSystemMenu(moreBtn);
@@ -1349,6 +1346,6 @@ async function deletePublication(book){
  clearUrls(book.id);if(currentBook?.id===book.id){closeLinkPopover();clearUrls();currentBook=null;readerReturnTarget=null;readerOriginSection=null;readerSessionTab=null;readerReturnSection=null;setReaderChromeHidden(false);$('reader').style.display='none';$('home').style.display='block';$('bottomNav').style.display='grid'}
 }
 async function recordHistory(book,doc,scrollTop){
- const id=`${book.id}:${doc.id}`;const old=await getOne('history',id);
+ const id=`${book.id}:${doc.id}`;
  await saveOne('history',{id,bookId:book.id,docId:doc.id,title:doc.title,bookTitle:book.displayTitle||book.title,scrollTop:Number(scrollTop||0),openedAt:Date.now(),originalFilename:book.originalFilename||book.manifestName||''});
 }
