@@ -138,16 +138,20 @@ function setBibleToolbar(on){
   $('bookmarkBtn').style.display=on?'none':'';
   $('noteBtn').style.display=on?'none':'';
 }
-async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null){
+async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null,opts={}){
   const epoch=tabEpoch;
   const readerWasOpen=$('reader').style.display==='block';
   const sourceBook=currentBook;
   const sourceDoc=sourceBook&&sourceBook.docs&&sourceBook.docs[currentIndex];
+  if(!opts.skipUp){
+    if(readerWasOpen)pushReaderUpView();
+    else resetReaderUpStack(origin||'bible',{bibleSelectedBook:bookNum,bibleSection:'正文'});
+  }
   // A scripture link inside a normal publication is a jump, not a move into
   // the Bible section. Remember the exact source publication/paragraph so the
   // back arrow can return to the article the reader came from.
   const externalJump=readerWasOpen&&!readerHistoryRestoring&&sourceBook&&!sourceBook.bibleData&&!sourceBook.hasBible;
-  if(readerWasOpen&&!readerHistoryRestoring&&!externalJump&&(origin||primarySection||readerOriginSection)===historyTab())pushReaderHistory(historyTab());
+  if(readerWasOpen&&!readerHistoryRestoring&&!readerUpRestoring&&!externalJump&&(origin||primarySection||readerOriginSection)===historyTab())pushReaderHistory(historyTab());
   if(externalJump){
     readerReturnTarget={type:'publication',tab:readerSessionTab||readerOriginSection||primarySection||'library',bookId:String(sourceBook.id),docId:String(sourceDoc&&sourceDoc.id||''),mepsDocId:String(sourceDoc&&sourceDoc.mepsId||''),anchor:readerVisiblePid(),scrollTop:Number($('readerBody').scrollTop||0)};
   }else if(!readerWasOpen||!readerReturnTarget){

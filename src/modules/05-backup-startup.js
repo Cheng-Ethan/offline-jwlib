@@ -487,6 +487,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',
   '2.7 · 分层缓存省内存/沉浸阅读/弹窗完整可见/原始包加密状态',
   '2.1.0 · 应用锁/恢复码/加密备份 · 挖掘宝石/检索手册精简导入/摘录按需解密',
   '2.0.1 · 安全加固/恢复顺序/构建检查/分享修复',
@@ -524,15 +525,44 @@ async function showAbout(){
   }catch(e){say(t('设置与关于'),e.message||String(e))}
 }
 let appBooted=false;
+function focusLockPassword(){
+  const pw=$('lockPassword');
+  if(!pw||pw.hidden)return;
+  try{pw.focus({preventScroll:true});const n=String(pw.value||'').length;pw.setSelectionRange(n,n)}catch(e){}
+}
+function setLockKeypadMode(keyboard){
+  const pw=$('lockPassword'),pad=$('lockKeypad'),toggle=$('lockKeyboardToggle');
+  if(!pw)return;
+  const useKeyboard=!!keyboard;
+  pw.setAttribute('inputmode',useKeyboard?'text':'none');
+  if(pad)pad.hidden=useKeyboard;
+  if(toggle){toggle.hidden=pw.hidden;toggle.textContent=t(useKeyboard?'使用数字键盘':'使用键盘输入')}
+  if(!pw.hidden)focusLockPassword();
+}
 function showLockScreen(message=''){
   const screen=$('lockScreen');if(!screen)return;
   screen.hidden=false;screen.style.display='flex';
   const err=$('lockError');if(err)err.textContent=message||'';
   const pw=$('lockPassword'),rc=$('lockRecovery');
-  if(pw){pw.hidden=false;pw.value='';try{pw.focus()}catch(e){}}
+  if(pw){pw.hidden=false;pw.value=''}
   if(rc){rc.hidden=true;rc.value=''}
-  const hint=$('lockHint');if(hint)hint.textContent=t('输入密码继续');
+  // Default to the on-screen numeric keypad and put the caret in the password
+  // field, so a numeric password needs no extra tap or system keyboard.
+  setLockKeypadMode(false);
+  requestAnimationFrame(focusLockPassword);
+  setTimeout(focusLockPassword,80);
+  setTimeout(focusLockPassword,350);
 }
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){
+    const s=$('lockScreen'),pw=$('lockPassword');
+    if(s&&!s.hidden&&pw&&!pw.hidden)focusLockPassword();
+  }
+});
+window.addEventListener('pageshow',()=>{
+  const s=$('lockScreen'),pw=$('lockPassword');
+  if(s&&!s.hidden&&pw&&!pw.hidden)focusLockPassword();
+});
 function hideLockScreen(){const screen=$('lockScreen');if(screen){screen.hidden=true;screen.style.display='none'}}
 function lockNow(){
   if(!lockEnabled()||importBusy)return;
@@ -545,6 +575,7 @@ function lockNow(){
   try{lockSourceState.clear()}catch(e){}
   try{invalidateNotesCache()}catch(e){}
   currentBook=null;currentIndex=0;
+  readerUpStack=[];
   studyState={books:[],tags:[],notes:[],query:'',tagFilter:new Set()};
   try{CUSTOM_CATEGORIES.clear()}catch(e){}
   try{publicationSearchCache.clear();bibleSearchCache.clear();readerLangCache={key:'',at:0,list:[]}}catch(e){}
@@ -614,12 +645,30 @@ function bindLockUI(){
     }
   };
   if(recovery)recovery.onclick=()=>{
-    const pw=$('lockPassword'),rc=$('lockRecovery'),hint=$('lockHint');
+    const pw=$('lockPassword'),rc=$('lockRecovery'),hint=$('lockHint'),pad=$('lockKeypad'),toggle=$('lockKeyboardToggle');
     const usingRecovery=rc&&rc.hidden;
     if(rc)rc.hidden=!usingRecovery;
     if(pw)pw.hidden=usingRecovery;
+    if(pad)pad.hidden=usingRecovery;
+    if(toggle)toggle.hidden=usingRecovery;
     if(hint)hint.textContent=usingRecovery?t('输入恢复码继续'):t('输入密码继续');
-    try{(usingRecovery?rc:pw).focus()}catch(e){}
+    if(usingRecovery){try{rc.focus()}catch(e){}}
+    else setLockKeypadMode(false);
+  };
+  const keypad=$('lockKeypad');
+  if(keypad)keypad.addEventListener('click',e=>{
+    const b=e.target&&e.target.closest?e.target.closest('[data-lock-key]'):null;if(!b)return;
+    const pw=$('lockPassword');if(!pw||pw.hidden)return;
+    const key=b.getAttribute('data-lock-key');
+    if(key==='clear')pw.value='';
+    else if(key==='back')pw.value=String(pw.value||'').slice(0,-1);
+    else pw.value=String(pw.value||'')+key;
+    try{pw.focus({preventScroll:true});const n=String(pw.value||'').length;pw.setSelectionRange(n,n)}catch(e){}
+  });
+  const keyToggle=$('lockKeyboardToggle');
+  if(keyToggle)keyToggle.onclick=()=>{
+    const pw=$('lockPassword');if(!pw)return;
+    setLockKeypadMode(pw.getAttribute('inputmode')!=='text');
   };
   if(reset)reset.onclick=async()=>{
     if(!(await askConfirm(t('忘记密码'),t('没有恢复码时只能清空全部出版物、笔记和设置。请先确认已经备份。继续？'),t('清空'))))return;
