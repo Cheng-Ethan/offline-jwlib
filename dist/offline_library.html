@@ -59,7 +59,7 @@ h1{font-size:var(--text-3xl);line-height:1.2;margin:7px 0 8px}h2{font-size:var(-
 .reader-body article p{margin:0 0 1.15em}.reader-body article h1,.reader-body article h2,.reader-body article h3{font-family:var(--font-ui);line-height:1.35}
 .reader-body article img{max-width:100%;height:auto;border-radius:var(--radius-sm)}.reader-body article .bible-verse{margin:0 0 .85em;line-height:1.9}.reader-body article .bible-verse sup{font-size:.7em;color:var(--green);font-weight:700;margin-right:.25em}.reader-body article a{color:var(--green);text-decoration:underline}
 .reader-body article table{max-width:100%;border-collapse:collapse;display:block;overflow:auto}.reader-body article td,.reader-body article th{border:1px solid var(--line);padding:6px}
-.drawer{position:fixed;inset:0;background:#0006;z-index:20;display:none}.drawer-panel{background:var(--paper);width:min(88vw,390px);height:100%;padding:20px;overflow:auto}.tocitem{padding:11px 9px;border-bottom:1px solid var(--line);font-size:var(--text-sm);line-height:1.4}.tocitem.group{font-weight:700;color:var(--green);background:#f6f8f5}.tocitem.toc-book-link{cursor:pointer}.tocitem.toc-book-link:active{background:var(--green2)}.tocitem.active{background:var(--green2);border-radius:var(--radius-sm)}
+.drawer{position:fixed;inset:0;background:#0006;z-index:20;display:none}.drawer-panel{background:var(--paper);width:min(88vw,390px);height:100%;padding:20px;overflow:auto}.tocitem{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:11px 9px;font-size:var(--text-sm);line-height:1.4;color:inherit;font-family:inherit}.tocitem.group{font-weight:700;color:var(--green);background:#f6f8f5}.tocitem.toc-book-link{cursor:pointer}.tocitem.toc-book-link:active{background:var(--green2)}.tocitem.active{background:var(--green2);border-radius:var(--radius-sm)}.toc-level-head{display:flex;align-items:center;gap:10px;padding:4px 2px 12px;border-bottom:1px solid var(--line);margin-bottom:4px}.toc-level-title{font-size:var(--text-sm);color:#2f3a34}.toc-level-back{background:var(--green2);color:var(--green);border-radius:var(--radius-pill);padding:6px 12px;font-size:var(--text-xs);font-weight:700;white-space:nowrap}.toc-level-back:active{filter:brightness(.95)}.toc-chapter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:7px;padding:12px 0 4px}.toc-chapter-btn{min-height:40px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-3);color:#405056;font-size:var(--text-sm);font-weight:600}.toc-chapter-btn:active{background:var(--green2)}.toc-chapter-btn.active{background:var(--green);border-color:var(--green);color:#fff}
 .modal{position:fixed;inset:0;background:#0007;display:none;align-items:center;justify-content:center;z-index:70;padding:20px}.modalbox{background:white;border-radius:var(--radius-lg);padding:22px;max-width:460px;width:100%;max-height:80vh;overflow:auto;position:relative}.modal .diag-modalbox{max-width:min(560px,100%)}.modal-close{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:#e9eef1;color:#44545d;display:grid;place-items:center;padding:0}.modalbox>h2{padding-right:44px}
 .modalbox>.toolbar,.modalbox>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}.status{font-size:var(--text-sm);color:var(--muted);line-height:1.5;white-space:pre-wrap;margin-top:10px}
 .note{background:#fff8df;border-left:3px solid #d4ad59;padding:10px 12px;border-radius:var(--radius-sm);margin:12px 0;font:var(--text-sm)/1.5 var(--font-ui)}
@@ -9834,45 +9834,110 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(($('modal')&&$('
 let linkPanelDockedAt=linkPanelDocked();
 window.addEventListener('resize',()=>{const docked=linkPanelDocked();if(docked!==linkPanelDockedAt){closeLinkPopover();linkPanelDockedAt=docked}else if(!docked&&linkPopovers.length){linkPopovers.forEach((entry,index)=>positionLinkPopover(entry.anchor,index))}});
 
-function cleanTocTitle(v){return String(v||'').replace(/[\u200b-\u200d\ufeff]/g,'').trim()}
-function bibleTocBookNumber(title){
-  const value=cleanTocTitle(title);if(!value||!currentBook)return 0;
-  const books=(currentBook.bibleStructure&&currentBook.bibleStructure.books)||[];
-  const hit=books.find(b=>cleanTocTitle(b.name)===value);
-  if(hit)return Number(hit.num)||0;
+
+let bibleTocBook=0;
+function bibleTocBookNumbers(){
+  if(!currentBook)return [];
+  const nums=new Set();
   const names=(currentBook.bibleData&&currentBook.bibleData.bookNames)||{};
-  for(const [num,name] of Object.entries(names))if(cleanTocTitle(name)===value)return Number(num)||0;
-  return 0;
+  for(const k of Object.keys(names)){const n=Number(k);if(n>=1&&n<=66)nums.add(n)}
+  const info=(currentBook.bibleStructure&&currentBook.bibleStructure.books)||[];
+  info.forEach(b=>{const n=Number(b&&b.num);if(n>=1&&n<=66)nums.add(n)});
+  const data=currentBook.bibleData||{};
+  const keys=new Set([...Object.keys(data.chapterIndex||{}),...Object.keys(data.chapters||{})]);
+  for(const k of keys){const n=Number(String(k).split(':')[0]);if(n>=1&&n<=66)nums.add(n)}
+  if(!nums.size)for(let n=1;n<=66;n++)nums.add(n);
+  return [...nums].sort((a,b)=>a-b);
 }
-async function openBibleBookFromToc(bookNum){
-  if(!bookNum||!currentBook)return;
-  const id=currentBook.id,origin=readerSessionTab||readerOriginSection||primarySection||'bible';
-  $('drawer').style.display='none';
-  if(origin==='bible'){
-    bibleSelectedBook=bookNum;bibleSection='正文';currentBibleId=id;
-    await setPrimaryNav('bible',{skipRestore:true});
-    try{delete sectionViews.bible}catch(e){}
+function bibleTocBookName(bookNum){
+  const names=(currentBook&&currentBook.bibleData&&currentBook.bibleData.bookNames)||{};
+  if(names[bookNum])return names[bookNum];
+  const info=((currentBook&&currentBook.bibleStructure&&currentBook.bibleStructure.books)||[]).find(b=>Number(b&&b.num)===Number(bookNum));
+  return (info&&info.name)||chineseBibleBookName(currentBook&&currentBook.bibleData||{},bookNum);
+}
+function bibleTocChapters(bookNum){
+  const data=(currentBook&&currentBook.bibleData)||{};
+  const chapters=new Set();
+  const keys=new Set([...Object.keys(data.chapterIndex||{}),...Object.keys(data.chapters||{})]);
+  for(const k of keys){
+    const p=String(k).split(':');
+    if(Number(p[0])===Number(bookNum)&&Number(p[1])>0)chapters.add(Number(p[1]));
+  }
+  if(chapters.size)return [...chapters].sort((a,b)=>a-b);
+  const max=Math.max(1,bibleChapterMax(bookNum)),list=[];
+  for(let ch=1;ch<=max;ch++)list.push(ch);
+  return list;
+}
+function bibleTocContext(){
+  if(!currentBook||!(currentBook.bibleData||currentBook.bibleStructure))return null;
+  const doc=currentBook.docs&&currentBook.docs[currentIndex];
+  const m=/^bible-(\d+)-(\d+)$/.exec(String(doc&&doc.id||''));
+  if(m)return {book:Number(m[1]),chapter:Number(m[2])};
+  // Book introductions and outlines keep their book number on the document.
+  const bn=Number(doc&&doc.chapterNumber||0);
+  if(bn>=1&&bn<=66)return {book:bn,chapter:0};
+  return {book:0,chapter:0};
+}
+function bibleTocItem(container,label,{active=false,onclick=null,className=''}={}){
+  const el=document.createElement(className==='group'?'div':'button');
+  el.className='tocitem'+(className?' '+className:'')+(active?' active':'');
+  if(el.tagName==='BUTTON')el.type='button';
+  el.textContent=label;
+  if(onclick)el.onclick=onclick;
+  container.appendChild(el);
+  return el;
+}
+function renderBibleToc(container,ctx){
+  container.innerHTML='';
+  const numbers=bibleTocBookNumbers();
+  if(!ctx)ctx={book:0,chapter:0};
+  const level=bibleTocBook===0||!numbers.includes(bibleTocBook)?'books':'chapters';
+  if(level==='books'){
+    const head=document.createElement('div');head.className='toc-level-head';
+    const title=document.createElement('strong');title.className='toc-level-title';title.textContent=t('全部经卷');head.appendChild(title);
+    container.appendChild(head);
+    const addGroup=(label,list)=>{
+      if(!list.length)return;
+      bibleTocItem(container,label,{className:'group'});
+      list.forEach(bn=>bibleTocItem(container,bibleTocBookName(bn),{active:Number(ctx.book)===bn,className:'toc-book-link',onclick:()=>{bibleTocBook=bn;buildToc({keepLevel:true})}}));
+    };
+    addGroup(t('希伯来语及阿拉米语经卷'),numbers.filter(n=>n<=39));
+    addGroup(t('希腊语经卷'),numbers.filter(n=>n>39));
     return;
   }
-  // A Bible opened from the library (for example an English edition) should
-  // not jump into the Bible section when a book is chosen in its TOC.
-  if(id)currentBibleId=id;
-  await openBibleChapterReader(id,bookNum,1,0,origin);
+  const bn=Number(bibleTocBook),chapters=bibleTocChapters(bn),info=((currentBook.bibleStructure&&currentBook.bibleStructure.books)||[]).find(x=>Number(x.num)===bn)||null;
+  const head=document.createElement('div');head.className='toc-level-head';
+  const back=document.createElement('button');back.type='button';back.className='toc-level-back';back.textContent='‹ '+t('全部经卷');
+  back.onclick=()=>{bibleTocBook=0;buildToc({keepLevel:true})};
+  const title=document.createElement('strong');title.className='toc-level-title';title.textContent=bibleTocBookName(bn);
+  head.append(back,title);container.appendChild(head);
+  if(info&&info.introDocId)bibleTocItem(container,t('本书简介'),{className:'toc-book-link',onclick:()=>{const b=currentBook;$('drawer').style.display='none';openDocInBook(b,info.introDocId,'',readerSessionTab||readerOriginSection||primarySection||'bible')}});
+  if(info&&info.outlineDocId)bibleTocItem(container,t('内容大纲'),{className:'toc-book-link',onclick:()=>{const b=currentBook;$('drawer').style.display='none';openDocInBook(b,info.outlineDocId,'',readerSessionTab||readerOriginSection||primarySection||'bible')}});
+  const grid=document.createElement('div');grid.className='toc-chapter-grid';
+  chapters.forEach(ch=>{
+    const b=document.createElement('button');b.type='button';b.className='toc-chapter-btn'+(Number(ctx.book)===bn&&Number(ctx.chapter)===ch?' active':'');b.textContent=ch;
+    b.onclick=()=>{const id=currentBook.id,origin=readerSessionTab||readerOriginSection||primarySection||'bible';$('drawer').style.display='none';openBibleChapterReader(id,bn,ch,0,origin)};
+    grid.appendChild(b);
+  });
+  container.appendChild(grid);
 }
-
-function buildToc(){
+function buildToc(opts={}){
   const box=$('tocList'),desktop=$('desktopTocList');box.innerHTML='';if(desktop)desktop.innerHTML='';
+  const bibleCtx=currentBook?bibleTocContext():null;
+  if(bibleCtx){
+    if(!opts.keepLevel)bibleTocBook=bibleCtx.book||0;
+    renderBibleToc(box,bibleCtx);
+    if(desktop)renderBibleToc(desktop,bibleCtx);
+    return;
+  }
   (currentBook.toc||[]).forEach(item=>{
     const el=document.createElement('div');
     el.className='tocitem '+(item.group?'group':'')+(!item.group&&normId(item.docId)===normId(currentBook.docs[currentIndex]?.id)?' active':'');
     el.style.paddingLeft=(10+(item.depth||0)*16)+'px';el.textContent=item.title;
-    const bookNum=item.group?bibleTocBookNumber(item.title):0;
-    if(bookNum)el.classList.add('toc-book-link');
     const activate=()=>{
       if(!item.group){const ix=currentBook.docs.findIndex(d=>d.id===item.docId);if(ix>=0){pushReaderHistory(historyTab());if(ix!==currentIndex)pushReaderUpToc();currentIndex=ix;showDoc();buildToc();$('drawer').style.display='none'}}
-      else if(bookNum)openBibleBookFromToc(bookNum);
     };
-    if(!item.group||bookNum)el.onclick=activate;
+    if(!item.group)el.onclick=activate;
     box.appendChild(el);
     if(desktop){const copy=el.cloneNode(true);copy.onclick=el.onclick;desktop.appendChild(copy)}
   });
