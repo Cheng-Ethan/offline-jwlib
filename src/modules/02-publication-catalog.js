@@ -924,11 +924,11 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
       const main=document.createElement('div');main.className='book-main';
       const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);
       const block=document.createElement('div');block.className='book-title-block';
-      const title=document.createElement('h3');title.textContent=item.tagName||(item.jwlLocation&&item.jwlLocation.KeySymbol)||t('收藏');
-      const small=document.createElement('small');small.className='source-file';small.textContent=t('资料未导入，暂不能打开');
-      block.append(title,small);main.append(cover,block);card.appendChild(main);grid.appendChild(card);
+      const title=document.createElement('h3');title.textContent=(item.jwlLocation&&item.jwlLocation.KeySymbol)||item.tagName||t('收藏');
+      block.append(title);main.append(cover,block);card.appendChild(main);grid.appendChild(card);
     });
     scroll.appendChild(grid);favPanel.appendChild(scroll);
+    if(pendingFav.length){const hint=document.createElement('p');hint.className='sub favorite-hint';hint.textContent=t('灰色名称是尚未导入的资料。');favPanel.appendChild(hint)}
     const head=favPanel.querySelector('.section-panel-head');
     if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
       toggle.onclick=e=>{e.stopPropagation();const open=favPanel.classList.toggle('favorites-expanded');toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
@@ -940,12 +940,16 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   if(recent.length){
     recentPanel.classList.add('collapsible-panel');
     const scroll=document.createElement('div');scroll.className='recent-scroll';
-    const grid=document.createElement('div');grid.className='grid';
-    recent.forEach(b=>grid.appendChild(makeBookCard(b)));
-    scroll.appendChild(grid);recentPanel.appendChild(scroll);
+    const build=()=>{
+      if(scroll.dataset.built)return;
+      const grid=document.createElement('div');grid.className='grid';
+      recent.forEach(b=>grid.appendChild(makeBookCard(b)));
+      scroll.appendChild(grid);scroll.dataset.built='1';
+    };
+    recentPanel.appendChild(scroll);
     const head=recentPanel.querySelector('.section-panel-head');
     if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
-      toggle.onclick=e=>{e.stopPropagation();const open=recentPanel.classList.toggle('recent-expanded');toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
+      toggle.onclick=e=>{e.stopPropagation();const open=recentPanel.classList.toggle('recent-expanded');if(open)build();toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
       head.appendChild(toggle);}
   }
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
@@ -1375,7 +1379,14 @@ function renderStudyNotes(){
   }).sort((a,b)=>Number(b.updatedAt||b.createdAt||0)-Number(a.updatedAt||a.createdAt||0));
   list.innerHTML='';
   if(!notes.length){const e=document.createElement('div');e.className='section-empty';e.textContent=studyState.query||studyState.tagFilter.size?t('没有找到匹配的笔记'):t('还没有笔记。阅读文章时可以添加笔记。');list.appendChild(e);return}
-  notes.forEach(n=>list.appendChild(noteRow(n,map)));
+  const split=document.querySelector('.study-split');
+  const focused=!!(split&&split.classList.contains('focus-notes'));
+  const shown=focused?notes:notes.slice(0,2);
+  shown.forEach(n=>list.appendChild(noteRow(n,map)));
+  if(!focused&&notes.length>shown.length){
+    const more=document.createElement('button');more.type='button';more.className='study-more';more.textContent=t('更多');
+    more.onclick=()=>toggleStudyPane('notes');list.appendChild(more);
+  }
 }
 function editorTagPicker(container,selectedIds,onChange){
   container.innerHTML='';
@@ -1539,6 +1550,7 @@ function toggleStudyPane(kind){
     if(head)head.setAttribute('aria-expanded',String(open));
     if(caret)caret.textContent=open?'«':'»';
   });
+  try{if(typeof renderStudyNotes==='function')renderStudyNotes()}catch(e){}
 }
 function studyPane(kind,title,count,body){
   const pane=document.createElement('section');pane.className='study-pane study-'+kind+'-pane';
@@ -1546,9 +1558,9 @@ function studyPane(kind,title,count,body){
   const h=document.createElement('div');h.className='study-pane-title';
   const strong=document.createElement('strong');strong.textContent=t(title);
   const small=document.createElement('small');small.textContent=count;
-  h.append(strong,small);
   const caret=document.createElement('span');caret.className='study-pane-caret';caret.textContent='»';
-  head.append(h,caret);
+  h.append(strong,small,caret);
+  head.append(h);
   head.onclick=()=>toggleStudyPane(kind);
   head.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleStudyPane(kind)}};
   const inner=document.createElement('div');inner.className='study-pane-body';inner.appendChild(body);
@@ -1575,7 +1587,7 @@ async function renderStudy(books){
   const notesPane=studyPane('notes','笔记与标签',`${studyState.notes.length} ${t('条')}`,notesBody);
   const plBody=document.createElement('div');plBody.className='study-pane-content';
   const plList=renderStudyPlaylists(playlists);
-  if(plList)plBody.appendChild(plList);
+  if(plList){plBody.appendChild(plList);if(playlists.length>2){const more=document.createElement('button');more.type='button';more.className='study-more';more.textContent=t('更多');more.onclick=()=>toggleStudyPane('playlists');plBody.appendChild(more)}}
   else{const empty=document.createElement('div');empty.className='section-empty';empty.textContent=t('还没有导入播放列表。');plBody.appendChild(empty)}
   const plPane=studyPane('playlists','播放列表',`${playlists.length} ${t('个')}`,plBody);
   shell.append(notesPane,plPane);

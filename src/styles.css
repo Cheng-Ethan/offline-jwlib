@@ -1154,3 +1154,18 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .recent-scroll{display:none}
 .section-panel.recent-expanded .recent-scroll{display:block}
 .collapsible-panel .section-help-btn{display:none}
+
+/* Keep the chevron next to its label instead of pinning it to the far edge. */
+.study-pane-head{justify-content:flex-start}
+.study-pane-caret{margin-left:2px;padding-left:0}
+.study-pane-title{flex-wrap:wrap}
+.section-link-toggle{margin-left:6px}
+.study-more{align-self:center;margin:6px auto 0;border:0;background:transparent;color:var(--info);font-size:var(--text-xs);font-weight:700;padding:6px 12px}
+.study-split.focus-notes .study-more,.study-split.focus-playlists .study-more{display:none}
+.study-split:not(.focus-playlists) .playlist-list>.playlist-card:nth-child(n+3){display:none}
+.favorite-hint{margin:6px 0 0;font-size:var(--text-2xs)}
+.section-panel.collapsible-panel .section-panel-head{justify-content:flex-start}
+
+/* Reduce paint/layout work in long lists; cards still size correctly. */
+.study-pane-body,.favorite-scroll,.recent-scroll{contain:layout paint}
+.note-card,.playlist-card,.book{contain:layout style}
