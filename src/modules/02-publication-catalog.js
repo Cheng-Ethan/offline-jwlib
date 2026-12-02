@@ -1458,7 +1458,6 @@ function openNoteEditor(note){
 }
 function renderStudyPlaylists(playlists){
   if(!playlists||!playlists.length)return null;
-  const panel=sectionPanel('播放列表',`${playlists.length} ${t('个')}`);
   const wrap=document.createElement('div');wrap.className='playlist-list';
   playlists.forEach(pl=>{
     const card=document.createElement('div');card.className='playlist-card';
@@ -1494,7 +1493,33 @@ function renderStudyPlaylists(playlists){
     card.append(head,body);wrap.appendChild(card);
   });
   const hint=document.createElement('p');hint.className='sub playlist-hint';hint.textContent=t('媒体文件尚未导入；播放列表和关联位置已保留。');
-  panel.append(wrap,hint);return panel;
+  wrap.appendChild(hint);return wrap;
+}
+function toggleStudyPane(kind){
+  const split=document.querySelector('.study-split');if(!split)return;
+  const focused=split.classList.contains('focus-'+kind);
+  split.classList.remove('focus-notes','focus-playlists');
+  if(!focused)split.classList.add('focus-'+kind);
+  if(!focused&&kind==='playlists')split.querySelectorAll('.playlist-items').forEach(el=>{el.hidden=false});
+  split.querySelectorAll('.study-pane-expand').forEach(btn=>{
+    const mine=btn.dataset.studyPane===kind;
+    btn.textContent=t(focused||!mine?'展开':kind==='notes'?'收起笔记':'收起列表');
+    btn.setAttribute('aria-expanded',String(!focused&&mine));
+  });
+}
+function studyPane(kind,title,count,body){
+  const pane=document.createElement('section');pane.className='study-pane study-'+kind+'-pane';
+  const head=document.createElement('header');head.className='study-pane-head';
+  const h=document.createElement('div');h.className='study-pane-title';
+  const strong=document.createElement('strong');strong.textContent=t(title);
+  const small=document.createElement('small');small.textContent=count;
+  h.append(strong,small);
+  const expand=document.createElement('button');expand.type='button';expand.className='study-pane-expand';expand.dataset.studyPane=kind;expand.textContent=t('展开');
+  expand.onclick=e=>{e.stopPropagation();toggleStudyPane(kind)};
+  head.append(h,expand);
+  head.onclick=()=>toggleStudyPane(kind);
+  const inner=document.createElement('div');inner.className='study-pane-body';inner.appendChild(body);
+  pane.append(head,inner);return pane;
 }
 async function renderStudy(books){
   studyState.books=books;
@@ -1504,7 +1529,8 @@ async function renderStudy(books){
   studyState.tags=tags||[];
   const playlists=(notes||[]).filter(n=>n.kind==='jwlPlaylist');
   studyState.notes=(notes||[]).filter(n=>n.kind!=='answer'&&!n.jwlInputField&&n.kind!=='jwlPlaylist');
-  const shell=document.createElement('section');shell.className='study-shell';
+  const shell=document.createElement('section');shell.className='study-shell study-split';
+  const notesBody=document.createElement('div');notesBody.className='study-pane-content';
   const toolbar=document.createElement('div');toolbar.className='study-toolbar';
   const search=document.createElement('input');search.className='search study-search';search.placeholder=t('搜索标题、正文或标签');search.value=studyState.query||'';
   search.oninput=()=>{studyState.query=search.value;renderStudyNotes()};
@@ -1512,9 +1538,14 @@ async function renderStudy(books){
   toolbar.append(search,add);
   const tagbar=document.createElement('div');tagbar.className='study-tagbar';tagbar.id='studyTagBar';
   const list=document.createElement('div');list.className='study-note-list';list.id='studyNoteList';
-  shell.append(toolbar,tagbar,list);
-  const playlistPanel=renderStudyPlaylists(playlists);
-  if(playlistPanel)shell.insertBefore(playlistPanel,tagbar);
+  notesBody.append(toolbar,tagbar,list);
+  const notesPane=studyPane('notes','笔记与标签',`${studyState.notes.length} ${t('条')}`,notesBody);
+  const plBody=document.createElement('div');plBody.className='study-pane-content';
+  const plList=renderStudyPlaylists(playlists);
+  if(plList)plBody.appendChild(plList);
+  else{const empty=document.createElement('div');empty.className='section-empty';empty.textContent=t('还没有导入播放列表。');plBody.appendChild(empty)}
+  const plPane=studyPane('playlists','播放列表',`${playlists.length} ${t('个')}`,plBody);
+  shell.append(notesPane,plPane);
   dash.appendChild(shell);
   renderStudyTagBar(tagbar);
   renderStudyNotes();
