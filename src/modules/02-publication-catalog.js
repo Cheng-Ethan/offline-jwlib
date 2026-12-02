@@ -1462,7 +1462,7 @@ async function renderStudy(books){
   const dash=$('sectionDashboard');dash.innerHTML='';
   const [tags,notes]=await Promise.all([allTags(),allNotesCached()]);
   studyState.tags=tags||[];
-  studyState.notes=(notes||[]).filter(n=>n.kind!=='answer');
+  studyState.notes=(notes||[]).filter(n=>n.kind!=='answer'&&!n.jwlInputField);
   const shell=document.createElement('section');shell.className='study-shell';
   const toolbar=document.createElement('div');toolbar.className='study-toolbar';
   const search=document.createElement('input');search.className='search study-search';search.placeholder=t('搜索标题、正文或标签');search.value=studyState.query||'';

@@ -885,6 +885,19 @@ async function jwlExportToBase(file,opts,onProgress){
       const exportedNotes=new Set();
       for(const note of notes){
         if(!wantNotes)break;
+        // Answers typed in this app are official InputField values too. Write
+        // them into the publication's answer box when its document is known.
+        if(note.kind==='answer'&&wantInputFields&&note.fieldKey){
+          const answerLoc=jwlStoredLocation(note)||jwlLocationForNote(note,ctx);
+          const answerLocId=answerLoc?jwlEnsureLocation(db,answerLoc,columns,locationCache):null;
+          if(answerLocId){
+            const tag=String(note.fieldKey);
+            const existing=jwlRows(db,'InputField','LocationId=? AND TextTag=? LIMIT 1',[answerLocId,tag])[0];
+            if(existing)jwlUpdate(db,'InputField',{Value:jwlCleanText(note.text)},'LocationId=? AND TextTag=?',[answerLocId,tag]);
+            else jwlInsert(db,'InputField',{LocationId:answerLocId,TextTag:tag,Value:jwlCleanText(note.text)});
+            report.inputFields++;continue;
+          }
+        }
         if(note.kind==='answer'&&!note.jwlInputField){report.skipped++;continue}
         if(note.jwlInputField&&wantInputFields&&note.jwlTextTag){
           const fieldLoc=jwlStoredLocation(note)||jwlLocationForNote(note,ctx);

@@ -1160,10 +1160,15 @@ async function setupAnswerFields(bookId,docId){
   const canonical={seriesKey:seriesKeyFor(currentBook),mepsDocId:String(doc&&doc.mepsId||'')};
   let notes=[];try{notes=await allNotesCached()}catch(e){}
   const map=new Map(notes.filter(n=>n.kind==='answer'&&String(n.bookId)===String(bookId)&&String(n.docId)===String(docId)).map(n=>[String(n.fieldKey),n]));
+  // Official answers belong in the publication's answer boxes, not in the
+  // Personal Study list. Match them by TextTag and document.
+  const official=notes.filter(n=>n.jwlInputField&&(String(n.bookId)===String(bookId)||(n.jwlLocation&&String(n.jwlLocation.DocumentId||'')===String(canonical.mepsDocId))));
+  const officialByTag=new Map(official.map(n=>[String(n.jwlTextTag||''),n]));
   fields.forEach((el,idx)=>{
     const key=el.id||el.name||('field-'+idx);
     const pidEl=el.closest&&el.closest('[data-pid]');const pid=pidEl?String(pidEl.getAttribute('data-pid')||''):'';
-    const saved=map.get(String(key));if(saved&&typeof saved.text==='string')el.value=saved.text;
+    const officialNote=officialByTag.get(String(key))||null;
+    const saved=officialNote||map.get(String(key));if(saved&&typeof saved.text==='string')el.value=saved.text;
     el.placeholder='';el.removeAttribute('placeholder');el.removeAttribute('title');
     const fieldBox=el.closest&&(el.closest('.gen-field')||el.parentElement);
     if(fieldBox)fieldBox.querySelectorAll('label').forEach(l=>{l.style.display='none'});
@@ -1191,7 +1196,10 @@ async function setupAnswerFields(bookId,docId){
     el.addEventListener('input',()=>{
       grow();clearTimeout(timer);
       timer=setTimeout(async()=>{
-        try{await saveOne('notes',{id:'answer:'+bookId+':'+docId+':'+key,kind:'answer',bookId:String(bookId),docId:String(docId),seriesKey:canonical.seriesKey,mepsDocId:canonical.mepsDocId,pid,fieldKey:String(key),text:el.value,updatedAt:Date.now()})}catch(e){}
+        try{
+          if(officialNote){officialNote.text=el.value;officialNote.updatedAt=Date.now();await saveOne('notes',officialNote)}
+          else await saveOne('notes',{id:'answer:'+bookId+':'+docId+':'+key,kind:'answer',bookId:String(bookId),docId:String(docId),seriesKey:canonical.seriesKey,mepsDocId:canonical.mepsDocId,pid,fieldKey:String(key),text:el.value,updatedAt:Date.now()})
+        }catch(e){}
       },400);
     });
   });
