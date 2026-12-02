@@ -12282,7 +12282,13 @@ async function jwlExportToBase(file,opts,onProgress){
 function jwlPickedFile(accept){
   return new Promise(resolve=>{
     const input=document.createElement('input');
-    input.type='file';input.accept=accept||'.jwlibrary,application/zip,application/octet-stream';input.style.display='none';
+    input.type='file';
+    // Do not filter by extension: iOS and some Android pickers do not know the
+    // .jwlibrary UTI, so an accept list greys the backup out. Validate the ZIP
+    // and userData.db after selection instead.
+    if(accept)input.accept=accept;
+    input.dataset.jwlFile='1';
+    input.style.display='none';
     let done=false;
     const finish=v=>{if(done)return;done=true;input.remove();resolve(v)};
     input.onchange=()=>finish(input.files&&input.files[0]||null);
@@ -12344,12 +12350,12 @@ function jwlExportDialog(){
   const dangerText=document.createElement('span');const ds=document.createElement('strong');ds.textContent=t('只保留这次导出的笔记');
   const dsmall=document.createElement('small');dsmall.textContent=t('会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。');
   dangerText.append(ds,dsmall);danger.append(dangerCb,dangerText);box.appendChild(danger);
-  const hint=document.createElement('p');hint.className='jwl-hint';hint.textContent=t('底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。');box.appendChild(hint);
+  const hint=document.createElement('p');hint.className='jwl-hint';hint.textContent=t('文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。');box.appendChild(hint);
   const actions=document.createElement('div');actions.className='modal-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t('取消');cancel.onclick=()=>overlay.remove();
   const go=document.createElement('button');go.type='button';go.textContent=t('选择底稿并导出');
   go.onclick=async()=>{
-    const file=await jwlPickedFile('.jwlibrary,application/zip');
+    const file=await jwlPickedFile();
     if(!file)return;
     const opts={};
     box.querySelectorAll('[data-jwl-option]').forEach(cb=>{opts[cb.dataset.jwlOption]=cb.checked});
@@ -12383,7 +12389,7 @@ Object.assign(I18N.en,{
   '必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'Choose a complete backup exported by the official app as the base. Only this app’s notes, tags, highlights and bookmarks are overlaid; other data in the base stays untouched. When restoring, do not overwrite the newest backup on your device.',
   '笔记':'Notes','本应用的笔记正文和标题':'Note text and titles from this app','标签':'Tags','笔记上的标签；同名标签会复用':'Tags on notes; identical names are reused','划线':'Highlights','段落和经文划线':'Paragraph and verse highlights','本应用的书签（可选）':'Bookmarks from this app (optional)','导入的研读答案字段':'Imported study-answer fields',
   '只保留这次导出的笔记':'Keep only the notes from this export','会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。':'Clears existing notes, highlights, bookmarks and study answers in the base first. Restoring this file removes the other notes on the device — high risk.',
-  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'The base must be a .jwlibrary file. Folder archives containing userData.db-wal are not supported. The exported file uses the official plain-text format and is not protected by this app’s lock.',
+  '文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'The file picker no longer filters by extension; the selected file is checked for a valid official backup ZIP. Folder archives containing userData.db-wal are not supported. The exported file uses the official plain-text format and is not protected by this app’s lock.',
   '选择底稿并导出':'Choose base and export','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'This clears existing notes, highlights, bookmarks and study answers in the base. After restoring, other notes on the device will be gone and cannot be recovered from this file. Continue?','继续导出':'Export anyway',
   '官方 · 研读答案':'Official · study answer','官方 · 未匹配原文':'Official · source not found','官方 · 媒体':'Official · media','官方 · 出版物':'Official · publication','官方 · 经文':'Official · verse','官方 · 段落':'Official · paragraph','官方 · 独立':'Official · independent'
 });
@@ -12395,7 +12401,7 @@ Object.assign(I18N.ja,{
   '笔记':'メモ','本应用的笔记正文和标题':'このアプリのメモ本文とタイトル','标签':'タグ','笔记上的标签；同名标签会复用':'メモのタグ。同じ名前のタグは再利用します','划线':'ハイライト','段落和经文划线':'段落と聖句のハイライト','本应用的书签（可选）':'このアプリのブックマーク（任意）','导入的研读答案字段':'読み込んだ研究の答え',
   '只保留这次导出的笔记':'この書き出しのメモだけを残す','会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。':'ベースにあるメモ・ハイライト・ブックマーク・研究の答えを先に消去します。このファイルを復元すると端末上の他のメモも消えるため、リスクが高い操作です。',
   '必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'公式アプリが書き出した完全なバックアップをベースに選んでください。このアプリのメモ・タグ・ハイライト・ブックマークだけを重ね、ベースの他のデータは変更しません。復元するときは端末上の最新バックアップを上書きしないでください。',
-  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'ベースは .jwlibrary ファイルである必要があります。userData.db-wal を含むフォルダー圧縮には対応していません。書き出したファイルは公式の平文形式で、このアプリのロックでは保護されません。',
+  '文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'ファイル選択は拡張子で絞り込まなくなりました。選択後に有効な公式バックアップ ZIP か確認します。userData.db-wal を含むフォルダー圧縮には対応していません。書き出したファイルは公式の平文形式で、このアプリのロックでは保護されません。',
   '选择底稿并导出':'ベースを選んで書き出す','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'ベースにあるメモ・ハイライト・ブックマーク・研究の答えを消去します。復元すると端末上の他のメモは消え、このファイルからは復元できません。続けますか？','继续导出':'このまま書き出す',
   '官方 · 研读答案':'公式 · 研究の答え','官方 · 未匹配原文':'公式 · 原文なし','官方 · 媒体':'公式 · メディア','官方 · 出版物':'公式 · 出版物','官方 · 经文':'公式 · 聖句','官方 · 段落':'公式 · 段落','官方 · 独立':'公式 · 独立'
 });
@@ -12407,7 +12413,7 @@ Object.assign(I18N.ko,{
   '笔记':'노트','本应用的笔记正文和标题':'이 앱의 노트 본문과 제목','标签':'태그','笔记上的标签；同名标签会复用':'노트의 태그. 같은 이름의 태그는 재사용합니다','划线':'형광펜','段落和经文划线':'단락과 성구 형광펜','本应用的书签（可选）':'이 앱의 책갈피(선택)','导入的研读答案字段':'가져온 연구 답변',
   '只保留这次导出的笔记':'이번에 내보낸 노트만 남기기','会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。':'기준 백업의 노트, 형광펜, 책갈피, 연구 답변을 먼저 지웁니다. 이 파일을 복원하면 기기의 다른 노트도 사라지므로 위험이 큽니다.',
   '必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'공식 앱에서 내보낸 전체 백업을 기준으로 선택해야 합니다. 이 앱의 노트, 태그, 형광펜, 책갈피만 덮어쓰고 기준 백업의 다른 데이터는 그대로 둡니다. 복원할 때 기기의 최신 백업을 덮어쓰지 마십시오.',
-  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'기준 파일은 .jwlibrary 파일이어야 합니다. userData.db-wal이 포함된 폴더 압축은 지원하지 않습니다. 내보낸 파일은 공식 일반 텍스트 형식이며 이 앱의 잠금으로 보호되지 않습니다.',
+  '文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'파일 선택기가 더 이상 확장자로 거르지 않습니다. 선택한 파일이 유효한 공식 백업 ZIP인지 확인합니다. userData.db-wal이 포함된 폴더 압축은 지원하지 않습니다. 내보낸 파일은 공식 일반 텍스트 형식이며 이 앱의 잠금으로 보호되지 않습니다.',
   '选择底稿并导出':'기준 선택 후 내보내기','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'기준 백업의 노트, 형광펜, 책갈피, 연구 답변을 지웁니다. 복원하면 기기의 다른 노트가 사라지고 이 파일로 되돌릴 수 없습니다. 계속할까요?','继续导出':'그대로 내보내기',
   '官方 · 研读答案':'공식 · 연구 답변','官方 · 未匹配原文':'공식 · 원문 없음','官方 · 媒体':'공식 · 미디어','官方 · 出版物':'공식 · 출판물','官方 · 经文':'공식 · 성구','官方 · 段落':'공식 · 단락','官方 · 独立':'공식 · 독립'
 });

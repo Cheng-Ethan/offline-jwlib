@@ -99,6 +99,8 @@ A confirmation appears above roughly 150 MB. The actual file is larger than the 
 
 Under **More → Backup & restore**:
 
+The file picker does not restrict the extension. If the backup is greyed out or missing, choose **Browse** and pick any file; the app checks whether it is a valid official backup during import or export.
+
 - **Import official notes**: choose a `.jwlibrary` file exported by the official app. The app imports its notes, tags, highlights and study answers and merges them with the notes already on this device; importing the same file again does not duplicate them.
   - Notes that map to a publication and paragraph on this device appear in place. Notes whose publication is missing are kept as independent notes, so the text is never dropped.
   - Official media, publication and independent notes are kept too. They appear in **Personal Study** with an “Official · media / publication / independent / source not found” label and can be edited, tagged or deleted like any other note.
