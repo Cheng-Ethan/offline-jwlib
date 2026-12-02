@@ -50,16 +50,50 @@ function jwlIsoDate(ms){
   const d=new Date(Number(ms)||Date.now());
   return d.toISOString().replace(/\.\d{3}Z$/,'Z');
 }
+// iOS writes local ISO timestamps with a numeric offset (for example
+// 2026-12-02T13:47:26+0800), while Android writes UTC with Z. Keep whichever
+// style the supplied base uses.
+function jwlIsoLocal(d){
+  const pad=n=>String(n).padStart(2,'0');
+  const off=-d.getTimezoneOffset();
+  const sign=off>=0?'+':'-';
+  const abs=Math.abs(off);
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.floor(abs/60))}${pad(abs%60)}`;
+}
+function jwlDateInBaseStyle(baseValue,ms){
+  const base=String(baseValue||'');
+  const date=new Date(Number(ms)||Date.now());
+  if(base.includes('T')&&/[+-]\d{2}:?\d{2}$/.test(base))return jwlIsoLocal(date);
+  return jwlIsoDate(date);
+}
 function jwlCleanText(v){return String(v??'').replace(/\r\n?/g,'\n').trim()}
 function jwlTextKey(v){return jwlCleanText(v).toLowerCase().replace(/\s+/g,' ')}
 function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffe58a'}
 function jwlColorIndex(color){return JWL_COLOR_TO_INDEX[String(color||'').toLowerCase()]||1}
 
-// Roughly the same tokenisation as the official word indexes. Punctuation stays
-// attached to the word, so "word," is one token.
-function jwlWordSpans(text){
+// The official database numbers word tokens, not whitespace-separated chunks:
+// Chinese and Japanese verses have many words without spaces. Intl.Segmenter
+// gives the same kind of language-aware segmentation in modern browsers.
+const JWL_LOCALE_BY_LANG={0:'en',1:'es',2:'de',3:'fr',4:'it',5:'pt',6:'nl',7:'ja',8:'ko',9:'ru',11:'pl',279:'zh'};
+function jwlLocaleFor(book){
+  if(!book)return '';
+  return JWL_LOCALE_BY_LANG[Number(book.lang)]||'';
+}
+const JWL_SEGMENTERS={};
+function jwlWordSpans(text,locale){
   const s=String(text??'');
   const out=[];
+  try{
+    if(typeof Intl!=='undefined'&&Intl.Segmenter){
+      const key=locale||'';
+      const segmenter=JWL_SEGMENTERS[key]||(JWL_SEGMENTERS[key]=new Intl.Segmenter(locale||undefined,{granularity:'word'}));
+      for(const part of segmenter.segment(s)){
+        if(!part.isWordLike)continue;
+        out.push({start:part.index,end:part.index+part.segment.length,text:part.segment});
+      }
+      if(out.length)return out;
+    }
+  }catch(e){}
   const re=/\S+/g;
   let m;
   while((m=re.exec(s)))out.push({start:m.index,end:m.index+m[0].length,text:m[0]});
@@ -67,9 +101,9 @@ function jwlWordSpans(text){
 }
 // Convert a character range inside one block to the word indexes the official
 // database stores in BlockRange.StartToken/EndToken.
-function jwlTokenRange(text,start,end){
+function jwlTokenRange(text,start,end,locale){
   const s=String(text??'');
-  const spans=jwlWordSpans(s);
+  const spans=jwlWordSpans(s,locale);
   if(!spans.length)return {startToken:0,endToken:0,quote:''};
   let a=Math.max(0,Math.min(Number(start)||0,s.length));
   let b=Math.max(a,Math.min(Number.isFinite(Number(end))?Number(end):a+1,s.length));
@@ -80,20 +114,26 @@ function jwlTokenRange(text,start,end){
   }
   if(first<0)first=Math.min(spans.length-1,Math.max(0,last));
   if(last<first)last=first;
-  return {startToken:first,endToken:last,quote:s.slice(a,b).trim()};
+  // StartToken is 0-based and EndToken is exclusive: a whole 13-word verse is
+  // stored as 0..13, not 0..12.
+  return {startToken:first,endToken:last+1,quote:s.slice(a,b).trim()};
 }
-function jwlTokensToRange(text,startToken,endToken){
+function jwlTokensToRange(text,startToken,endToken,locale){
   const s=String(text??'');
-  const spans=jwlWordSpans(s);
+  const spans=jwlWordSpans(s,locale);
   if(!spans.length)return {startOffset:0,endOffset:0,quote:''};
   const a=Math.max(0,Math.min(Number(startToken)||0,spans.length-1));
-  const b=Math.max(a,Math.min(Number(endToken)||a,spans.length-1));
+  const endIndex=Number.isFinite(Number(endToken))?Number(endToken)-1:a;
+  const b=Math.max(a,Math.min(endIndex,spans.length-1));
   return {startOffset:spans[a].start,endOffset:spans[b].end,quote:s.slice(spans[a].start,spans[b].end)};
 }
 function jwlNaturalLocation(loc){
   const l=loc||{};
+  // Empty strings and NULL mean the same thing in the official schema. Keep
+  // NULL so a lookup matches rows written by the official app.
+  const text=v=>v===null||v===undefined||String(v)===''?null:String(v);
   return {
-    KeySymbol:l.KeySymbol===null||l.KeySymbol===undefined?'':String(l.KeySymbol),
+    KeySymbol:text(l.KeySymbol),
     IssueTagNumber:Number(l.IssueTagNumber||0),
     MepsLanguage:l.MepsLanguage===null||l.MepsLanguage===undefined?null:Number(l.MepsLanguage),
     DocumentId:l.DocumentId===null||l.DocumentId===undefined?null:Number(l.DocumentId),
@@ -101,8 +141,8 @@ function jwlNaturalLocation(loc){
     BookNumber:l.BookNumber===null||l.BookNumber===undefined?null:Number(l.BookNumber),
     ChapterNumber:l.ChapterNumber===null||l.ChapterNumber===undefined?null:Number(l.ChapterNumber),
     Type:Number(l.Type||0),
-    Specialty:l.Specialty===null||l.Specialty===undefined?'':String(l.Specialty),
-    Edition:l.Edition===null||l.Edition===undefined?'':String(l.Edition)
+    Specialty:text(l.Specialty),
+    Edition:text(l.Edition)
   };
 }
 function jwlLocationKey(loc){
@@ -449,11 +489,21 @@ async function jwlResolveLocation(loc,ctx){
     doc=picked?{...picked,id:picked.docId}:null;
   }
   if(!doc&&l.BookNumber&&l.ChapterNumber){
-    let full=ctx.bookFull.get(book.id);
-    if(!full){try{full=await loadBook(book.id);ctx.bookFull.set(book.id,full)}catch(e){ctx.bookFull.set(book.id,null)}}
-    if(full&&Array.isArray(full.docs)){
-      const picked=full.docs.find(d=>Number(d.chapterNumber)===Number(l.ChapterNumber))||null;
-      doc=picked?{...picked,docId:picked.docId??picked.id}:null;
+    // A Bible is stored as 66 book documents plus chapter bodies. Chapters are
+    // opened as synthetic docs named bible-<book>-<chapter>, so notes and
+    // highlights must use that same doc id; its docs' chapterNumber is the book
+    // number, not the chapter.
+    const isBible=!!(book.hasBible||book.bibleData||book.bibleVersions||String(book.publicationType||'')==='Bible');
+    if(isBible){
+      const docId=`bible-${l.BookNumber}-${l.ChapterNumber}`;
+      doc={id:docId,docId,mepsId:0,title:'',chapterNumber:l.ChapterNumber,bibleChapter:true};
+    }else{
+      let full=ctx.bookFull.get(book.id);
+      if(!full){try{full=await loadBook(book.id);ctx.bookFull.set(book.id,full)}catch(e){ctx.bookFull.set(book.id,null)}}
+      if(full&&Array.isArray(full.docs)){
+        const picked=full.docs.find(d=>Number(d.chapterNumber)===Number(l.ChapterNumber))||null;
+        doc=picked?{...picked,docId:picked.docId??picked.id}:null;
+      }
     }
   }
   return {book,doc};
@@ -481,7 +531,7 @@ async function jwlRangeQuote(match,range){
   if(!match||!match.doc||Number(range.BlockType)!==1)return null;
   const text=await jwlDocBlockText(match.book&&match.book.id,match.doc.id,range.Identifier);
   if(!text)return null;
-  const tokens=jwlTokensToRange(text,Number(range.StartToken||0),Number(range.EndToken||0));
+  const tokens=jwlTokensToRange(text,Number(range.StartToken||0),Number(range.EndToken||0),jwlLocaleFor(match.book));
   return {quote:tokens.quote,startOffset:tokens.startOffset,endOffset:tokens.endOffset};
 }
 
@@ -507,10 +557,11 @@ async function jwlReadPackage(file,onProgress){
       if(!rangesByMark.has(id))rangesByMark.set(id,[]);
       rangesByMark.get(id).push(r);
     }
-    let bookmarks=[],inputFields=[];
+    let bookmarks=[],inputFields=[],playlistItems=[];
     if(info.tables.has('Bookmark'))bookmarks=jwlRows(db,'Bookmark');
     if(info.tables.has('InputField'))inputFields=jwlRows(db,'InputField');
-    return {archive,info,locations,locById,tags,tagById,tagMaps,notes,userMarks,markById,rangesByMark,bookmarks,inputFields};
+    if(info.tables.has('PlaylistItem'))playlistItems=jwlRows(db,'PlaylistItem');
+    return {archive,info,locations,locById,tags,tagById,tagMaps,notes,userMarks,markById,rangesByMark,bookmarks,inputFields,playlistItems};
   }finally{try{db.close()}catch(e){}}
 }
 
@@ -551,7 +602,7 @@ async function jwlImportFile(file,onProgress,commit){
     tagIdByName.set(key,id);createdTags++;
   }
   const ctx={books,docByMeps:new Map(),bookFull:new Map()};
-  const report={added:0,updated:0,reused:0,skipped:0,highlights:0,unmatchedNotes:0,unmatchedHighlights:0,tags:tagNames.length,createdTags,bookmarks:0,inputFields:0,warnings:[],schemaVersion:pkg.info.version};
+  const report={added:0,updated:0,reused:0,skipped:0,highlights:0,unmatchedNotes:0,unmatchedHighlights:0,tags:tagNames.length,createdTags,bookmarks:0,inputFields:0,emptyInputFields:0,officialPlaylists:pkg.tags.filter(tg=>Number(tg.Type)===2).length,officialPlaylistItems:pkg.playlistItems.length,officialBookmarks:pkg.bookmarks.length,warnings:[],schemaVersion:pkg.info.version};
   const appNoteForMark=new Map();
   const saveNote=async(note)=>{if(commit)await saveOne('notes',note);return note};
 
@@ -564,16 +615,15 @@ async function jwlImportFile(file,onProgress,commit){
     const text=jwlCleanText(row.Content);
     const tagNamesForNote=[...(tagNoteIds.get(Number(row.NoteId))||[])];
     const tags=tagNamesForNote.map(name=>tagIdByName.get(jwlTextKey(name))).filter(Boolean);
-    // A note with no text can still be the anchor of a highlight. Keep it so
-    // the mark and its note stay linked; only discard truly empty rows.
-    if(!title&&!text&&!tags.length&&(row.UserMarkId===null||row.UserMarkId===undefined)){report.skipped++;continue}
+    // Keep every note row, including empty ones: an empty row can be a
+    // placeholder the user wants to fill in, and dropping it would change the
+    // official database on export. The card shows an empty-body placeholder.
     const blockType=Number(row.BlockType||0);
     const blockId=row.BlockIdentifier===null||row.BlockIdentifier===undefined?null:Number(row.BlockIdentifier);
     const lastModified=jwlParseTime(row.LastModified)||jwlParseTime(row.Created)||Date.now();
     const created=jwlParseTime(row.Created)||lastModified;
     let note=noteByGuid.get(guid.toLowerCase())||null;
     const locKey=jwlLocationKey(loc||{});
-    const changed=!note;
     if(note){
       const localUpdated=Number(note.updatedAt||0);
       if(lastModified>localUpdated){
@@ -612,7 +662,7 @@ async function jwlImportFile(file,onProgress,commit){
       };
       if(match.book){
         note.bookId=String(match.book.id);note.seriesKey=seriesKeyFor(match.book);
-        if(match.doc){note.docId=String(match.doc.docId);note.mepsDocId=String(match.doc.mepsId||'')}
+        if(match.doc){note.docId=String(match.doc.docId);note.mepsDocId=String(match.doc.mepsId||'')}note.jwlLocale=jwlLocaleFor(match.book)
       }else if(loc){
         note.jwlUnmatched=true;note.jwlLocationTitle=jwlCleanText(loc.Title);
         report.unmatchedNotes++;
@@ -660,6 +710,9 @@ async function jwlImportFile(file,onProgress,commit){
         noteId:priorNote?priorNote.id:null,createdAt:Date.now(),
         jwlGuid:guid,jwlVersion:Number(mark.Version||0),jwlColorIndex:Number(mark.ColorIndex||0),
         jwlRanges:ranges.map(r=>({BlockType:Number(r.BlockType),Identifier:Number(r.Identifier),StartToken:r.StartToken===null?null:Number(r.StartToken),EndToken:r.EndToken===null?null:Number(r.EndToken)})),
+        verseId:ranges.some(r=>Number(r.BlockType)===2)?String((ranges.find(r=>Number(r.BlockType)===2)||{}).Identifier||''):'',
+        bibleBook:Number(loc&&loc.BookNumber||0)||null,bibleChapter:Number(loc&&loc.ChapterNumber||0)||null,
+        jwlLocale:jwlLocaleFor(match.book),
         jwlLocationKey:jwlLocationKey(loc||{}),jwlLocation:loc?jwlNaturalLocation(loc):null,jwlLocationType:loc?Number(loc.Type||0):0
       };
       if(quoteInfo){highlight.startOffset=quoteInfo.startOffset;highlight.endOffset=quoteInfo.endOffset}
@@ -683,13 +736,13 @@ async function jwlImportFile(file,onProgress,commit){
     const loc=pkg.locById.get(Number(field.LocationId))||null;
     const match=await jwlResolveLocation(loc,ctx);
     const text=jwlCleanText(field.Value);
-    if(!text)continue;
+    if(!text){report.emptyInputFields++;continue}
     const stable=await jwlStableGuid('input:'+jwlLocationKey(loc||{})+':'+String(field.TextTag||''));
     const id='jwl-answer:'+stable;
     let note=existingNotes.find(n=>String(n.id)===id)||null;
     if(!note){
       note={id,title:t('研读答案'),text,tagIds:[],kind:'independent',jwlInputField:true,jwlTextTag:String(field.TextTag||''),jwlLocationKey:jwlLocationKey(loc||{}),jwlLocation:loc?jwlNaturalLocation(loc):null,jwlLocationType:loc?Number(loc.Type||0):0,createdAt:Date.now(),updatedAt:Date.now()};
-      if(match.book){note.bookId=String(match.book.id);note.seriesKey=seriesKeyFor(match.book);if(match.doc){note.docId=String(match.doc.docId);note.mepsDocId=String(match.doc.mepsId||'')}}
+      if(match.book){note.bookId=String(match.book.id);note.seriesKey=seriesKeyFor(match.book);if(match.doc){note.docId=String(match.doc.docId);note.mepsDocId=String(match.doc.mepsId||'')}note.jwlLocale=jwlLocaleFor(match.book)}
       else{note.jwlUnmatched=true;report.unmatchedNotes++}
       if(commit)await saveOne('notes',note);
       report.inputFields++;
@@ -702,7 +755,7 @@ async function jwlImportFile(file,onProgress,commit){
     try{
       await saveOne('system',{
         id:'jwlImport:'+sourceHash,kind:'jwlImport',at:Date.now(),schemaVersion:report.schemaVersion,
-        counts:{added:report.added,updated:report.updated,reused:report.reused,highlights:report.highlights,unmatchedNotes:report.unmatchedNotes,unmatchedHighlights:report.unmatchedHighlights,inputFields:report.inputFields}
+        counts:{added:report.added,updated:report.updated,reused:report.reused,highlights:report.highlights,unmatchedNotes:report.unmatchedNotes,unmatchedHighlights:report.unmatchedHighlights,inputFields:report.inputFields,emptyInputFields:report.emptyInputFields,officialPlaylists:report.officialPlaylists,officialPlaylistItems:report.officialPlaylistItems,officialBookmarks:report.officialBookmarks}
       });
     }catch(e){}
   }
@@ -751,6 +804,8 @@ function jwlNoteBlock(note){
 async function jwlHighlightRanges(highlight,note,ctx){
   if(highlight&&Array.isArray(highlight.jwlRanges)&&highlight.jwlRanges.length)return highlight.jwlRanges.map(r=>({BlockType:Number(r.BlockType),Identifier:Number(r.Identifier),StartToken:r.StartToken===null?null:Number(r.StartToken),EndToken:r.EndToken===null?null:Number(r.EndToken)}));
   const block=jwlNoteBlock(note||{});
+  const book=ctx&&ctx.booksById&&ctx.booksById.get(String(note&&note.bookId||''));
+  const locale=jwlLocaleFor(book)||String(note&&note.jwlLocale||highlight&&highlight.jwlLocale||'');
   if(!block)return null;
   let start=Number(highlight&&highlight.startOffset||0),end=Number(highlight&&highlight.endOffset||0);
   let quote=String(highlight&&highlight.quote||'');
@@ -758,7 +813,7 @@ async function jwlHighlightRanges(highlight,note,ctx){
     const text=await jwlDocBlockText(note.bookId,note.docId,block.id);
     if(text){
       if(quote){const idx=text.indexOf(quote);if(idx>=0){start=idx;end=idx+quote.length}}
-      const tok=jwlTokenRange(text,start,Math.max(start+1,end||start+1));
+      const tok=jwlTokenRange(text,start,Math.max(start+1,end||start+1),locale);
       return [{BlockType:1,Identifier:block.id,StartToken:tok.startToken,EndToken:tok.endToken}];
     }
   }
@@ -775,7 +830,7 @@ async function jwlEnsureTag(db,name,positionCache){
   if(id&&positionCache&&!positionCache.has(id))positionCache.set(id,Number(jwlScalar(db,'SELECT COALESCE(MAX(Position),-1)+1 FROM TagMap WHERE TagId=?',[id])||0));
   return id;
 }
-async function jwlEnsureUserMark(db,highlight,note,locationId,columns){
+async function jwlEnsureUserMark(db,highlight,note,locationId,columns,ctx){
   const seed=highlight&&highlight.jwlGuid?String(highlight.jwlGuid):await jwlStableGuid('highlight:'+String(highlight&&highlight.id||note&&note.id||''));
   let row=jwlRows(db,'UserMark','UserMarkGuid=? COLLATE NOCASE LIMIT 1',[seed])[0]||null;
   let id=row?Number(row.UserMarkId):0;
@@ -783,7 +838,7 @@ async function jwlEnsureUserMark(db,highlight,note,locationId,columns){
   if(!id){
     id=jwlInsert(db,'UserMark',{ColorIndex:colorIndex,LocationId:locationId,StyleIndex:0,UserMarkGuid:seed,Version:Number(highlight&&highlight.jwlVersion||1)});
   }
-  const ranges=await jwlHighlightRanges(highlight,note,null);
+  const ranges=await jwlHighlightRanges(highlight,note,ctx);
   if(ranges){
     for(const r of ranges){
       const clauses=['UserMarkId=?','BlockType=?','Identifier=?'],params=[id,r.BlockType,r.Identifier];
@@ -862,7 +917,7 @@ async function jwlExportToBase(file,opts,onProgress){
         else if(!row){data.BlockType=0;data.BlockIdentifier=null}
         let highlight=note.highlightId?highlightById.get(String(note.highlightId)):null;
         if(wantHighlights&&highlight&&locId&&block){
-          const markId=await jwlEnsureUserMark(db,highlight,note,locId,columns);
+          const markId=await jwlEnsureUserMark(db,highlight,note,locId,columns,ctx);
           data.UserMarkId=markId;report.highlights++;
         }
         if(noteId){
@@ -893,7 +948,7 @@ async function jwlExportToBase(file,opts,onProgress){
           const note={...h,kind:h.kind||'paragraph'};
           const loc=jwlStoredLocation(h)||jwlLocationForNote(note,ctx);if(!loc)continue;
           const locId=jwlEnsureLocation(db,loc,columns,locationCache);if(!locId)continue;
-          const markId=await jwlEnsureUserMark(db,h,note,locId,columns);
+          const markId=await jwlEnsureUserMark(db,h,note,locId,columns,ctx);
           const related=notes.find(n=>String(n.highlightId||'')===String(h.id));
           if(related&&related.jwlGuid){
             const row=jwlRows(db,'Note','Guid=? COLLATE NOCASE LIMIT 1',[related.jwlGuid])[0];
@@ -935,10 +990,12 @@ async function jwlExportToBase(file,opts,onProgress){
     const backup=manifest.userDataBackup&&typeof manifest.userDataBackup==='object'?manifest.userDataBackup:(manifest.userDataBackup={});
     const nowDate=new Date();
     manifest.name=`UserdataBackup_${nowDate.toISOString().slice(0,10)}_offline-library.jwlibrary`;
-    manifest.creationDate=nowDate.toISOString().slice(0,10);
+    // Preserve the base's creationDate shape: date-only (Android) or a full
+    // local timestamp with offset (iOS).
+    manifest.creationDate=String(manifest.creationDate||'').includes('T')?jwlIsoLocal(nowDate):jwlIsoDate(nowDate).slice(0,10);
     manifest.version=Number(manifest.version||1);
     manifest.type=Number(manifest.type||0);
-    backup.lastModifiedDate=last;
+    backup.lastModifiedDate=jwlDateInBaseStyle(backup.lastModifiedDate,Date.parse(last)||Date.now());
     backup.databaseName='userData.db';
     backup.hash=hash;
     backup.schemaVersion=Number(jwlScalar(db,'PRAGMA user_version')||info.version);
@@ -973,7 +1030,9 @@ async function jwlImportFlow(){
       `划线 ${preview.highlights} 条，标签 ${preview.tags} 个，研读答案 ${preview.inputFields} 条`,
       preview.unmatchedNotes?`无法对应到本机出版物的笔记 ${preview.unmatchedNotes} 条（仍会保留为独立笔记，正文不会丢失）`:'',
       preview.unmatchedHighlights?`无法对应到本机出版物的划线 ${preview.unmatchedHighlights} 个（不会导入）`:'',
-      preview.skipped?`跳过空记录 ${preview.skipped} 条`:''
+      preview.skipped?`跳过无法识别的笔记 ${preview.skipped} 条`:'',
+      preview.emptyInputFields?`空研读答案 ${preview.emptyInputFields} 个（没有文字，保持原样）`:'',
+      preview.officialPlaylists||preview.officialBookmarks?`底稿还包含${preview.officialPlaylists?` ${preview.officialPlaylists} 个播放列表（${preview.officialPlaylistItems} 个条目）`:''}${preview.officialPlaylists&&preview.officialBookmarks?'、':''}${preview.officialBookmarks?`${preview.officialBookmarks} 个书签`:''}；暂不导入为应用条目，导出时原样保留。`:''
     ].filter(Boolean).join('\n');
     if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入'))))return;
     say(t('导入官方笔记'),t('正在写入笔记…'),true);
@@ -981,7 +1040,7 @@ async function jwlImportFlow(){
     invalidateNotesCache();
     try{await renderBooks()}catch(e){}
     try{if(typeof renderStudyNotes==='function')renderStudyNotes()}catch(e){}
-    say(t('导入完成'),`笔记新增 ${report.added} 条，更新 ${report.updated} 条，划线 ${report.highlights} 条，标签 ${report.tags} 个。${report.unmatchedNotes?`\n有 ${report.unmatchedNotes} 条笔记未匹配到本机出版物，已作为独立笔记保留。`:''}${report.unmatchedHighlights?`\n有 ${report.unmatchedHighlights} 个划线未匹配到本机出版物，未导入。`:''}`);
+    say(t('导入完成'),`笔记新增 ${report.added} 条，更新 ${report.updated} 条，划线 ${report.highlights} 条，标签 ${report.tags} 个。${report.unmatchedNotes?`\n有 ${report.unmatchedNotes} 条笔记未匹配到本机出版物，已作为独立笔记保留。`:''}${report.unmatchedHighlights?`\n有 ${report.unmatchedHighlights} 个划线未匹配到本机出版物，未导入。`:''}${report.emptyInputFields?`\n有 ${report.emptyInputFields} 个研读答案是空的，保持原样。`:''}`);
   }catch(err){
     say(t('导入失败'),err&&err.message||String(err));
     try{logDiag('error','导入官方笔记失败',{message:err&&err.message||String(err)})}catch(e){}
@@ -1079,4 +1138,4 @@ Object.assign(I18N.ko,{
   '选择底稿并导出':'기준 선택 후 내보내기','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'기준 백업의 노트, 형광펜, 책갈피, 연구 답변을 지웁니다. 복원하면 기기의 다른 노트가 사라지고 이 파일로 되돌릴 수 없습니다. 계속할까요?','继续导出':'그대로 내보내기',
   '官方 · 研读答案':'공식 · 연구 답변','官方 · 未匹配原文':'공식 · 원문 없음','官方 · 媒体':'공식 · 미디어','官方 · 出版物':'공식 · 출판물','官方 · 经文':'공식 · 성구','官方 · 段落':'공식 · 단락','官方 · 独立':'공식 · 독립'
 });
-try{window.__offlineLibrarySync={jwlWordSpans,jwlTokenRange,jwlTokensToRange,jwlParseTime,jwlIsoDate,jwlStableGuid,jwlNaturalLocation,jwlLocationKey,jwlColorFromIndex,jwlColorIndex,jwlUuidBytes,jwlBuildArchive,jwlZipDirectory,jwlLocationForNote,jwlNoteBlock,jwlOfficialKeySymbol,jwlBookSymbols,jwlImportFile,jwlExportToBase,jwlReadArchive,jwlDebugState:async()=>({notes:(await getAllUser('notes')).length,tags:(await getAllUser('tags')).length,highlights:(await getAllUser('highlights')).length,books:(await allBooks()).length})};}catch(e){}
+try{window.__offlineLibrarySync={jwlWordSpans,jwlTokenRange,jwlTokensToRange,jwlParseTime,jwlIsoDate,jwlStableGuid,jwlNaturalLocation,jwlLocationKey,jwlColorFromIndex,jwlColorIndex,jwlUuidBytes,jwlBuildArchive,jwlZipDirectory,jwlLocationForNote,jwlNoteBlock,jwlOfficialKeySymbol,jwlBookSymbols,jwlResolveLocation,jwlImportFile,jwlExportToBase,jwlReadArchive,jwlDebugState:async()=>({notes:(await getAllUser('notes')).length,tags:(await getAllUser('tags')).length,highlights:(await getAllUser('highlights')).length,books:(await allBooks()).length})};}catch(e){}

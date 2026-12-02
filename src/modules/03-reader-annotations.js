@@ -202,6 +202,53 @@ async function openVerseNote(noteId){
 function removeNoteMarker(id){
   try{document.querySelectorAll('.hl-note-mark[data-hl-id="'+CSS.escape(String(id))+'"],.hl-note-mark[data-note-id="'+CSS.escape(String(id))+'"]').forEach(el=>el.remove())}catch(e){}
 }
+// Bible verses are split into several <p> lines, each with a span whose id is
+// v<book>-<chapter>-<verse>-<line>. Official verse highlights store word ranges
+// per verse, so join the lines, convert the word indexes and paint each line.
+function verseLinesFor(content,book,chapter,verse){
+  if(!content||!book||!chapter||!verse)return [];
+  try{return [...content.querySelectorAll('[id^="v'+Number(book)+'-'+Number(chapter)+'-'+Number(verse)+'-"]')]}catch(e){return []}
+}
+function verseLineText(line,locale){
+  const text=visibleText(line);
+  // The verse number sits in .vl/.cl (or sup) before the content. Measure how
+  // many leading word tokens it occupies so token index 0 points at the first
+  // word of the verse, not at the number.
+  let leadEnd=0,pos=0;
+  for(const node of visibleTextNodes(line)){
+    const parent=node.parentElement;
+    const skipped=parent&&parent.closest&&parent.closest('.vl,.cl,sup');
+    if(!skipped&&String(node.data||'').trim()){leadEnd=pos;break}
+    pos+=node.data.length;
+  }
+  const skip=leadEnd>0?jwlWordSpans(text.slice(0,leadEnd),locale).length:0;
+  return {line,text,skip};
+}
+function paintVerseRange(lines,range,id,color,locale){
+  if(!lines||!lines.length)return false;
+  const parts=lines.map(line=>verseLineText(line,locale));
+  const whole=parts.map(p=>p.text).join('');
+  if(!whole)return false;
+  const allSpans=typeof jwlWordSpans==='function'?jwlWordSpans(whole,locale||''):[];
+  const skip=parts[0]?Number(parts[0].skip||0):0;
+  const spans=allSpans.slice(skip);
+  let start=0,end=whole.length;
+  if(spans.length){
+    let a=Number(range.StartToken);
+    let b=Number.isFinite(Number(range.EndToken))?Number(range.EndToken)-1:a;
+    a=Math.max(0,Math.min(Number.isFinite(a)?a:0,spans.length-1));
+    b=Math.max(a,Math.min(Number.isFinite(b)?b:spans.length-1,spans.length-1));
+    start=spans[a].start;end=spans[b].end;
+  }
+  let cursor=0,painted=false;
+  for(const part of parts){
+    const lineStart=cursor,lineEnd=cursor+part.text.length;
+    const from=Math.max(start,lineStart),to=Math.min(end,lineEnd);
+    if(to>from)painted=wrapHighlight(part.line,from-lineStart,to-lineStart,id,color)||painted;
+    cursor=lineEnd;
+  }
+  return painted;
+}
 async function applyHighlightsForDoc(bookId,docId){
   const content=hlRoot();if(!content)return;
   let list=[];try{list=await getHighlightsForDoc(String(bookId),String(docId))}catch(e){return}
@@ -223,11 +270,36 @@ async function applyHighlightsForDoc(bookId,docId){
       if(h.noteId){const n=await getOne('notes',h.noteId);if(n)addNoteMarker(h.id)}
       continue;
     }
+    if(Array.isArray(h.jwlRanges)&&h.jwlRanges.some(r=>Number(r.BlockType)===2)){
+      let painted=false;
+      for(const r of h.jwlRanges){
+        if(Number(r.BlockType)!==2)continue;
+        const lines=verseLinesFor(content,h.bibleBook,h.bibleChapter,Number(r.Identifier));
+        if(paintVerseRange(lines,r,h.id,h.color,h.jwlLocale))painted=true;
+      }
+      if(painted&&h.noteId)addNoteMarker(h.id);
+      if(painted&&!h.pid&&!Number.isFinite(Number(h.blockIndex)))continue;
+    }
     let block=null;
     if(h.pid){try{block=content.querySelector('[data-pid="'+CSS.escape(String(h.pid))+'"]')}catch(e){}}
     if(!block&&Number.isFinite(Number(h.blockIndex)))block=blocks[Number(h.blockIndex)];
     if(!block)continue;
     const text=visibleText(block);let start=Number(h.startOffset||0),end=Number(h.endOffset||0);
+    if(!h.quote&&Array.isArray(h.jwlRanges)){
+      const r=h.jwlRanges.find(x=>Number(x.BlockType)===1&&(!h.pid||String(x.Identifier)===String(h.pid))&&Number(x.EndToken)>Number(x.StartToken));
+      if(r){
+        const spans=typeof jwlWordSpans==='function'?jwlWordSpans(text,h.jwlLocale||''):[];
+        if(spans.length){
+          let a=Number(r.StartToken),b=Number.isFinite(Number(r.EndToken))?Number(r.EndToken)-1:a;
+          a=Math.max(0,Math.min(Number.isFinite(a)?a:0,spans.length-1));
+          b=Math.max(a,Math.min(Number.isFinite(b)?b:spans.length-1,spans.length-1));
+          if(wrapHighlight(block,spans[a].start,spans[b].end,h.id,h.color)){
+            if(h.noteId){const n=await getOne('notes',h.noteId);if(n)addNoteMarker(h.id)}
+            continue;
+          }
+        }
+      }
+    }
     if(!h.quote||text.slice(start,end)!==h.quote){
       const idx=h.quote?text.indexOf(h.quote,Math.max(0,start-30)): -1;
       const idx2=idx<0&&h.quote?text.indexOf(h.quote): -1;

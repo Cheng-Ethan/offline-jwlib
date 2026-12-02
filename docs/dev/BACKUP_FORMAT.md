@@ -140,7 +140,7 @@ v2 在每本 `book` 上增加可选字段 `__source`，内容为 `OfflineJwLibra
 
 `.jwlibrary` 是一个 ZIP，至少包含：
 
-- `manifest.json`，其中 `userDataBackup.hash` 是 `userData.db` 的 SHA-256（小写十六进制），`schemaVersion` 是用户数据版本；
+- `manifest.json`，其中 `userDataBackup.hash` 在 Android 样本中是 `userData.db` 的 SHA-256（64 位小写十六进制），`schemaVersion` 是用户数据版本；iOS 样本写的是 60 位十六进制，且不等于导出文件的 SHA-256，恢复流程不能依赖它。本应用导出统一写 SHA-256。
 - `userData.db`，SQLite 数据库（官方用户数据）。
 
 导出会保留底稿 ZIP 中其余成员（媒体、播放列表资源等）原样，仅替换 `manifest.json` 和 `userData.db`。ZIP 成员按中央目录复制压缩数据，不重新压缩底稿资源。当前支持数据库版本 14–16；加密成员、ZIP64、`userData.db-wal`/`-shm` 会拒绝。
@@ -160,13 +160,15 @@ v2 在每本 `book` 上增加可选字段 `__source`，内容为 `OfflineJwLibra
 | `Tag.Type=1` + `TagMap.NoteId` | 笔记标签；同名标签复用 |
 | `InputField` | 研读答案笔记，导出时写回字段 |
 
-`Note.BlockIdentifier` 对 `BlockType=1` 等于正文里的 `data-pid`；`BlockRange.StartToken/EndToken` 是**词序号**，不是字符偏移，导入时按当前正文换算成字符范围，导出时再换回词序号。
+`Note.BlockIdentifier` 对 `BlockType=1` 等于正文里的 `data-pid`；`BlockRange.StartToken/EndToken` 是**从 0 开始的词序号**，不是字符偏移；`EndToken` 不包含在范围内（`0..13` 表示前 13 个词）。中文、日文等没有空格的语言按语言分词计算，应用使用 `Intl.Segmenter` 做同样的词级切分。导入时按当前正文换算成字符范围，导出时再换回词序号。
 
 导出时 `Location.KeySymbol` 必须用官方键符号：期刊用根符号 `w` / `g` / `mwb`，其他出版物用 `uniqueEnglishSymbol`（如 `nwtsty`、`lfb`、`es25`）。应用内显示的 `symbol` 是本地化名称，不能写入官方位置。
 
 导入时会同时保存原始 `Location` 的自然键（`jwlLocation`、`jwlLocationType`），包括媒体位置（`Type=2/3`）和本机没有对应出版物的位置。导出优先使用这个原始位置，把笔记写回原处；无法对应时再按 `bookId`/`docId` 重新计算。媒体笔记、出版物笔记、独立笔记和未匹配笔记不会丢弃，会在「个人研读」里带「官方 · 媒体 / 出版物 / 独立 / 未匹配原文」标记显示，并沿用普通笔记的编辑器，可以修改后写回。
 
 导入是增量：只按 GUID 新增或更新，不删除本机笔记；位置无法对应到本机出版物时，笔记保留为独立笔记（`jwlUnmatched`）。`Tag.Type=0`（收藏）和 `Tag.Type=2`（播放列表）只读不写。
+
+播放列表（`PlaylistItem*`、`IndependentMedia`、`PlaylistItemLocationMap` 等）和收藏夹不会导入成本应用条目；正常导出和「只保留这次导出的笔记」都不会修改或删除这些表和对应媒体，底稿里的数据原样保留。
 
 ### 导出语义
 

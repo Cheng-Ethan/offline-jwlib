@@ -33,6 +33,8 @@ const context = vm.createContext({
   seriesKeyFor: book => String((book && book.symbol) || '') + '#' + String((book && book.issue) || 0),
   t: s => s,
   logDiag: () => {},
+  findDocsByMeps: async () => [],
+  loadBook: async () => null,
 });
 vm.runInContext(read('src/modules/07-jwlibrary.js'), context, { filename: '07-jwlibrary.js' });
 const sync = window.__offlineLibrarySync;
@@ -45,9 +47,13 @@ check('stable guid is a v4 uuid', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][
 
 const text = 'One two three four five.';
 const tok = sync.jwlTokenRange(text, 4, 13);
-check('token range keeps words', tok.startToken === 1 && tok.endToken === 2 && tok.quote === 'two three', JSON.stringify(tok));
-check('token range clamps end', sync.jwlTokenRange('a b', 0, 99).endToken === 1);
-const back = sync.jwlTokensToRange(text, 1, 2);
+check('token range keeps words', tok.startToken === 1 && tok.endToken === 3 && tok.quote === 'two three', JSON.stringify(tok));
+check('token range clamps end', sync.jwlTokenRange('a b', 0, 99).endToken === 2);
+const zhWords = sync.jwlWordSpans('他赐下头饰代替灰烬、欢欣的膏油代替悲痛。', 'zh');
+check('Chinese text is split into words without spaces', zhWords.length > 5, String(zhWords.length));
+const wholeVerse = sync.jwlTokensToRange('One two three four five.', 0, 5);
+check('exclusive end token covers the whole verse', wholeVerse.quote.startsWith('One two three four five'), JSON.stringify(wholeVerse));
+const back = sync.jwlTokensToRange(text, 1, 3);
 check('token indexes map back to characters', back.quote === 'two three' && back.startOffset === 4 && back.endOffset === 13, JSON.stringify(back));
 check('date round trip seconds', sync.jwlIsoDate(Date.parse('2026-03-13T19:26:05Z')) === '2026-03-13T19:26:05Z');
 check('date parser accepts official text', sync.jwlParseTime('2026-03-13T19:26:05Z') === Date.parse('2026-03-13T19:26:05Z'));
@@ -84,6 +90,10 @@ check('book symbols include the localized name and English key', sync.jwlBookSym
 check('paragraph block uses pid', JSON.stringify(sync.jwlNoteBlock({ kind: 'paragraph', pid: '7' })) === '{"type":1,"id":7}');
 check('verse block uses verse id', JSON.stringify(sync.jwlNoteBlock({ kind: 'verse', verseId: '16' })) === '{"type":2,"id":16}');
 check('independent note has no block', sync.jwlNoteBlock({ kind: 'independent' }) === null);
+const bible = { id: 'bible', symbol: '《精读本》', uniqueEnglishSymbol: 'nwtsty', undatedSymbol: '《精读本》', lang: 279, year: 2026, issue: 0, hasBible: true };
+const bibleCtx = { books: [bible], docByMeps: new Map(), bookFull: new Map() };
+const verseLoc = await sync.jwlResolveLocation({ KeySymbol: 'nwtsty', MepsLanguage: 279, BookNumber: 20, ChapterNumber: 27, Type: 0 }, bibleCtx);
+check('Bible chapter resolves to the synthetic chapter doc', verseLoc.doc && verseLoc.doc.id === 'bible-20-27', JSON.stringify(verseLoc.doc));
 
 const manifest = JSON.parse(read('project.json'));
 const modules = [...manifest.modules].sort((a, b) => Number(a.order) - Number(b.order)).map(m => m.file);

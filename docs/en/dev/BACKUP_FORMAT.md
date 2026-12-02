@@ -140,7 +140,7 @@ Legacy book IDs may be `lang_symbol_year[_issue]`. During restore:
 
 A `.jwlibrary` file is a ZIP containing at least:
 
-- `manifest.json`; `userDataBackup.hash` is the SHA-256 of `userData.db` (lowercase hex), and `schemaVersion` is the user-data schema;
+- `manifest.json`; in the Android sample `userDataBackup.hash` is the SHA-256 of `userData.db` (64 lowercase hex digits), and `schemaVersion` is the user-data schema. The iOS sample writes 60 hex digits that do not match the exported file, so restore cannot rely on it. This app always writes SHA-256.
 - `userData.db`, the SQLite user database.
 
 Export keeps every other ZIP member (media, playlist assets, and so on) intact and replaces only `manifest.json` and `userData.db`. Members are copied in compressed form from the central directory, so base resources are not recompressed. Database versions 14–16 are supported; encrypted members, ZIP64 and `userData.db-wal`/`-shm` are rejected.
@@ -160,13 +160,15 @@ Export keeps every other ZIP member (media, playlist assets, and so on) intact a
 | `Tag.Type=1` + `TagMap.NoteId` | Note tags; identical names are reused |
 | `InputField` | Study-answer note, written back as a field on export |
 
-For `BlockType=1`, `Note.BlockIdentifier` equals the body's `data-pid`. `BlockRange.StartToken/EndToken` are **word indexes**, not character offsets; import converts them to character ranges against the current text and export converts them back.
+For `BlockType=1`, `Note.BlockIdentifier` equals the body's `data-pid`. `BlockRange.StartToken/EndToken` are **0-based word indexes**, not character offsets; `EndToken` is exclusive (`0..13` covers the first 13 words). Languages without spaces, such as Chinese and Japanese, are segmented into words; the app uses `Intl.Segmenter` for the same word-level split. Import converts the indexes to character ranges against the current text and export converts them back.
 
 On export, `Location.KeySymbol` must be the official key symbol: periodicals use the root `w` / `g` / `mwb`, everything else uses `uniqueEnglishSymbol` (for example `nwtsty`, `lfb`, `es25`). The app's displayed `symbol` is a localised name and must not be written into an official location.
 
 Import also keeps the natural key of the original `Location` (`jwlLocation`, `jwlLocationType`), including media locations (`Type=2/3`) and locations whose publication is missing on this device. Export prefers this stored location and writes the note back where it came from; only when it is absent does it recompute from `bookId`/`docId`. Media, publication, independent and unmatched official notes are never dropped: they appear in Personal Study with an “Official · media / publication / independent / source not found” label and use the normal note editor, so edits are written back.
 
 Import is additive: it inserts or updates by GUID and never deletes local notes. When a location cannot be mapped to a local publication, the note is kept as an independent note (`jwlUnmatched`). `Tag.Type=0` (favourites) and `Tag.Type=2` (playlists) are read-only.
+
+Playlists (`PlaylistItem*`, `IndependentMedia`, `PlaylistItemLocationMap`, and so on) and favourites are not imported as app entries. Neither a normal export nor the notes-only wipe modifies or deletes those tables or their media; they stay exactly as supplied in the base.
 
 ### Export semantics
 
