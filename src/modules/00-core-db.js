@@ -713,7 +713,7 @@ document.addEventListener('keydown',e=>{
     if(cm&&cm.style.display==='flex'){const c=$('confirmCancel');if(c)c.click();e.preventDefault();return}
     if(m&&m.style.display==='flex'){if(!$('modalOk')||$('modalOk').style.display!=='none'){closeModal();e.preventDefault()}return}
     const imp=$('importDialog');if(imp&&imp.style.display==='flex'){closeImportDialog();e.preventDefault();return}
-    const ae=$('annotationEditor');if(ae&&ae.classList.contains('show')){closeAnnotationEditor();e.preventDefault();return}
+    const ae=$('annotationEditor');if(ae&&ae.classList.contains('show')){closeAnnotationEditorSaving();e.preventDefault();return}
     if($('noteEditor')){closeNoteEditor();e.preventDefault();return}
     if($('annotationsPanel').classList.contains('show')){closeAnnotationsPanel();e.preventDefault();return}
     if($('historyPanel').classList.contains('show')){closeHistoryPanel();e.preventDefault();return}

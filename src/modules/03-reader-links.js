@@ -1118,7 +1118,7 @@ const _readerSidePanelBody=$('readerSidePanelBody');if(_readerSidePanelBody)_rea
 $('linkPopoverClose').onclick=()=>closeTopLinkPopover();
 const _readerSidePanelClose=$('readerSidePanelClose');if(_readerSidePanelClose)_readerSidePanelClose.onclick=closeLinkPopover;
 $('annotationsClose').onclick=closeAnnotationsPanel;
-$('annotationClose').onclick=closeAnnotationEditor;
+$('annotationClose').onclick=closeAnnotationEditorSaving;
 $('annotationSave').onclick=saveAnnotation;
 $('annotationDelete').onclick=deleteAnnotation;
 $('readerSearchBtn').onclick=()=>{const panel=$('readerSearchPanel');if(panel&&panel.classList.contains('show'))closeReaderSearch();else openReaderSearch()};

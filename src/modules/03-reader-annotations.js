@@ -1096,6 +1096,19 @@ async function openHighlightNote(id){
   await openAnnotationEditor(h,note,!note);
 }
 function closeAnnotationEditor(){const p=$('annotationEditor');p.classList.remove('show');annotationState=null;restorePanelFocus(p)}
+function annotationDirty(){
+  if(!annotationState)return false;
+  const note=annotationState.note||{};
+  const title=String($('annotationTitle').value||'').trim();
+  const text=String($('annotationText').value||'');
+  const tags=[...(annotationState.selectedTags||[])].map(String).sort().join('|');
+  const oldTags=(Array.isArray(note.tagIds)?note.tagIds:[]).map(String).sort().join('|');
+  return title!==String(note.title||'').trim()||text!==String(note.text||'')||tags!==oldTags;
+}
+async function closeAnnotationEditorSaving(){
+  if(annotationState&&annotationDirty()){try{await saveAnnotation();return}catch(e){}}
+  closeAnnotationEditor();
+}
 async function saveAnnotation(){
   if(!annotationState)return;
   const {highlight,note,selectedTags}=annotationState;
