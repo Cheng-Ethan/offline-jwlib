@@ -1135,3 +1135,22 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 
 .favorite-pending{opacity:.78;cursor:default}
 .favorite-pending .cover{background:linear-gradient(135deg,#b8c6cc,#8fa3ab);box-shadow:none}
+
+/* Personal Study pane headers look like links and open on tap. */
+.study-pane-title strong{color:var(--info);font-weight:750}
+.study-pane-caret{color:var(--info);font-size:22px;line-height:1;font-weight:700;margin-left:auto;padding-left:8px}
+.study-pane-head:hover .study-pane-title strong,.study-pane-head:hover .study-pane-caret{text-decoration:underline}
+/* Home favorites: normal cards, missing publications greyed out, 2-3 rows. */
+.favorite-scroll{max-height:360px;overflow:hidden;position:relative}
+.section-panel.favorites-expanded .favorite-scroll{max-height:none;overflow:visible}
+.section-link-toggle{margin-left:auto;border:0;background:transparent;color:var(--info);font-size:22px;line-height:1;font-weight:700;padding:0 2px}
+.favorite-pending{opacity:.72;cursor:default}
+.favorite-pending .cover{background:linear-gradient(135deg,#c5cdd2,#9aa7ad);box-shadow:none}
+.favorite-pending h3{color:var(--muted)}
+.favorite-pending .source-file{color:var(--muted)}
+
+/* Home sections: the header is the link; recent imports start collapsed. */
+.section-panel.collapsible-panel .section-panel-head h2{color:var(--info)}
+.recent-scroll{display:none}
+.section-panel.recent-expanded .recent-scroll{display:block}
+.collapsible-panel .section-help-btn{display:none}

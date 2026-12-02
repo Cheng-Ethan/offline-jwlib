@@ -914,18 +914,40 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   let pendingFav=[];
   try{const sys=await getAllUser('system');pendingFav=(sys||[]).filter(x=>x.kind==='jwlFavorite'&&!x.bookId)}catch(e){}
   const favPanel=sectionPanel(t('收藏'),(fav.length+pendingFav.length)?`${fav.length+pendingFav.length} ${t('份')}`:t('收藏的出版物会显示在这里'));
-  if(fav.length)appendBookGrid(favPanel,fav);
-  pendingFav.forEach(item=>{
-    const card=document.createElement('div');card.className='book favorite-pending';
-    const cover=document.createElement('div');cover.className='cover';cover.textContent='☆';
-    const title=document.createElement('h3');title.textContent=item.tagName||(item.jwlLocation&&item.jwlLocation.KeySymbol)||t('收藏');
-    const small=document.createElement('small');small.textContent=t('资料未导入，暂不能打开');
-    card.append(cover,title,small);favPanel.appendChild(card);
-  });
+  if(fav.length||pendingFav.length)favPanel.classList.add('collapsible-panel');
+  if(fav.length||pendingFav.length){
+    const scroll=document.createElement('div');scroll.className='favorite-scroll';
+    const grid=document.createElement('div');grid.className='grid';
+    fav.forEach(b=>grid.appendChild(makeBookCard(b)));
+    pendingFav.forEach(item=>{
+      const card=document.createElement('div');card.className='book book-compact favorite-pending';
+      const main=document.createElement('div');main.className='book-main';
+      const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);
+      const block=document.createElement('div');block.className='book-title-block';
+      const title=document.createElement('h3');title.textContent=item.tagName||(item.jwlLocation&&item.jwlLocation.KeySymbol)||t('收藏');
+      const small=document.createElement('small');small.className='source-file';small.textContent=t('资料未导入，暂不能打开');
+      block.append(title,small);main.append(cover,block);card.appendChild(main);grid.appendChild(card);
+    });
+    scroll.appendChild(grid);favPanel.appendChild(scroll);
+    const head=favPanel.querySelector('.section-panel-head');
+    if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
+      toggle.onclick=e=>{e.stopPropagation();const open=favPanel.classList.toggle('favorites-expanded');toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
+      head.appendChild(toggle);}
+  }
   if(!fav.length&&!pendingFav.length){const e=document.createElement('div');e.className='section-empty';e.textContent=t('还没有收藏。在出版物卡片上点击“收藏”即可加入这里。');favPanel.appendChild(e)}
-  const recent=books.filter(b=>b.importedAt).sort((a,b)=>Number(b.importedAt)-Number(a.importedAt)).slice(0,8);
+  const recent=books.filter(b=>b.importedAt).sort((a,b)=>Number(b.importedAt)-Number(a.importedAt));
   const recentPanel=sectionPanel(t('最新导入'),recent.length?`${recent.length} ${t('份')}`:t('还没有资料'));
-  if(recent.length)appendBookGrid(recentPanel,recent);
+  if(recent.length){
+    recentPanel.classList.add('collapsible-panel');
+    const scroll=document.createElement('div');scroll.className='recent-scroll';
+    const grid=document.createElement('div');grid.className='grid';
+    recent.forEach(b=>grid.appendChild(makeBookCard(b)));
+    scroll.appendChild(grid);recentPanel.appendChild(scroll);
+    const head=recentPanel.querySelector('.section-panel-head');
+    if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
+      toggle.onclick=e=>{e.stopPropagation();const open=recentPanel.classList.toggle('recent-expanded');toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
+      head.appendChild(toggle);}
+  }
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
 }
 async function renderBibleHome(books){
@@ -1510,23 +1532,25 @@ function toggleStudyPane(kind){
   split.classList.remove('focus-notes','focus-playlists');
   if(!focused)split.classList.add('focus-'+kind);
   if(!focused&&kind==='playlists')split.querySelectorAll('.playlist-items').forEach(el=>{el.hidden=false});
-  split.querySelectorAll('.study-pane-expand').forEach(btn=>{
-    const mine=btn.dataset.studyPane===kind;
-    btn.textContent=t(focused||!mine?'展开':kind==='notes'?'收起笔记':'收起列表');
-    btn.setAttribute('aria-expanded',String(!focused&&mine));
+  split.querySelectorAll('.study-pane').forEach(p=>{
+    const k=p.classList.contains('study-notes-pane')?'notes':'playlists';
+    const open=split.classList.contains('focus-'+k);
+    const head=p.querySelector('.study-pane-head'),caret=p.querySelector('.study-pane-caret');
+    if(head)head.setAttribute('aria-expanded',String(open));
+    if(caret)caret.textContent=open?'«':'»';
   });
 }
 function studyPane(kind,title,count,body){
   const pane=document.createElement('section');pane.className='study-pane study-'+kind+'-pane';
-  const head=document.createElement('header');head.className='study-pane-head';
+  const head=document.createElement('header');head.className='study-pane-head';head.tabIndex=0;head.setAttribute('role','button');head.setAttribute('aria-expanded','false');
   const h=document.createElement('div');h.className='study-pane-title';
   const strong=document.createElement('strong');strong.textContent=t(title);
   const small=document.createElement('small');small.textContent=count;
   h.append(strong,small);
-  const expand=document.createElement('button');expand.type='button';expand.className='study-pane-expand';expand.dataset.studyPane=kind;expand.textContent=t('展开');
-  expand.onclick=e=>{e.stopPropagation();toggleStudyPane(kind)};
-  head.append(h,expand);
+  const caret=document.createElement('span');caret.className='study-pane-caret';caret.textContent='»';
+  head.append(h,caret);
   head.onclick=()=>toggleStudyPane(kind);
+  head.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleStudyPane(kind)}};
   const inner=document.createElement('div');inner.className='study-pane-body';inner.appendChild(body);
   pane.append(head,inner);return pane;
 }
