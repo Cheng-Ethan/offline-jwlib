@@ -671,6 +671,8 @@ function createSettingsPanel(){
     }catch(e){sumSub.textContent='—';meter.hidden=true}
   })();
 
+  const appearance=settingsGroup(wrap,'外观');
+  if(typeof addThemeSettings==='function')addThemeSettings(appearance);
   const reading=settingsGroup(wrap,'阅读显示');
   settingsToggleRow(reading,'拼音','在正文文字上方显示拼音。',()=>pronunciationOn,on=>{setPinyin(on)});
   const language=settingsGroup(wrap,'语言');
@@ -1576,6 +1578,8 @@ function showSystemMenu(anchor,view){
     add('恢复笔记',()=>startRestore('notes'),'upload');
     add('备份整个图书馆',()=>backupLibrary(),'download');
     add('恢复整个图书馆',()=>startRestore('library'),'upload');
+    add('导入 JW Library 笔记',()=>jwlImportFlow(),'upload');
+    add('导出为 JW Library 格式',()=>jwlExportDialog(),'download');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
     add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');

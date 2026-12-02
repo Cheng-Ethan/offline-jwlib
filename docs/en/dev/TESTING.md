@@ -4,7 +4,13 @@
 
 ## 1. Current state
 
-There is a minimal automated check, `tests/build-check.mjs`, run by `npm test`; it covers the version, module concatenation, template placeholders and main/`dist` hash equality. **There is no browser E2E suite yet**; [`验证记录.md`](../../../验证记录.md) is a one-off 0.4.0-era record, not a repeatable suite.
+`npm test` runs three Node checks:
+
+- `tests/build-check.mjs`: version, module concatenation, template placeholders and main/`dist` hash equality;
+- `tests/theme-check.mjs`: theme defaults, solar approximation, polar day/night, automatic-mode cache;
+- `tests/jwlibrary-check.mjs`: stable GUIDs, word-index/character-offset conversion, location keys, colour mapping and module order.
+
+**There is no browser E2E suite yet**, and no real `.jwlibrary` fixture is committed; [`验证记录.md`](../../../验证记录.md) is a one-off 0.4.0-era record, not a repeatable suite.
 
 ## 2. Existing validation (historical record)
 
@@ -77,6 +83,16 @@ Prepare at least:
 5. legacy v1/v2/v3 backups restore correctly;
 6. large streaming restore does not crash.
 
+### JW Library exchange
+
+1. after importing an official backup, note/highlight/tag/study-answer counts match the report;
+2. importing the same file again creates no duplicate GUIDs;
+3. exporting with no app data leaves every official table identical to the base (only the `LastModified` timestamp changes);
+4. after exporting one new note, `userData.db` passes `PRAGMA integrity_check` and `foreign_key_check`;
+5. the manifest `hash` equals the SHA-256 of the exported `userData.db`;
+6. files with `userData.db-wal`, encrypted members, ZIP64 or schema < 14 are rejected with a clear message;
+7. official backup → restore in JW Library → export again keeps notes and highlights in place (device acceptance).
+
 ### Security
 
 1. `<script>`, `onerror` and `javascript:` URLs in article HTML are removed;
@@ -105,11 +121,11 @@ Prepare at least:
 
 ## 7. Suggested next steps
 
-`tests/build-check.mjs` is in place. Add, in order:
+`tests/` now covers the build, the theme helpers and the JW Library helpers. Add, in order:
 
 1. `tests/sanitizer.spec.*`: verify `cleanHtml()` with jsdom/happy-dom;
 2. `tests/backup-format.spec.*`: packing/unpacking, ID remapping, v1/v2 compatibility;
-3. 3.0 official-backup fixtures, mapping coverage and round-trip tests;
+3. official-backup fixtures (kept out of the repository) with mapping coverage and S→O round-trip tests;
 4. browser E2E via Playwright in a later release.
 
 See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).

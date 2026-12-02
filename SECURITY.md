@@ -7,7 +7,7 @@
 
 ### 支持范围
 
-当前仅对最新发布的 `2.9.x` 提供安全修复。旧版本请升级后再报告。
+当前仅对最新发布的 `3.0.x` 提供安全修复。旧版本请升级后再报告。
 
 ### 如何报告
 
@@ -47,7 +47,7 @@
 
 ### Supported versions
 
-Security fixes are provided for the latest `2.9.x` release only. Please upgrade before reporting issues against older versions.
+Security fixes are provided for the latest `3.0.x` release only. Please upgrade before reporting issues against older versions.
 
 ### Reporting
 

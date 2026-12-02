@@ -21,7 +21,7 @@
 ```json
 {
   "format": "offline-library-notes-v1",
-  "appVersion": "2.9.0",
+  "appVersion": "3.0.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "notes": [],
   "tags": [],
@@ -38,7 +38,7 @@
 ```json
 {
   "format": "offline-library-library-v2",
-  "appVersion": "2.9.0",
+  "appVersion": "3.0.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "books": [ "<packed book>" ],
   "notes": [ "<packed notes>" ],
@@ -132,7 +132,48 @@ v2 在每本 `book` 上增加可选字段 `__source`，内容为 `OfflineJwLibra
 - 改变稳定 ID 算法：必须同时提供旧 → 新映射，否则历史笔记会错位。
 - 任何格式变更都要更新本文件和 [CHANGELOG.md](../../CHANGELOG.md)。
 
-## 7. 用户注意事项
+## 7. JW Library `.jwlibrary` 交换
+
+`07-jwlibrary.js` 只读写 JW Library 自己的备份，不改变 `offline-library-*` 格式。
+
+### 结构
+
+`.jwlibrary` 是一个 ZIP，至少包含：
+
+- `manifest.json`，其中 `userDataBackup.hash` 是 `userData.db` 的 SHA-256（小写十六进制），`schemaVersion` 是用户数据版本；
+- `userData.db`，SQLite 数据库（JW Library 用户数据）。
+
+导出会保留底稿 ZIP 中其余成员（媒体、播放列表资源等）原样，仅替换 `manifest.json` 和 `userData.db`。ZIP 成员按中央目录复制压缩数据，不重新压缩底稿资源。当前支持数据库版本 14–16；加密成员、ZIP64、`userData.db-wal`/`-shm` 会拒绝。
+
+### 导入映射
+
+| JW Library | 本应用 |
+|---|---|
+| `Note.Guid` | `notes.jwlGuid`（同一 GUID 只保留较新的一份） |
+| `Note.Title` / `Content` | `notes.title` / `notes.text` |
+| `Note.BlockType=1` + `BlockIdentifier` | 段落笔记，`pid` |
+| `Note.BlockType=2` + `BlockIdentifier` | 经文笔记，`verseId` |
+| `Note.BlockType=0` | 独立笔记 |
+| `Location.KeySymbol` / `IssueTagNumber` / `DocumentId` | 出版物、MEPS 文档 ID |
+| `Location.BookNumber` / `ChapterNumber` | 圣经书卷、章 |
+| `UserMark` + `BlockRange` | `highlights`（`jwlGuid`、颜色、词索引范围） |
+| `Tag.Type=1` + `TagMap.NoteId` | 笔记标签；同名标签复用 |
+| `InputField` | 研读答案笔记，导出时写回字段 |
+
+`Note.BlockIdentifier` 对 `BlockType=1` 等于正文里的 `data-pid`；`BlockRange.StartToken/EndToken` 是**词序号**，不是字符偏移，导入时按当前正文换算成字符范围，导出时再换回词序号。
+
+导出时 `Location.KeySymbol` 必须用官方键符号：期刊用根符号 `w` / `g` / `mwb`，其他出版物用 `uniqueEnglishSymbol`（如 `nwtsty`、`lfb`、`es25`）。应用内显示的 `symbol` 是本地化名称，不能写入官方位置。
+
+导入是增量：只按 GUID 新增或更新，不删除本机笔记；位置无法对应到本机出版物时，笔记保留为独立笔记（`jwlUnmatched`）。`Tag.Type=0`（收藏）和 `Tag.Type=2`（播放列表）只读不写。
+
+### 导出语义
+
+- 必须先选择一份完整的官方备份作为底稿；应用不会凭空生成 `userData.db`，也不重建 DDL。
+- 只把本应用的笔记、标签、划线（可选书签、研读答案）叠加到底稿：按 `Location` 自然键复用或新增位置，按 `UserMarkGuid` 复用划线，按名称复用 `Tag.Type=1`。
+- 正常导出不删除底稿里的任何官方行；只有用户显式勾选「只保留这次导出的笔记」才会清空笔记/划线/书签/研读答案，并在界面二次确认。
+- 导出后重写 `userDataBackup.hash`、`lastModifiedDate` 和 `schemaVersion`；无本应用数据时，除 `LastModified` 时间外，官方各表内容保持不变。
+
+## 8. 用户注意事项
 
 - 未启用应用锁时，备份 JSON **未加密**，包含书目、笔记、可能的导入报告以及（v2）原始 PUB 包；启用应用锁后完整备份与笔记备份输出加密的 `.olvault`。
 - v2 备份可以恢复到 2.0 及以后版本；1.0.0 只能恢复 v1 备份，不识别 `__source`。

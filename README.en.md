@@ -4,7 +4,7 @@
 
 > An offline, single-file, local-first JWPUB reader. Open one HTML, import `.jwpub` / `.pub`, unpack/decrypt/parse/read/annotate in the browser — no server, no outbound application requests.
 
-Current version: **2.9.0** (initial baseline 0.13.0, see [AGENTS.md](AGENTS.md)).
+Current version: **3.0.0** (initial baseline 0.13.0, see [AGENTS.md](AGENTS.md)).
 
 ---
 
@@ -15,7 +15,7 @@ You need no Node.js, npm or network — just one `offline_library.html` file.
 | Document | What you will learn |
 |---|---|
 | [Install on device](docs/en/user/INSTALL.md) | Desktop, iPhone/iPad import, backup before upgrade |
-| [Usage](docs/en/user/USAGE.md) | Import, reading, search, notes, backup/restore, language packs |
+| [Usage](docs/en/user/USAGE.md) | Import, reading, search, notes, backup/restore, JW Library note exchange, theme, language packs |
 | [Mobile guide](docs/en/user/MOBILE.md) | Sitecase on iPhone; local-server/WebView options on Android |
 | [FAQ](docs/en/user/FAQ.md) | Where data lives, missing books after upgrade, blocked external links |
 

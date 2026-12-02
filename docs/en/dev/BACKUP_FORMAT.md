@@ -21,7 +21,7 @@ Exports are `application/json`. The full backup filename is fixed to `offline-li
 ```json
 {
   "format": "offline-library-notes-v1",
-  "appVersion": "2.9.0",
+  "appVersion": "3.0.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "notes": [],
   "tags": [],
@@ -38,7 +38,7 @@ Top-level structure (streamed by `backupLibrary()`):
 ```json
 {
   "format": "offline-library-library-v2",
-  "appVersion": "2.9.0",
+  "appVersion": "3.0.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "books": [ "<packed book>" ],
   "notes": [ "<packed notes>" ],
@@ -132,7 +132,48 @@ Legacy book IDs may be `lang_symbol_year[_issue]`. During restore:
 - Changing the stable-ID algorithm: always ship old → new mapping or history notes will drift.
 - Update this file and [CHANGELOG.md](../../../CHANGELOG.md) for every format change.
 
-## 7. User notes
+## 7. JW Library `.jwlibrary` exchange
+
+`07-jwlibrary.js` reads and writes JW Library's own backup format and never changes the `offline-library-*` formats.
+
+### Structure
+
+A `.jwlibrary` file is a ZIP containing at least:
+
+- `manifest.json`; `userDataBackup.hash` is the SHA-256 of `userData.db` (lowercase hex), and `schemaVersion` is the user-data schema;
+- `userData.db`, the SQLite user database.
+
+Export keeps every other ZIP member (media, playlist assets, and so on) intact and replaces only `manifest.json` and `userData.db`. Members are copied in compressed form from the central directory, so base resources are not recompressed. Database versions 14–16 are supported; encrypted members, ZIP64 and `userData.db-wal`/`-shm` are rejected.
+
+### Import mapping
+
+| JW Library | This app |
+|---|---|
+| `Note.Guid` | `notes.jwlGuid` (the newer copy wins when the GUID already exists) |
+| `Note.Title` / `Content` | `notes.title` / `notes.text` |
+| `Note.BlockType=1` + `BlockIdentifier` | Paragraph note, `pid` |
+| `Note.BlockType=2` + `BlockIdentifier` | Verse note, `verseId` |
+| `Note.BlockType=0` | Independent note |
+| `Location.KeySymbol` / `IssueTagNumber` / `DocumentId` | Publication and MEPS document ID |
+| `Location.BookNumber` / `ChapterNumber` | Bible book and chapter |
+| `UserMark` + `BlockRange` | `highlights` (`jwlGuid`, colour, word-index range) |
+| `Tag.Type=1` + `TagMap.NoteId` | Note tags; identical names are reused |
+| `InputField` | Study-answer note, written back as a field on export |
+
+For `BlockType=1`, `Note.BlockIdentifier` equals the body's `data-pid`. `BlockRange.StartToken/EndToken` are **word indexes**, not character offsets; import converts them to character ranges against the current text and export converts them back.
+
+On export, `Location.KeySymbol` must be the official key symbol: periodicals use the root `w` / `g` / `mwb`, everything else uses `uniqueEnglishSymbol` (for example `nwtsty`, `lfb`, `es25`). The app's displayed `symbol` is a localised name and must not be written into an official location.
+
+Import is additive: it inserts or updates by GUID and never deletes local notes. When a location cannot be mapped to a local publication, the note is kept as an independent note (`jwlUnmatched`). `Tag.Type=0` (favourites) and `Tag.Type=2` (playlists) are read-only.
+
+### Export semantics
+
+- A complete official backup must be supplied as the base; the app never invents a `userData.db` and never rebuilds DDL.
+- It overlays only this app's notes, tags, highlights (optionally bookmarks and study answers): locations are matched by their natural key or inserted, marks are reused by `UserMarkGuid`, and tags by name with `Tag.Type=1`.
+- A normal export deletes no official row. Only the explicit **Keep only the notes from this export** option clears notes/highlights/bookmarks/study answers, after a second confirmation.
+- Export rewrites `userDataBackup.hash`, `lastModifiedDate` and `schemaVersion`. With no app data, every official table stays byte-identical apart from the `LastModified` timestamp.
+
+## 8. User notes
 
 - Without the app lock, backup JSON is **not encrypted**; it contains book titles, notes, possibly import reports and (v2) the original PUB packages. With the lock on, full and notes backups are encrypted `.olvault` files.
 - v2 backups restore into 2.0 and later; 1.0.0 can only restore v1 backups and ignores `__source`.

@@ -2,7 +2,7 @@
 
 [简体中文](../../dev/DEVELOPMENT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) · [JW Library compatibility research](../../../reference_cases/RESEARCH_NOTES.md)
 
-> Current baseline: **2.9.0**. Only two milestones are planned next:
+> Current baseline: **3.0.0**. Only two milestones are planned next:
 >
 > - **Milestone A**: personal notes import/export with JW Library backup compatibility (target `3.0.0`)
 > - **Milestone B**: audio and video import (target `4.0.0`)
@@ -13,7 +13,7 @@
 
 ## 0. Baseline
 
-- 2.9.0 already provides: JWPUB import, five sections, reader, annotations, backup/restore, app lock, settings/help dialogs.
+- 3.0.0 already provides: JWPUB import, five sections, reader, annotations, backup/restore, app lock, settings/help dialogs, JW Library note exchange and the automatic day/night theme. Device acceptance of a restored official backup is still the release gate.
 - Data layer: IndexedDB `OfflineJwLibrary` v5; backup format `offline-library-library-v2`; notes backup `offline-library-notes-v1`.
 - Build: single-file `offline_library.html` + `dist/`, produced by `npm run build`, checked by `npm test`.
 - Prior research: database structure, merge strategies and backup reconstruction in the three reference projects are documented in [JW Library compatibility research](../../../reference_cases/RESEARCH_NOTES.md).
@@ -71,7 +71,7 @@ Do not start B's storage migration until A's export has passed an on-device rest
 |---|---|---|---|
 | A0 | Read-only probe | Read an official backup plus the current library; report hit rates for `DocumentId → document`, `data-pid → paragraph`, `verseId → verse`, `TextTag → input`. Write nothing. | Coverage report; fix mappings before A1 if below threshold |
 | A1 | Official backup reader | Extract only `manifest.json` + `userData.db`; support schema 14/15/16; detect an empty WAL-only library; ZIP member/size/path allowlist | Invalid archives, zip bombs, path traversal and empty libraries fail with clear messages |
-| A2 | Field mapping | `KeySymbol=keySymbolFor(book)`, `IssueTagNumber=book.issue`, `MepsLanguage=book.lang`, `DocumentId=doc.mepsId`; `BlockType=1/2`, `BlockIdentifier`; `StartToken/EndToken` are word indices; `ColorIndex` 1..6 | Mapping table in developer docs; unmatched items listed |
+| A2 | Field mapping | `KeySymbol=official key symbol` (periodicals `w`/`g`/`mwb`, otherwise `uniqueEnglishSymbol`), `IssueTagNumber=book.issue`, `MepsLanguage=book.lang`, `DocumentId=doc.mepsId`; `BlockType=1/2`, `BlockIdentifier`; `StartToken/EndToken` are word indices; `ColorIndex` 1..6 | Mapping table in developer docs; unmatched items listed |
 | A3 | Import and merge | Ledger in the existing `system` store (no new store, keep v5); GUID-based idempotence; three-way state for local/official/both changed | Re-import adds nothing; conflicts previewed and selectable |
 | A4 | Official-format export | Base copy + overlay; resolve/create `Location` by natural key; stable GUIDs; manifest/hash/media streamed; `foreign_key_check`, `integrity_check`, GUID set checks before download | No-op round trip matches table by table; one new note round-trips |
 | A5 | Multi-base and conflict UI | With several devices, structurally merge official bases first, then overlay; show both sides, keep local by default | Official notes from both devices survive; unsupported official data is not lost |

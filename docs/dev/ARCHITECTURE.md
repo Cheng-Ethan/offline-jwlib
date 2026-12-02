@@ -33,9 +33,11 @@ src/index.template.html
 | `03-reader-annotations.js` | 高亮、笔记、回答框、阅读器搜索、选中工具栏 |
 | `03-reader-links.js` | 出版物/经文/研究注释链接路由、预览、挖掘宝石、经文工具栏与事件绑定 |
 | `04-navigation-history.js` | 导入对话框、导航、返回栈、侧栏、翻页、事件绑定、语言包输入 |
-| `05-backup-startup.js` | 备份/恢复、Blob 打包、启动流程、关于信息 |
+| `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
+| `07-jwlibrary.js` | JW Library `.jwlibrary` 笔记导入、以官方备份为底稿的叠加导出、ZIP/manifest/`userData.db` 校验 |
+| `05-backup-startup.js` | 备份/恢复、Blob 打包、启动流程、关于信息（启动闭包，必须最后执行） |
 
-这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。阅读器的拆分只是把相邻代码段移到独立文件，**拼接顺序与原文件完全一致**，运行时行为不变。
+这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。`05-backup-startup.js` 的结尾关闭外层 IIFE，所以它的 `order` 是 12，排在 `06-theme.js`（10）和 `07-jwlibrary.js`（11）之后；文件名前缀只用于辨认，不决定执行顺序。阅读器的拆分只是把相邻代码段移到独立文件，**拼接顺序与原文件完全一致**，运行时行为不变。
 
 ### 缓存
 

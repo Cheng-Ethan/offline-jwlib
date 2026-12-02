@@ -2,7 +2,7 @@
 
 [English](../en/dev/DEVELOPMENT_PLAN.md) · [架构说明](ARCHITECTURE.md) · [测试与验证](TESTING.md) · [JW Library 兼容性研究](../../reference_cases/RESEARCH_NOTES.md)
 
-> 当前基线：**2.9.0**。接下来只做两个里程碑：
+> 当前基线：**3.0.0**。接下来只做两个里程碑：
 >
 > - **里程碑 A**：个人笔记导入/导出与 JW Library 备份兼容（目标 `3.0.0`）
 > - **里程碑 B**：音频与视频导入（目标 `4.0.0`）
@@ -13,7 +13,7 @@
 
 ## 0. 当前基线
 
-- 2.9.0 已具备：JWPUB 导入、五栏目、阅读器、标注、备份恢复、应用锁、设置/帮助弹窗。
+- 3.0.0 已具备：JWPUB 导入、五栏目、阅读器、标注、备份恢复、应用锁、设置/帮助弹窗、JW Library 笔记交换、自动日夜主题。官方备份的真机恢复验收仍是发布前门槛。
 - 数据层：IndexedDB `OfflineJwLibrary` v5；备份格式 `offline-library-library-v2`；笔记备份 `offline-library-notes-v1`。
 - 构建：单文件 `offline_library.html` + `dist/`，`npm run build` 生成，`npm test` 校验。
 - 已有研究：三个开源项目的数据库结构、合并策略、备份重建方式见 [JW Library 兼容性研究](../../reference_cases/RESEARCH_NOTES.md)。
@@ -71,7 +71,7 @@ A 的导出没有通过真机恢复验收之前，不启动 B 的存储迁移；
 |---|---|---|---|
 | A0 | 只读探针 | 读官方备份 + 现有库，报告 `DocumentId→文档`、`data-pid→段号`、`verseId→节号`、`TextTag→输入框` 的命中率；不写任何数据 | 输出覆盖率报告；低于阈值先修映射，不进入 A1 |
 | A1 | 官方备份读取 | 只解 `manifest.json` + `userData.db`；支持 schema 14/15/16；检测 WAL 空库；ZIP 成员/大小/路径白名单 | 非法包、zip bomb、路径穿越、空库都有明确报错 |
-| A2 | 字段映射 | `KeySymbol=keySymbolFor(book)`、`IssueTagNumber=book.issue`、`MepsLanguage=book.lang`、`DocumentId=doc.mepsId`；`BlockType=1/2`、`BlockIdentifier`；`StartToken/EndToken` 是词序号；`ColorIndex` 1..6 | 映射表进开发文档；未命中项有清单 |
+| A2 | 字段映射 | `KeySymbol=官方键符号`（期刊 `w`/`g`/`mwb`，其余用 `uniqueEnglishSymbol`）、`IssueTagNumber=book.issue`、`MepsLanguage=book.lang`、`DocumentId=doc.mepsId`；`BlockType=1/2`、`BlockIdentifier`；`StartToken/EndToken` 是词序号；`ColorIndex` 1..6 | 映射表进开发文档；未命中项有清单 |
 | A3 | 导入与合并 | 映射台账放现有 `system` store（不新增 store、不改 v5）；按 GUID 幂等；本地改/官方改/都改三态冲突 | 重复导入不产生重复；冲突可预览、可选择 |
 | A4 | 官方格式导出 | 底库副本 + 叠加；`Location` 按自然键查/建；GUID 稳定；manifest/hash/媒体流式复制；导出前 `foreign_key_check`、`integrity_check`、GUID 全集校验 | “无操作往返”逐表一致；单条新笔记往返成功 |
 | A5 | 多底库与冲突 UI | 多设备时先做官方库结构合并，再叠加；冲突展示双方，默认保留本地 | 两台设备的官方笔记都在；不支持的官方数据不丢 |

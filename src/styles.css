@@ -939,3 +939,157 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
   body.reader-chrome-hidden #reader .reader-head{transform:translateY(-100%);opacity:0;pointer-events:none}
   body.reader-chrome-hidden #bottomNav{transform:translateY(110%);opacity:0;pointer-events:none}
 }
+
+/* ---- Automatic dark theme -------------------------------------------------
+   The palette is intentionally re-declared here instead of rewriting every
+   component. Components that hard-coded white above are redirected to these
+   tokens so a single data-theme attribute is enough. */
+html{color-scheme:light}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#121619;--paper:#1a2024;--ink:#e6eaec;--muted:#9aa6ac;--line:#2c363c;
+  --green:#547f92;--green2:#24343c;--gold:#c7ae7c;
+  --surface-2:#171d21;--surface-3:#20282d;
+  --danger:#d08a8a;--danger-2:#d99a9a;--danger-bg:#3a2222;
+  --info:#7fb3e0;
+  --shadow-1:0 8px 28px #00000040;--shadow-2:0 16px 48px #00000066;--shadow-dock:0 -8px 24px #00000066;
+}
+html[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] .top{border-bottom-color:var(--line)}
+html[data-theme="dark"] .search,
+html[data-theme="dark"] .settings-select,
+html[data-theme="dark"] .study-add-tag input,
+html[data-theme="dark"] .reader-search-input{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .search::placeholder,
+html[data-theme="dark"] .reader-search-input::placeholder,
+html[data-theme="dark"] .study-add-tag input::placeholder{color:var(--muted)}
+html[data-theme="dark"] .empty{border-color:var(--line);background:var(--surface-2)}
+html[data-theme="dark"] .reader-up-btn{background:var(--surface-2);border-color:var(--line);box-shadow:none}
+html[data-theme="dark"] .reader-tools-menu,
+html[data-theme="dark"] .modalbox,
+html[data-theme="dark"] .settings-list,
+html[data-theme="dark"] .settings-row,
+html[data-theme="dark"] button.settings-row,
+html[data-theme="dark"] .link-popover,
+html[data-theme="dark"] .section-panel,
+html[data-theme="dark"] .category-card,
+html[data-theme="dark"] .note-card,
+html[data-theme="dark"] .book-action-menu,
+html[data-theme="dark"] .import-dialog-box,
+html[data-theme="dark"] .annotation-box,
+html[data-theme="dark"] .annotations-panel,
+html[data-theme="dark"] .reader-search-box,
+html[data-theme="dark"] .context-actions,
+html[data-theme="dark"] .note-dock button,
+html[data-theme="dark"] .reader-sidepanel,
+html[data-theme="dark"] .reader-sidepanel-head,
+html[data-theme="dark"] .lock-box{background:var(--paper);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .modalbox>.toolbar,
+html[data-theme="dark"] .modalbox>.modal-actions,
+html[data-theme="dark"] .import-dialog-actions,
+html[data-theme="dark"] .vv-box>.modal-actions,
+html[data-theme="dark"] .annotation-box>.modal-actions,
+html[data-theme="dark"] .import-dialog-box>.modal-actions,
+html[data-theme="dark"] .reader-search-picker-foot{background:var(--paper)}
+html[data-theme="dark"] .modal-close,
+html[data-theme="dark"] .link-popover-close{background:var(--surface-3);color:var(--muted)}
+html[data-theme="dark"] .reader-tool:active,
+html[data-theme="dark"] button.settings-row:hover{background:var(--surface-3)}
+html[data-theme="dark"] .reader-tool.active,
+html[data-theme="dark"] .reader-tool[aria-pressed="true"]{color:#8fc4dd}
+html[data-theme="dark"] .link-popover-head,
+html[data-theme="dark"] .link-popover-hint,
+html[data-theme="dark"] .annotations-head,
+html[data-theme="dark"] .desktop-sidebar,
+html[data-theme="dark"] .desktop-toc{background:var(--surface-3);border-color:var(--line)}
+html[data-theme="dark"] .desktop-toc{background:var(--surface-2)}
+html[data-theme="dark"] .desktop-sidebar button,
+html[data-theme="dark"] .desktop-toc button{color:var(--muted)}
+html[data-theme="dark"] .desktop-sidebar button:hover,
+html[data-theme="dark"] .desktop-sidebar button.active{background:var(--green2);color:#9cc9db}
+html[data-theme="dark"] .reader-body,
+html[data-theme="dark"] #reader{background:var(--paper)}
+html[data-theme="dark"] .reader-head,
+html[data-theme="dark"] .bottom-nav{background:color-mix(in srgb, var(--paper) 92%, transparent);border-color:var(--line)}
+html[data-theme="dark"] .bottom-nav button{color:var(--muted)}
+html[data-theme="dark"] .bottom-nav button.active{background:var(--green2);color:#9cc9db;box-shadow:inset 0 0 0 1px var(--line)}
+html[data-theme="dark"] .bottom-nav .rail-toggle:hover{background:var(--surface-3)}
+html[data-theme="dark"] .reader-body article,
+html[data-theme="dark"] .link-popover-body,
+html[data-theme="dark"] .publication-content{color:var(--ink)}
+html[data-theme="dark"] .reader-body article a,
+html[data-theme="dark"] .link-popover-body a{color:#8fc4dd}
+html[data-theme="dark"] .reader-body article .bible-verse sup,
+html[data-theme="dark"] #article.reader-kind-bible .publication-content .verseNum,
+html[data-theme="dark"] #article.reader-kind-bible .publication-content sup{color:#8fc4dd}
+html[data-theme="dark"] .tocitem.group{background:var(--surface-3)}
+html[data-theme="dark"] .tocitem.active{background:var(--green2)}
+html[data-theme="dark"] .toc-level-title,
+html[data-theme="dark"] .toc-chapter-btn,
+html[data-theme="dark"] .chapter-btn{color:var(--ink)}
+html[data-theme="dark"] .toc-chapter-btn,
+html[data-theme="dark"] .chapter-btn,
+html[data-theme="dark"] .bible-book{background:var(--surface-3);border-color:var(--line)}
+html[data-theme="dark"] .bible-book.group-poetry,
+html[data-theme="dark"] .bible-book.group-major,
+html[data-theme="dark"] .bible-book.group-gospels,
+html[data-theme="dark"] .bible-book.group-acts,
+html[data-theme="dark"] .bible-book.group-general,
+html[data-theme="dark"] .bible-book.group-revelation{background:var(--surface-3);border-color:var(--line)}
+html[data-theme="dark"] .bible-doc-item,
+html[data-theme="dark"] .meeting-part,
+html[data-theme="dark"] .wt-study-row,
+html[data-theme="dark"] .meeting-collapse-bar{background:var(--surface-2);border-color:var(--line);color:var(--ink)}
+html[data-theme="dark"] .study-tag{background:var(--surface-3);color:var(--ink)}
+html[data-theme="dark"] .study-tag.active{background:var(--green);color:#fff}
+html[data-theme="dark"] .mini-action,
+html[data-theme="dark"] .content-lang-chip,
+html[data-theme="dark"] .library-nav button{background:var(--surface-3);color:var(--muted)}
+html[data-theme="dark"] .library-nav button.active{background:var(--green);color:#fff}
+html[data-theme="dark"] .note,
+html[data-theme="dark"] .language-fallback-note,
+html[data-theme="dark"] .lock-banner,
+html[data-theme="dark"] .lock-plain-warn,
+html[data-theme="dark"] .lock-warn{background:#332c1a;border-color:#5a4b27;color:#e4cf9a}
+html[data-theme="dark"] .book-lock-state.warn{background:#3a2d17;color:#e4cf9a}
+html[data-theme="dark"] .annotation-quote{background:var(--surface-3);color:var(--muted)}
+html[data-theme="dark"] #article textarea,
+html[data-theme="dark"] #article input[type="text"]{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] #article textarea:focus,
+html[data-theme="dark"] #article input[type="text"]:focus{background:var(--surface-3);border-color:var(--green)}
+html[data-theme="dark"] .settings-seg button{background:var(--surface-3);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .settings-seg button[aria-pressed="true"]{background:var(--green);color:#fff;border-color:var(--green)}
+html[data-theme="dark"] .settings-switch{background:#3a464d}
+html[data-theme="dark"] .settings-switch::after{background:#dfe7ea}
+html[data-theme="dark"] .settings-row[aria-checked="true"] .settings-switch{background:#4f7d90}
+html[data-theme="dark"] .settings-meter{background:var(--line)}
+html[data-theme="dark"] .lock-key,
+html[data-theme="dark"] .lock-recovery-code{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .reader-search-scope-chip,
+html[data-theme="dark"] .reader-search-filter-select,
+html[data-theme="dark"] .reader-search-filter-toggle{background:var(--surface-2);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .offline-media-placeholder{background:var(--surface-2);border-color:var(--line)}
+html[data-theme="dark"] #article.reader-kind-meeting .publication-content .question,
+html[data-theme="dark"] #article.reader-kind-meeting .publication-content .blockQuestion{background:var(--surface-3);border-left-color:#56788a}
+html[data-theme="dark"] .publication-content .shaded{background:var(--surface-3)}
+html[data-theme="dark"] .publication-content .boxSupplement{background:var(--surface-3);border-top-color:var(--green)}
+html[data-theme="dark"] .publication-content .blockTeach{background:var(--surface-2);border-color:var(--line)}
+
+/* ---- JW Library notes compatibility dialog ------------------------------- */
+.jwl-overlay{position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.42);display:flex;align-items:center;justify-content:center;padding:18px}
+.jwl-box{width:min(520px,100%);max-height:calc(100vh - 36px);overflow:auto;background:var(--paper);color:var(--ink);border-radius:var(--radius-lg);box-shadow:var(--shadow-2);padding:18px}
+.jwl-title{font-size:var(--text-lg);font-weight:750;margin-bottom:6px}
+.jwl-text,.jwl-hint{margin:0 0 12px;color:var(--muted);font-size:var(--text-sm);line-height:1.6}
+.jwl-hint{font-size:var(--text-xs);margin-top:10px}
+.jwl-option{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.jwl-option:first-of-type{border-top:0}
+.jwl-option input{margin-top:3px;flex:none}
+.jwl-option span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.jwl-option strong{font-size:var(--text-sm)}
+.jwl-option small{color:var(--muted);font-size:var(--text-xs);line-height:1.5}
+.jwl-danger{border:1px solid #c58b8b;border-radius:var(--radius-md);padding:10px;margin-top:8px;background:#fff4f4}
+.jwl-danger strong{color:#8a3030}
+html[data-theme="dark"] .jwl-danger{background:#3a2222;border-color:#6a3a3a}
+html[data-theme="dark"] .jwl-danger strong{color:#e7a4a4}
+html[data-theme="dark"] .jwl-box{background:var(--paper);color:var(--ink)}
+html[data-theme="dark"] .vv-box{background:var(--paper);color:var(--ink)}

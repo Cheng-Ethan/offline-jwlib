@@ -4,7 +4,13 @@
 
 ## 1. 当前状态
 
-仓库已有一个最小自动化检查 `tests/build-check.mjs`，用 `npm test` 运行，覆盖版本号、模块拼接、模板占位符、主产物与 `dist/` 哈希一致。**还没有浏览器端自动化测试**；[`验证记录.md`](../../验证记录.md) 是一次性的 0.4.0 时期记录，不能替代可重复测试。
+`npm test` 依次运行三个 Node 检查：
+
+- `tests/build-check.mjs`：版本号、模块拼接、模板占位符、主产物与 `dist/` 哈希一致；
+- `tests/theme-check.mjs`：主题默认值、日出日落近似、极昼/极夜、自动模式缓存；
+- `tests/jwlibrary-check.mjs`：稳定 GUID、词序号/字符偏移换算、位置自然键、颜色映射、模块顺序。
+
+**还没有浏览器端自动化测试**，也没有提交真实 `.jwlibrary` 夹具；[`验证记录.md`](../../验证记录.md) 是一次性的 0.4.0 时期记录，不能替代可重复测试。
 
 ## 2. 已有验证（来自历史记录）
 
@@ -77,6 +83,16 @@
 5. 历史备份 v1/v2/v3 兼容恢复；
 6. 大备份流式恢复不崩溃。
 
+### JW Library 交换
+
+1. 导入官方备份后，笔记/划线/标签/研读答案数量与报告一致；
+2. 同一文件重复导入不产生重复 GUID；
+3. 无本应用数据时导出，官方各表内容与底稿一致（仅 `LastModified` 时间变化）；
+4. 单条新笔记导出后，`userData.db` 通过 `PRAGMA integrity_check` 和 `foreign_key_check`；
+5. manifest 的 `hash` 等于导出 `userData.db` 的 SHA-256；
+6. 带 `userData.db-wal`、加密成员、ZIP64、schema < 14 的文件明确拒绝；
+7. 官方备份 → JW Library 恢复 → 再导出，笔记与划线仍在原位置（真机验收）。
+
 ### 安全
 
 1. 正文 `<script>`、`onerror`、`javascript:` URL 被清除；
@@ -105,11 +121,11 @@
 
 ## 7. 建议的下一步
 
-`tests/build-check.mjs` 已建立。接下来按优先级补：
+`tests/` 已有构建、主题和 JW Library 工具函数检查。接下来按优先级补：
 
 1. `tests/sanitizer.spec.*`：用 jsdom/happy-dom 验证 `cleanHtml()`；
 2. `tests/backup-format.spec.*`：验证打包/解包、ID 重映射、v1/v2 兼容；
-3. 3.0 的官方备份夹具与映射覆盖率、往返测试；
+3. 官方备份夹具（放在测试环境，不提交个人数据）与映射覆盖率、S→O 往返测试；
 4. 浏览器端到端脚本（Playwright）留到后续版本。
 
 详见 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。

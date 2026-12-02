@@ -1,5 +1,5 @@
 {
-  "appVersion": "2.9.0",
+  "appVersion": "3.0.0",
   "moduleApiVersion": 1,
   "backupFormat": "offline-library-library-v2",
   "notesBackupFormat": "offline-library-notes-v1",
@@ -57,8 +57,18 @@
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "06-theme.js",
       "order": 10,
+      "requiresApi": 1
+    },
+    {
+      "file": "07-jwlibrary.js",
+      "order": 11,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 12,
       "requiresApi": 1
     }
   ],
