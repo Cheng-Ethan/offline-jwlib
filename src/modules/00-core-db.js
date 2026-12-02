@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.0.0';
+const APP_VERSION='3.1.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -259,9 +259,9 @@ Object.assign(I18N.ko,{"图书馆":"라이브러리","离线阅读":"오프라�
 Object.assign(I18N.en,{"打开阅读":"Read","查看目录":"View contents","正在读取诊断信息…":"Reading diagnostics…","读取诊断信息失败：":"Could not read diagnostics: ","点击任意记录直接回到上次阅读的文章和位置。":"Tap an entry to return to the article and position where you left off.","导入、备份、诊断和设置。":"Import, backup, diagnostics and settings.","今日经文、收藏和最近导入。":"Daily text, favourites and recent imports.","选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。":"Choose a version, book and chapter. Verse links from other publications also use the local Bible here.","点击阅读今天全文":"Read today’s full text"});
 Object.assign(I18N.ja,{"打开阅读":"読む","查看目录":"目次を見る","正在读取诊断信息…":"診断情報を読み込み中…","读取诊断信息失败：":"診断情報の読み込みに失敗：","点击任意记录直接回到上次阅读的文章和位置。":"記録をタップすると、前回読んだ記事と位置に戻ります。","导入、备份、诊断和设置。":"インポート、バックアップ、診断、設定。","今日经文、收藏和最近导入。":"今日の聖句、お気に入り、最近のインポート。","选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。":"翻訳・書・章を選択します。他の出版物の聖句リンクもここのローカル聖書を使います。","点击阅读今天全文":"今日の全文を読む"});
 Object.assign(I18N.ko,{"打开阅读":"읽기","查看目录":"목차 보기","正在读取诊断信息…":"진단 정보를 읽는 중…","读取诊断信息失败：":"진단 정보를 읽지 못했습니다: ","点击任意记录直接回到上次阅读的文章和位置。":"기록을 누르면 마지막으로 읽던 기사와 위치로 돌아갑니다.","导入、备份、诊断和设置。":"가져오기, 백업, 진단 및 설정.","今日经文、收藏和最近导入。":"오늘의 성구, 즐겨찾기, 최근 가져온 자료.","选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。":"번역판, 책, 장을 선택하십시오. 다른 출판물의 성구 링크도 여기의 로컬 성경을 사용합니다.","点击阅读今天全文":"오늘의 전체 본문 읽기"});
-Object.assign(I18N.en,{"主导航":"Main navigation","阅读器导航":"Reader navigation","内容操作":"Content actions","链接内容":"Linked content","黄色高亮":"Yellow highlight","绿色高亮":"Green highlight","蓝色高亮":"Blue highlight","粉色高亮":"Pink highlight","红色高亮":"Red highlight"});
-Object.assign(I18N.ja,{"主导航":"メインナビゲーション","阅读器导航":"リーダーナビゲーション","内容操作":"コンテンツ操作","链接内容":"リンク内容","黄色高亮":"黄色のハイライト","绿色高亮":"緑のハイライト","蓝色高亮":"青のハイライト","粉色高亮":"ピンクのハイライト","红色高亮":"赤のハイライト"});
-Object.assign(I18N.ko,{"主导航":"기본 탐색","阅读器导航":"리더 탐색","内容操作":"콘텐츠 작업","链接内容":"링크 내용","黄色高亮":"노랑 강조","绿色高亮":"초록 강조","蓝色高亮":"파랑 강조","粉色高亮":"분홍 강조","红色高亮":"빨강 강조"});
+Object.assign(I18N.en,{"主导航":"Main navigation","阅读器导航":"Reader navigation","内容操作":"Content actions","链接内容":"Linked content","黄色高亮":"Yellow highlight","绿色高亮":"Green highlight","蓝色高亮":"Blue highlight","粉色高亮":"Pink highlight","红色高亮":"Red highlight","橙色高亮":"Orange highlight","紫色高亮":"Purple highlight"});
+Object.assign(I18N.ja,{"主导航":"メインナビゲーション","阅读器导航":"リーダーナビゲーション","内容操作":"コンテンツ操作","链接内容":"リンク内容","黄色高亮":"黄色のハイライト","绿色高亮":"緑のハイライト","蓝色高亮":"青のハイライト","粉色高亮":"ピンクのハイライト","红色高亮":"赤のハイライト","橙色高亮":"オレンジのハイライト","紫色高亮":"紫のハイライト"});
+Object.assign(I18N.ko,{"主导航":"기본 탐색","阅读器导航":"리더 탐색","内容操作":"콘텐츠 작업","链接内容":"링크 내용","黄色高亮":"노랑 강조","绿色高亮":"초록 강조","蓝色高亮":"파랑 강조","粉色高亮":"분홍 강조","红色高亮":"빨강 강조","橙色高亮":"주황 강조","紫色高亮":"보라 강조"});
 Object.assign(I18N.en,{"上一节":"Previous section","下一节":"Next section","放大字号":"Larger text","缩小字号":"Smaller text"});
 Object.assign(I18N.ja,{"上一节":"前の節","下一节":"次の節","放大字号":"文字を大きく","缩小字号":"文字を小さく"});
 Object.assign(I18N.ko,{"上一节":"이전 절","下一节":"다음 절","放大字号":"글자 크게","缩小字号":"글자 작게"});
@@ -947,8 +947,14 @@ function shouldMigrateId(b){
   return old===legacyIdFor(b)&&old!==idFor(b);
 }
 function safeText(v){return String(v??'').replace(/[<>]/g,'')}
-const HL_COLORS=new Set(['#ffe066','#a8e6a3','#9cc9f5','#ff9c9c','#ffc17a','#d7a6ff','#d9d9d9','#ffe58a','#b7e4c7','#bcd9f2','#f4b6b6']);
-function safeHighlightColor(c){const v=String(c||'').toLowerCase();return HL_COLORS.has(v)?v:'#ffe066'}
+const HL_PALETTE=['#ffea8f','#bdf6ad','#b4d9ff','#edbdff','#ffadc6','#ffcba3'];
+const HL_DEFAULT_KEY='offlineLibraryHighlightColor';
+const HL_LEGACY_TO_PALETTE={'#ffe066':'#ffea8f','#ffe58a':'#ffea8f','#ffe892':'#ffea8f','#ffe66f':'#ffea8f','#a8e6a3':'#bdf6ad','#b7e4c7':'#bdf6ad','#bff2b3':'#bdf6ad','#a6f29a':'#bdf6ad','#9cc9f5':'#b4d9ff','#bcd9f2':'#b4d9ff','#b5d8ff':'#b4d9ff','#94cbff':'#b4d9ff','#d7a6ff':'#edbdff','#e8bcff':'#edbdff','#dfa6ff':'#edbdff','#ff9c9c':'#ffadc6','#f4b6b6':'#ffadc6','#ffb1c6':'#ffadc6','#ff9fba':'#ffadc6','#ffc17a':'#ffcba3','#ffcfa8':'#ffcba3','#ffc08c':'#ffcba3'};
+const HL_COLORS=new Set([...HL_PALETTE,'#d9d9d9',...Object.keys(HL_LEGACY_TO_PALETTE)]);
+function safeHighlightColor(c){const v=String(c||'').toLowerCase();if(HL_LEGACY_TO_PALETTE[v])return HL_LEGACY_TO_PALETTE[v];return HL_COLORS.has(v)?v:HL_PALETTE[0]}
+function getDefaultHighlightColor(){try{const v=safeHighlightColor(localStorage.getItem(HL_DEFAULT_KEY)||'');if(v!=='#d9d9d9')return v}catch(e){}return HL_PALETTE[0]}
+function hasDefaultHighlightColor(){try{const v=String(localStorage.getItem(HL_DEFAULT_KEY)||'').toLowerCase();return !!v&&v!=='#d9d9d9'&&HL_COLORS.has(v)}catch(e){return false}}
+function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}return v}
 function cleanInlineHtml(raw){try{return cleanHtml(String(raw||''),{}).body}catch(e){return safeText(raw)}}
 // ---- optional application lock / vault ------------------------------------
 function lockMeta(){try{const v=JSON.parse(localStorage.getItem(LOCK_META_KEY)||'null');return v&&v.version===1?v:null}catch(e){return null}}

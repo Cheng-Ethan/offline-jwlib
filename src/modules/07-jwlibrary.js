@@ -20,8 +20,8 @@ const JWL_MAX_MEMBERS=12000;
 const JWL_SCHEMA_MIN=14;
 const JWL_SCHEMA_MAX=16;
 const JWL_REQUIRED_TABLES=['Note','Location','UserMark','BlockRange','Tag','TagMap'];
-const JWL_COLOR_TO_INDEX={'#d9d9d9':0,'#ffe066':1,'#a8e6a3':2,'#9cc9f5':3,'#ff9c9c':4,'#ffc17a':5,'#d7a6ff':6,'#ffe58a':1,'#b7e4c7':2,'#bcd9f2':3,'#f4b6b6':4};
-const JWL_INDEX_TO_COLOR={0:'#d9d9d9',1:'#ffe066',2:'#a8e6a3',3:'#9cc9f5',4:'#ff9c9c',5:'#ffc17a',6:'#d7a6ff'};
+const JWL_COLOR_TO_INDEX={'#d9d9d9':0,'#ffea8f':1,'#bdf6ad':2,'#b4d9ff':3,'#ffadc6':4,'#ffcba3':5,'#edbdff':6,'#ffe66f':1,'#a6f29a':2,'#94cbff':3,'#ff9fba':4,'#ffc08c':5,'#dfa6ff':6,'#ffe892':1,'#bff2b3':2,'#b5d8ff':3,'#ffb1c6':4,'#ffcfa8':5,'#e8bcff':6,'#ffe066':1,'#a8e6a3':2,'#9cc9f5':3,'#ff9c9c':4,'#ffc17a':5,'#d7a6ff':6,'#ffe58a':1,'#b7e4c7':2,'#bcd9f2':3,'#f4b6b6':4};
+const JWL_INDEX_TO_COLOR={0:'#d9d9d9',1:'#ffea8f',2:'#bdf6ad',3:'#b4d9ff',4:'#ffadc6',5:'#ffcba3',6:'#edbdff'};
 
 function jwlHex(u8){
   let s='';
@@ -68,7 +68,7 @@ function jwlDateInBaseStyle(baseValue,ms){
 }
 function jwlCleanText(v){return String(v??'').replace(/\r\n?/g,'\n').trim()}
 function jwlTextKey(v){return jwlCleanText(v).toLowerCase().replace(/\s+/g,' ')}
-function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffe066'}
+function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffea8f'}
 function jwlColorIndex(color){return JWL_COLOR_TO_INDEX[String(color||'').toLowerCase()]||1}
 
 // The official database numbers word tokens, not whitespace-separated chunks:

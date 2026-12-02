@@ -6,8 +6,8 @@
   --surface-2:#fbfcfc;--surface-3:#f5f8f9;
   --danger:#a35b5b;--danger-2:#b55454;--danger-bg:#f8eeee;
   --info:#1c5f93;
-  /* highlight swatches */
-  --hl-yellow:#ffe066;--hl-green:#a8e6a3;--hl-blue:#9cc9f5;--hl-orange:#ffc17a;--hl-purple:#d7a6ff;
+  /* highlight swatches: light, bright and pink-leaning */
+  --hl-yellow:#ffea8f;--hl-green:#bdf6ad;--hl-blue:#b4d9ff;--hl-purple:#edbdff;--hl-red:#ffadc6;--hl-orange:#ffcba3;
   /* shape */
   --radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-pill:999px;
   --shadow-1:0 8px 28px #25374412;--shadow-2:0 16px 48px #182b3a30;--shadow-dock:0 -8px 24px #182b3a18;
@@ -526,6 +526,16 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .publication-content .v.verse-action-active,
 .publication-content .bible-verse.verse-action-active,
 .publication-content .block-action-active{background:#d9e8f1;box-shadow:0 0 0 2px #8db4c8;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+html[data-theme="dark"] .publication-content .v.verse-action-active,
+html[data-theme="dark"] .publication-content .bible-verse.verse-action-active,
+html[data-theme="dark"] .publication-content .block-action-active{background:#d9e8f1!important;box-shadow:0 0 0 2px #8db4c8}
+/* Any bright highlight or selection background must carry dark text in dark mode. */
+html[data-theme="dark"] .publication-content .verse-action-active,
+html[data-theme="dark"] .publication-content .verse-action-active *,
+html[data-theme="dark"] .publication-content .block-action-active,
+html[data-theme="dark"] .publication-content .block-action-active *,
+html[data-theme="dark"] .publication-content .hl,
+html[data-theme="dark"] .publication-content .hl *{color:#1c2326!important}
 
 /* Notes live in the left gutter so the inline reading text stays untouched. */
 .publication-content .has-gutter-note{position:relative}
@@ -539,10 +549,11 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .context-actions.show{display:flex}
 .context-actions .ctx-colors{display:none;gap:8px;align-items:center}
 .context-actions.colors-open .ctx-colors{display:flex}
-.context-actions .ctx-color-toggle{display:none}
+.context-actions .ctx-color-toggle{display:none;width:51px}
 .context-actions.mode-selection .ctx-color-toggle,.context-actions.mode-highlight .ctx-color-toggle{display:grid}
-.context-actions .ctx-color{width:32px;height:32px;border-radius:50%;border:1px solid #0002;flex:none;box-shadow:inset 0 -1px 2px rgba(0,0,0,.12)}
+.context-actions .ctx-color{width:32px;height:32px;border-radius:50%;border:1px solid #0002;flex:none;box-shadow:inset 0 -1px 1px rgba(0,0,0,.04)}
 .context-actions .ctx-color.active{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--green)}
+.context-actions.mode-highlight{flex-wrap:wrap;max-width:calc(100vw - 16px);justify-content:center}
 .context-actions .ctx-action{display:none;width:38px;height:38px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:#40545e;place-items:center;line-height:1}
 .context-actions .ctx-action:active{background:#edf3f5}
 .context-actions .ctx-action svg{display:block}
@@ -637,7 +648,6 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
   .iconbtn,.book-more,.section-help-btn,.note-more,.study-add-note,.study-add-tag button{min-width:44px;min-height:44px}
   .context-actions .ctx-action{width:44px;height:44px}
 }
-.context-actions .ctx-color-toggle{width:51px}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
@@ -1149,8 +1159,12 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .study-pane-title strong{color:var(--info);font-weight:750}
 .study-pane-caret{color:var(--info);font-size:22px;line-height:1;font-weight:700;margin-left:auto;padding-left:8px}
 .study-pane-head:hover .study-pane-title strong,.study-pane-head:hover .study-pane-caret{text-decoration:underline}
-/* Home favorites: normal cards, missing publications greyed out, 2-3 rows. */
-.favorite-scroll{max-height:360px;overflow:hidden;position:relative}
+/* Home favourites: show the first two cards; open the header for the rest. */
+.favorite-scroll{position:relative}
+.favorite-scroll .grid>*:nth-child(n+3),
+.recent-scroll .grid>*:nth-child(n+3){display:none!important}
+.section-panel.favorites-expanded .favorite-scroll .grid>*:nth-child(n+3),
+.section-panel.recent-expanded .recent-scroll .grid>*:nth-child(n+3){display:flex!important}
 .section-panel.favorites-expanded .favorite-scroll{max-height:none;overflow:visible}
 .section-link-toggle{margin-left:auto;border:0;background:transparent;color:var(--info);font-size:22px;line-height:1;font-weight:700;padding:0 2px}
 .favorite-pending{opacity:.72;cursor:default}
@@ -1158,9 +1172,9 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .favorite-pending h3{color:var(--muted)}
 .favorite-pending .source-file{color:var(--muted)}
 
-/* Home sections: the header is the link; recent imports start collapsed. */
+/* Home sections: the header is the link; two cards show until it is opened. */
 .section-panel.collapsible-panel .section-panel-head h2{color:var(--info)}
-.recent-scroll{display:none}
+.recent-scroll{display:block}
 .section-panel.recent-expanded .recent-scroll{display:block}
 .collapsible-panel .section-help-btn{display:none}
 

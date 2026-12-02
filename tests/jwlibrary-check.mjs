@@ -64,8 +64,10 @@ const loc2 = { ...loc, Title: 'different' };
 check('location key ignores title', sync.jwlLocationKey(loc) === sync.jwlLocationKey(loc2));
 check('location key distinguishes document', sync.jwlLocationKey(loc) !== sync.jwlLocationKey({ ...loc, DocumentId: 2020442 }));
 check('location key distinguishes null', sync.jwlLocationKey({ ...loc, DocumentId: null }) !== sync.jwlLocationKey({ ...loc, DocumentId: 0 }));
-check('color index mapping', sync.jwlColorIndex('#9cc9f5') === 3 && sync.jwlColorFromIndex(3) === '#9cc9f5');
-check('orange and purple colors map to official indexes', sync.jwlColorIndex('#ffc17a') === 5 && sync.jwlColorIndex('#d7a6ff') === 6 && sync.jwlColorFromIndex(6) === '#d7a6ff');
+check('color index mapping', sync.jwlColorIndex('#b4d9ff') === 3 && sync.jwlColorFromIndex(3) === '#b4d9ff');
+check('orange and purple colors map to official indexes', sync.jwlColorIndex('#ffcba3') === 5 && sync.jwlColorIndex('#edbdff') === 6 && sync.jwlColorFromIndex(6) === '#edbdff');
+check('pink-red color maps to official red index', sync.jwlColorIndex('#ffadc6') === 4 && sync.jwlColorFromIndex(4) === '#ffadc6');
+check('previous palette colors still map to their index', sync.jwlColorIndex('#ffe066') === 1 && sync.jwlColorIndex('#d7a6ff') === 6);
 check('old highlight colors still map to their index', sync.jwlColorIndex('#ffe58a') === 1 && sync.jwlColorIndex('#b7e4c7') === 2);
 check('unknown color falls back to yellow', sync.jwlColorIndex('#000000') === 1);
 

@@ -21,7 +21,7 @@ Exports are `application/json`. The full backup filename is fixed to `offline-li
 ```json
 {
   "format": "offline-library-notes-v1",
-  "appVersion": "3.0.0",
+  "appVersion": "3.1.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "notes": [],
   "tags": [],
@@ -38,7 +38,7 @@ Top-level structure (streamed by `backupLibrary()`):
 ```json
 {
   "format": "offline-library-library-v2",
-  "appVersion": "3.0.0",
+  "appVersion": "3.1.0",
   "createdAt": "2026-11-24T00:00:00.000Z",
   "books": [ "<packed book>" ],
   "notes": [ "<packed notes>" ],

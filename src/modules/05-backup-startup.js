@@ -487,6 +487,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.1.0 · 高亮颜色更亮更柔和/记住上次颜色',
   '3.0.0 · 官方笔记导入导出/自动日夜主题',
   '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',
   '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',

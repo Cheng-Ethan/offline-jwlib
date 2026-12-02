@@ -981,17 +981,17 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   if(recent.length){
     recentPanel.classList.add('collapsible-panel');
     const scroll=document.createElement('div');scroll.className='recent-scroll';
-    const build=()=>{
-      if(scroll.dataset.built)return;
-      const grid=document.createElement('div');grid.className='grid';
-      recent.forEach(b=>grid.appendChild(makeBookCard(b)));
-      scroll.appendChild(grid);scroll.dataset.built='1';
+    const grid=document.createElement('div');grid.className='grid';scroll.appendChild(grid);
+    const build=limit=>{
+      const target=Math.min(Number(limit)||recent.length,recent.length);
+      for(let i=grid.children.length;i<target;i++)grid.appendChild(makeBookCard(recent[i]));
     };
+    build(2);
     recentPanel.appendChild(scroll);
     const head=recentPanel.querySelector('.section-panel-head');
     if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
-      toggle.onclick=e=>{e.stopPropagation();toggleHomePanel(recentPanel,toggle,'recent',build)};
-      head.onclick=()=>toggleHomePanel(recentPanel,toggle,'recent',build);
+      toggle.onclick=e=>{e.stopPropagation();toggleHomePanel(recentPanel,toggle,'recent',()=>build())};
+      head.onclick=()=>toggleHomePanel(recentPanel,toggle,'recent',()=>build());
       head.appendChild(toggle);}
   }
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}

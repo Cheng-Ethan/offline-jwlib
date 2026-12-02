@@ -27,7 +27,7 @@
   }catch(e){}
 })();
 </script>
-<meta name="offline-library-version" content="3.0.0">
+<meta name="offline-library-version" content="3.1.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -37,8 +37,8 @@
   --surface-2:#fbfcfc;--surface-3:#f5f8f9;
   --danger:#a35b5b;--danger-2:#b55454;--danger-bg:#f8eeee;
   --info:#1c5f93;
-  /* highlight swatches */
-  --hl-yellow:#ffe066;--hl-green:#a8e6a3;--hl-blue:#9cc9f5;--hl-orange:#ffc17a;--hl-purple:#d7a6ff;
+  /* highlight swatches: light, bright and pink-leaning */
+  --hl-yellow:#ffea8f;--hl-green:#bdf6ad;--hl-blue:#b4d9ff;--hl-purple:#edbdff;--hl-red:#ffadc6;--hl-orange:#ffcba3;
   /* shape */
   --radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-pill:999px;
   --shadow-1:0 8px 28px #25374412;--shadow-2:0 16px 48px #182b3a30;--shadow-dock:0 -8px 24px #182b3a18;
@@ -557,6 +557,16 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .publication-content .v.verse-action-active,
 .publication-content .bible-verse.verse-action-active,
 .publication-content .block-action-active{background:#d9e8f1;box-shadow:0 0 0 2px #8db4c8;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+html[data-theme="dark"] .publication-content .v.verse-action-active,
+html[data-theme="dark"] .publication-content .bible-verse.verse-action-active,
+html[data-theme="dark"] .publication-content .block-action-active{background:#d9e8f1!important;box-shadow:0 0 0 2px #8db4c8}
+/* Any bright highlight or selection background must carry dark text in dark mode. */
+html[data-theme="dark"] .publication-content .verse-action-active,
+html[data-theme="dark"] .publication-content .verse-action-active *,
+html[data-theme="dark"] .publication-content .block-action-active,
+html[data-theme="dark"] .publication-content .block-action-active *,
+html[data-theme="dark"] .publication-content .hl,
+html[data-theme="dark"] .publication-content .hl *{color:#1c2326!important}
 
 /* Notes live in the left gutter so the inline reading text stays untouched. */
 .publication-content .has-gutter-note{position:relative}
@@ -570,10 +580,11 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .context-actions.show{display:flex}
 .context-actions .ctx-colors{display:none;gap:8px;align-items:center}
 .context-actions.colors-open .ctx-colors{display:flex}
-.context-actions .ctx-color-toggle{display:none}
+.context-actions .ctx-color-toggle{display:none;width:51px}
 .context-actions.mode-selection .ctx-color-toggle,.context-actions.mode-highlight .ctx-color-toggle{display:grid}
-.context-actions .ctx-color{width:32px;height:32px;border-radius:50%;border:1px solid #0002;flex:none;box-shadow:inset 0 -1px 2px rgba(0,0,0,.12)}
+.context-actions .ctx-color{width:32px;height:32px;border-radius:50%;border:1px solid #0002;flex:none;box-shadow:inset 0 -1px 1px rgba(0,0,0,.04)}
 .context-actions .ctx-color.active{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--green)}
+.context-actions.mode-highlight{flex-wrap:wrap;max-width:calc(100vw - 16px);justify-content:center}
 .context-actions .ctx-action{display:none;width:38px;height:38px;padding:0;border:0;border-radius:var(--radius-sm);background:transparent;color:#40545e;place-items:center;line-height:1}
 .context-actions .ctx-action:active{background:#edf3f5}
 .context-actions .ctx-action svg{display:block}
@@ -668,7 +679,6 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
   .iconbtn,.book-more,.section-help-btn,.note-more,.study-add-note,.study-add-tag button{min-width:44px;min-height:44px}
   .context-actions .ctx-action{width:44px;height:44px}
 }
-.context-actions .ctx-color-toggle{width:51px}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
@@ -1180,8 +1190,12 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .study-pane-title strong{color:var(--info);font-weight:750}
 .study-pane-caret{color:var(--info);font-size:22px;line-height:1;font-weight:700;margin-left:auto;padding-left:8px}
 .study-pane-head:hover .study-pane-title strong,.study-pane-head:hover .study-pane-caret{text-decoration:underline}
-/* Home favorites: normal cards, missing publications greyed out, 2-3 rows. */
-.favorite-scroll{max-height:360px;overflow:hidden;position:relative}
+/* Home favourites: show the first two cards; open the header for the rest. */
+.favorite-scroll{position:relative}
+.favorite-scroll .grid>*:nth-child(n+3),
+.recent-scroll .grid>*:nth-child(n+3){display:none!important}
+.section-panel.favorites-expanded .favorite-scroll .grid>*:nth-child(n+3),
+.section-panel.recent-expanded .recent-scroll .grid>*:nth-child(n+3){display:flex!important}
 .section-panel.favorites-expanded .favorite-scroll{max-height:none;overflow:visible}
 .section-link-toggle{margin-left:auto;border:0;background:transparent;color:var(--info);font-size:22px;line-height:1;font-weight:700;padding:0 2px}
 .favorite-pending{opacity:.72;cursor:default}
@@ -1189,9 +1203,9 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .favorite-pending h3{color:var(--muted)}
 .favorite-pending .source-file{color:var(--muted)}
 
-/* Home sections: the header is the link; recent imports start collapsed. */
+/* Home sections: the header is the link; two cards show until it is opened. */
 .section-panel.collapsible-panel .section-panel-head h2{color:var(--info)}
-.recent-scroll{display:none}
+.recent-scroll{display:block}
 .section-panel.recent-expanded .recent-scroll{display:block}
 .collapsible-panel .section-help-btn{display:none}
 
@@ -1355,14 +1369,14 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 
 
 <div id="contextActions" class="context-actions" role="toolbar" aria-label="内容操作" data-i18n-aria-label="内容操作">
-  <button type="button" class="ctx-action ctx-color-toggle" data-context-act="color" aria-expanded="false" data-i18n-title="高亮颜色" title="高亮颜色" aria-label="高亮颜色" data-i18n-aria-label="高亮颜色"><svg viewBox="0 0 24 16" width="36" height="24" aria-hidden="true"><circle cx="17.7" cy="8" r="6" fill="#f29cb4"/><circle cx="13.8" cy="8" r="6" fill="#8fc6ea"/><circle cx="9.9" cy="8" r="6" fill="#9ad894"/><circle cx="6" cy="8" r="6" fill="#f7c94a"/></svg></button>
+  <button type="button" class="ctx-action ctx-color-toggle" data-context-act="color" aria-expanded="false" data-i18n-title="高亮颜色" title="高亮颜色" aria-label="高亮颜色" data-i18n-aria-label="高亮颜色"><svg viewBox="0 0 24 16" width="36" height="24" aria-hidden="true"><circle cx="17.7" cy="8" r="6" fill="#edbdff"/><circle cx="13.8" cy="8" r="6" fill="#b4d9ff"/><circle cx="9.9" cy="8" r="6" fill="#bdf6ad"/><circle cx="6" cy="8" r="6" fill="#ffea8f"/></svg></button>
   <span class="ctx-colors">
-    <button type="button" class="ctx-color" data-context-color="#ffe066" style="background:var(--hl-yellow)" aria-label="黄色高亮" data-i18n-aria-label="黄色高亮"></button>
-    <button type="button" class="ctx-color" data-context-color="#a8e6a3" style="background:var(--hl-green)" aria-label="绿色高亮" data-i18n-aria-label="绿色高亮"></button>
-    <button type="button" class="ctx-color" data-context-color="#9cc9f5" style="background:var(--hl-blue)" aria-label="蓝色高亮" data-i18n-aria-label="蓝色高亮"></button>
-    <button type="button" class="ctx-color" data-context-color="#ff9c9c" style="background:#ff9c9c" aria-label="红色高亮" data-i18n-aria-label="红色高亮"></button>
-    <button type="button" class="ctx-color" data-context-color="#ffc17a" style="background:var(--hl-orange)" aria-label="橙色高亮" data-i18n-aria-label="橙色高亮"></button>
-    <button type="button" class="ctx-color" data-context-color="#d7a6ff" style="background:var(--hl-purple)" aria-label="紫色高亮" data-i18n-aria-label="紫色高亮"></button>
+    <button type="button" class="ctx-color" data-context-color="#ffea8f" style="background:var(--hl-yellow)" aria-label="黄色高亮" data-i18n-aria-label="黄色高亮"></button>
+    <button type="button" class="ctx-color" data-context-color="#bdf6ad" style="background:var(--hl-green)" aria-label="绿色高亮" data-i18n-aria-label="绿色高亮"></button>
+    <button type="button" class="ctx-color" data-context-color="#b4d9ff" style="background:var(--hl-blue)" aria-label="蓝色高亮" data-i18n-aria-label="蓝色高亮"></button>
+    <button type="button" class="ctx-color" data-context-color="#edbdff" style="background:var(--hl-purple)" aria-label="紫色高亮" data-i18n-aria-label="紫色高亮"></button>
+    <button type="button" class="ctx-color" data-context-color="#ffadc6" style="background:var(--hl-red)" aria-label="红色高亮" data-i18n-aria-label="红色高亮"></button>
+    <button type="button" class="ctx-color" data-context-color="#ffcba3" style="background:var(--hl-orange)" aria-label="橙色高亮" data-i18n-aria-label="橙色高亮"></button>
   </span>
   <button type="button" class="ctx-action" data-context-act="dig" data-i18n-title="挖掘宝石" title="挖掘宝石" aria-label="挖掘宝石" data-i18n-aria-label="挖掘宝石"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10l4.5 6.5L12 20.5 2.5 10Z"/><path d="M2.5 10h19M7 3.5l2.5 6.5L12 20.5l2.5-10.5L17 3.5" opacity=".45"/></svg></button>
   <button type="button" class="ctx-action" data-context-act="info" data-i18n-title="经文信息" title="经文信息" aria-label="经文信息" data-i18n-aria-label="经文信息"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 5c3.1-1 5.9-.1 8.6 1.7v13.4c-2.7-1.8-5.5-2.7-8.6-1.7Z"/><path d="M20.6 5c-3.1-1-5.9-.1-8.6 1.7v13.4c2.7-1.8 5.5-2.7 8.6-1.7Z"/></svg></button>
@@ -1918,7 +1932,7 @@ else if (typeof exports === 'object'){
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.0.0';
+const APP_VERSION='3.1.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -2175,9 +2189,9 @@ Object.assign(I18N.ko,{"图书馆":"라이브러리","离线阅读":"오프라�
 Object.assign(I18N.en,{"打开阅读":"Read","查看目录":"View contents","正在读取诊断信息…":"Reading diagnostics…","读取诊断信息失败：":"Could not read diagnostics: ","点击任意记录直接回到上次阅读的文章和位置。":"Tap an entry to return to the article and position where you left off.","导入、备份、诊断和设置。":"Import, backup, diagnostics and settings.","今日经文、收藏和最近导入。":"Daily text, favourites and recent imports.","选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。":"Choose a version, book and chapter. Verse links from other publications also use the local Bible here.","点击阅读今天全文":"Read today’s full text"});
 Object.assign(I18N.ja,{"打开阅读":"読む","查看目录":"目次を見る","正在读取诊断信息…":"診断情報を読み込み中…","读取诊断信息失败：":"診断情報の読み込みに失敗：","点击任意记录直接回到上次阅读的文章和位置。":"記録をタップすると、前回読んだ記事と位置に戻ります。","导入、备份、诊断和设置。":"インポート、バックアップ、診断、設定。","今日经文、收藏和最近导入。":"今日の聖句、お気に入り、最近のインポート。","选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。":"翻訳・書・章を選択します。他の出版物の聖句リンクもここのローカル聖書を使います。","点击阅读今天全文":"今日の全文を読む"});
 Object.assign(I18N.ko,{"打开阅读":"읽기","查看目录":"목차 보기","正在读取诊断信息…":"진단 정보를 읽는 중…","读取诊断信息失败：":"진단 정보를 읽지 못했습니다: ","点击任意记录直接回到上次阅读的文章和位置。":"기록을 누르면 마지막으로 읽던 기사와 위치로 돌아갑니다.","导入、备份、诊断和设置。":"가져오기, 백업, 진단 및 설정.","今日经文、收藏和最近导入。":"오늘의 성구, 즐겨찾기, 최근 가져온 자료.","选择译本、经卷和章节；其他出版物中的经文链接也会使用这里的本地经文。":"번역판, 책, 장을 선택하십시오. 다른 출판물의 성구 링크도 여기의 로컬 성경을 사용합니다.","点击阅读今天全文":"오늘의 전체 본문 읽기"});
-Object.assign(I18N.en,{"主导航":"Main navigation","阅读器导航":"Reader navigation","内容操作":"Content actions","链接内容":"Linked content","黄色高亮":"Yellow highlight","绿色高亮":"Green highlight","蓝色高亮":"Blue highlight","粉色高亮":"Pink highlight","红色高亮":"Red highlight"});
-Object.assign(I18N.ja,{"主导航":"メインナビゲーション","阅读器导航":"リーダーナビゲーション","内容操作":"コンテンツ操作","链接内容":"リンク内容","黄色高亮":"黄色のハイライト","绿色高亮":"緑のハイライト","蓝色高亮":"青のハイライト","粉色高亮":"ピンクのハイライト","红色高亮":"赤のハイライト"});
-Object.assign(I18N.ko,{"主导航":"기본 탐색","阅读器导航":"리더 탐색","内容操作":"콘텐츠 작업","链接内容":"링크 내용","黄色高亮":"노랑 강조","绿色高亮":"초록 강조","蓝色高亮":"파랑 강조","粉色高亮":"분홍 강조","红色高亮":"빨강 강조"});
+Object.assign(I18N.en,{"主导航":"Main navigation","阅读器导航":"Reader navigation","内容操作":"Content actions","链接内容":"Linked content","黄色高亮":"Yellow highlight","绿色高亮":"Green highlight","蓝色高亮":"Blue highlight","粉色高亮":"Pink highlight","红色高亮":"Red highlight","橙色高亮":"Orange highlight","紫色高亮":"Purple highlight"});
+Object.assign(I18N.ja,{"主导航":"メインナビゲーション","阅读器导航":"リーダーナビゲーション","内容操作":"コンテンツ操作","链接内容":"リンク内容","黄色高亮":"黄色のハイライト","绿色高亮":"緑のハイライト","蓝色高亮":"青のハイライト","粉色高亮":"ピンクのハイライト","红色高亮":"赤のハイライト","橙色高亮":"オレンジのハイライト","紫色高亮":"紫のハイライト"});
+Object.assign(I18N.ko,{"主导航":"기본 탐색","阅读器导航":"리더 탐색","内容操作":"콘텐츠 작업","链接内容":"링크 내용","黄色高亮":"노랑 강조","绿色高亮":"초록 강조","蓝色高亮":"파랑 강조","粉色高亮":"분홍 강조","红色高亮":"빨강 강조","橙色高亮":"주황 강조","紫色高亮":"보라 강조"});
 Object.assign(I18N.en,{"上一节":"Previous section","下一节":"Next section","放大字号":"Larger text","缩小字号":"Smaller text"});
 Object.assign(I18N.ja,{"上一节":"前の節","下一节":"次の節","放大字号":"文字を大きく","缩小字号":"文字を小さく"});
 Object.assign(I18N.ko,{"上一节":"이전 절","下一节":"다음 절","放大字号":"글자 크게","缩小字号":"글자 작게"});
@@ -2863,8 +2877,14 @@ function shouldMigrateId(b){
   return old===legacyIdFor(b)&&old!==idFor(b);
 }
 function safeText(v){return String(v??'').replace(/[<>]/g,'')}
-const HL_COLORS=new Set(['#ffe066','#a8e6a3','#9cc9f5','#ff9c9c','#ffc17a','#d7a6ff','#d9d9d9','#ffe58a','#b7e4c7','#bcd9f2','#f4b6b6']);
-function safeHighlightColor(c){const v=String(c||'').toLowerCase();return HL_COLORS.has(v)?v:'#ffe066'}
+const HL_PALETTE=['#ffea8f','#bdf6ad','#b4d9ff','#edbdff','#ffadc6','#ffcba3'];
+const HL_DEFAULT_KEY='offlineLibraryHighlightColor';
+const HL_LEGACY_TO_PALETTE={'#ffe066':'#ffea8f','#ffe58a':'#ffea8f','#ffe892':'#ffea8f','#ffe66f':'#ffea8f','#a8e6a3':'#bdf6ad','#b7e4c7':'#bdf6ad','#bff2b3':'#bdf6ad','#a6f29a':'#bdf6ad','#9cc9f5':'#b4d9ff','#bcd9f2':'#b4d9ff','#b5d8ff':'#b4d9ff','#94cbff':'#b4d9ff','#d7a6ff':'#edbdff','#e8bcff':'#edbdff','#dfa6ff':'#edbdff','#ff9c9c':'#ffadc6','#f4b6b6':'#ffadc6','#ffb1c6':'#ffadc6','#ff9fba':'#ffadc6','#ffc17a':'#ffcba3','#ffcfa8':'#ffcba3','#ffc08c':'#ffcba3'};
+const HL_COLORS=new Set([...HL_PALETTE,'#d9d9d9',...Object.keys(HL_LEGACY_TO_PALETTE)]);
+function safeHighlightColor(c){const v=String(c||'').toLowerCase();if(HL_LEGACY_TO_PALETTE[v])return HL_LEGACY_TO_PALETTE[v];return HL_COLORS.has(v)?v:HL_PALETTE[0]}
+function getDefaultHighlightColor(){try{const v=safeHighlightColor(localStorage.getItem(HL_DEFAULT_KEY)||'');if(v!=='#d9d9d9')return v}catch(e){}return HL_PALETTE[0]}
+function hasDefaultHighlightColor(){try{const v=String(localStorage.getItem(HL_DEFAULT_KEY)||'').toLowerCase();return !!v&&v!=='#d9d9d9'&&HL_COLORS.has(v)}catch(e){return false}}
+function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}return v}
 function cleanInlineHtml(raw){try{return cleanHtml(String(raw||''),{}).body}catch(e){return safeText(raw)}}
 // ---- optional application lock / vault ------------------------------------
 function lockMeta(){try{const v=JSON.parse(localStorage.getItem(LOCK_META_KEY)||'null');return v&&v.version===1?v:null}catch(e){return null}}
@@ -6314,17 +6334,17 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   if(recent.length){
     recentPanel.classList.add('collapsible-panel');
     const scroll=document.createElement('div');scroll.className='recent-scroll';
-    const build=()=>{
-      if(scroll.dataset.built)return;
-      const grid=document.createElement('div');grid.className='grid';
-      recent.forEach(b=>grid.appendChild(makeBookCard(b)));
-      scroll.appendChild(grid);scroll.dataset.built='1';
+    const grid=document.createElement('div');grid.className='grid';scroll.appendChild(grid);
+    const build=limit=>{
+      const target=Math.min(Number(limit)||recent.length,recent.length);
+      for(let i=grid.children.length;i<target;i++)grid.appendChild(makeBookCard(recent[i]));
     };
+    build(2);
     recentPanel.appendChild(scroll);
     const head=recentPanel.querySelector('.section-panel-head');
     if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
-      toggle.onclick=e=>{e.stopPropagation();toggleHomePanel(recentPanel,toggle,'recent',build)};
-      head.onclick=()=>toggleHomePanel(recentPanel,toggle,'recent',build);
+      toggle.onclick=e=>{e.stopPropagation();toggleHomePanel(recentPanel,toggle,'recent',()=>build())};
+      head.onclick=()=>toggleHomePanel(recentPanel,toggle,'recent',()=>build());
       head.appendChild(toggle);}
   }
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
@@ -8325,7 +8345,12 @@ function bibleRangeTitle(data,range){
 }
 
 const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
-let hlToolbarTimer=null,hlOutlineEls=[],annotationState=null;
+let hlToolbarTimer=null,hlOutlineEls=[],annotationState=null,selectionGestureActive=false;
+document.addEventListener('pointerdown',()=>{selectionGestureActive=true},true);
+document.addEventListener('pointerup',()=>{selectionGestureActive=false},true);
+document.addEventListener('pointercancel',()=>{selectionGestureActive=false},true);
+document.addEventListener('touchstart',()=>{selectionGestureActive=true},{capture:true,passive:true});
+document.addEventListener('touchend',()=>{selectionGestureActive=false},{capture:true,passive:true});
 let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
 let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null,readerSearchScope='all';
@@ -8519,7 +8544,7 @@ async function applyBlockNotesForDoc(bookId,docId){
 async function openVerseNote(noteId){
   const note=await getOne('notes',noteId);if(!note)return;
   hideVerseActions();
-  const h={id:'verse-note-'+note.id,bookId:note.bookId,docId:note.docId,seriesKey:note.seriesKey||seriesKeyFor(currentBook),mepsDocId:note.mepsDocId||'',pid:note.pid||'',quote:note.title||'',color:'#ffe066',noteId:note.id};
+  const h={id:'verse-note-'+note.id,bookId:note.bookId,docId:note.docId,seriesKey:note.seriesKey||seriesKeyFor(currentBook),mepsDocId:note.mepsDocId||'',pid:note.pid||'',quote:note.title||'',color:getDefaultHighlightColor(),noteId:note.id};
   const data=note.kind==='verse'
     ?{kind:'verse',verseId:String(note.verseId||''),bibleBook:note.bibleBook,bibleChapter:note.bibleChapter}
     :{kind:note.kind||'paragraph',pid:note.pid||''};
@@ -9326,11 +9351,12 @@ function showContextActions(state,rect){
     for(const el of verseActionTargets)if(el&&el.classList)el.classList.add('verse-action-active');
   }else if(state.kind==='highlight'){
     showHighlightOutline(state.highlightId);
-    bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.toggle('active',String(b.getAttribute('data-context-color')).toLowerCase()===String(state.color||'').toLowerCase()));
   }else if(state.kind==='block'){
     blockActionState=state;blockActionTarget=state.el;
     if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.add('block-action-active');
   }
+  const activeColor=state.kind==='highlight'?safeHighlightColor(state.color):state.kind==='selection'?getDefaultHighlightColor():'';
+  if(activeColor)bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.toggle('active',String(b.getAttribute('data-context-color')).toLowerCase()===activeColor));
   const infoBtn=bar.querySelector('[data-context-act="info"]');
   if(infoBtn){
     const key=state.kind==='block'?'段落信息':'经文信息';
@@ -9346,6 +9372,11 @@ function scheduleHighlightToolbar(e){
   if(Date.now()<contextBarGuardUntil)return;
   if(e&&e.target&&e.target.closest&&e.target.closest('#contextActions'))return;
   if(hlToolbarTimer)clearTimeout(hlToolbarTimer);
+  const auto=hasDefaultHighlightColor();
+  const ended=!!(e&&/^(mouseup|touchend|pointerup|pointercancel)$/.test(String(e.type||'')));
+  // While a finger/mouse is still down the range is still growing. Do not
+  // auto-colour a partial selection; wait for the gesture to finish.
+  if(auto&&selectionGestureActive&&!ended)return;
   hlToolbarTimer=setTimeout(()=>{
     if(Date.now()<contextBarGuardUntil)return;
     const sel=window.getSelection();
@@ -9357,15 +9388,22 @@ function scheduleHighlightToolbar(e){
     if(!$('article').contains(range.commonAncestorContainer)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const p=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;
     if(p&&p.closest&&p.closest('.hl')){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
+    const content=hlRoot();
+    const existing=content?[...content.querySelectorAll('.hl')]:[];
+    let overlaps=false;try{overlaps=existing.some(el=>range.intersectsNode(el))}catch(_e){}
+    if(overlaps){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const rect=range.getBoundingClientRect();if(!rect||(!rect.width&&!rect.height)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
+    // Once the reader has a default colour, selecting text applies it
+    // immediately. The colour icon stays collapsed for changing it later.
+    if(hasDefaultHighlightColor()){createHighlightFromRange(range,getDefaultHighlightColor()).catch(()=>{});return}
     showContextActions({kind:'selection',range:range.cloneRange()},rect);
-  },80);
+  },ended?200:(auto?1200:80));
 }
 async function showHighlightActions(el,id){
   if(!el||!id)return;
   let h=null;try{h=await getOne('highlights',id)}catch(e){}
   if(!h)return;
-  showContextActions({kind:'highlight',highlightId:String(id),color:h.color||''},el.getBoundingClientRect());
+  showContextActions({kind:'highlight',highlightId:String(id),color:safeHighlightColor(h.color)},el.getBoundingClientRect());
 }
 async function updateHighlightColor(id,color){
   const h=await getOne('highlights',id);if(!h)return;
@@ -9397,7 +9435,7 @@ async function createHighlightFromRange(range,color){
   const first=segments[0],last=segments[segments.length-1];
   const quote=segments.map(s=>s.quote).join(' ').replace(/\s+/g,' ').trim();
   if(!quote)return;
-  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||'#ffe066',noteId:null,createdAt:Date.now()};
+  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||getDefaultHighlightColor(),noteId:null,createdAt:Date.now()};
   if(segments.length>1)h.segments=segments;
   try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
   for(const run of runs)wrapTextRun(run,h.id,h.color);
@@ -10290,7 +10328,7 @@ async function doBlockAction(act){
     if(!quote)return;
     const d=currentBook&&currentBook.docs[currentIndex];if(!d)return;
     const pid=block.getAttribute('data-pid')||'',blockIndex=hlBlocks(hlRoot()).indexOf(block);
-    const h={id:'block-note-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid,blockIndex,quote:quote.slice(0,600),color:'#ffe066',noteId:null,createdAt:Date.now()};
+    const h={id:'block-note-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid,blockIndex,quote:quote.slice(0,600),color:getDefaultHighlightColor(),noteId:null,createdAt:Date.now()};
     const note={id:noteIdForNew(),title:quote.slice(0,40)||t('段落笔记'),text:'',tagIds:[],bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid,blockIndex,kind:'paragraph',createdAt:Date.now(),updatedAt:Date.now()};
     await openAnnotationEditor(h,note,true,{virtual:true,data:{kind:'paragraph',pid}});
   }
@@ -10585,7 +10623,7 @@ async function doVerseAction(act){
   if(act==='note'){
     const label=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.label||''}`.trim();
     const quote=verseTextForCopy(ctx.el);
-    const h={id:'verse-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(ctx.d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(ctx.d.mepsId||''),pid:'',quote,color:'#ffe066',noteId:null,createdAt:Date.now()};
+    const h={id:'verse-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(ctx.d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(ctx.d.mepsId||''),pid:'',quote,color:getDefaultHighlightColor(),noteId:null,createdAt:Date.now()};
     const note={id:noteIdForNew(),title:label,text:'',tagIds:[],bookId:String(currentBook.id),docId:String(ctx.d.id),verseId:String(ctx.verseNum),bibleBook:ctx.bookNum,bibleChapter:ctx.chapter,kind:'verse',createdAt:Date.now(),updatedAt:Date.now()};
     await openAnnotationEditor(h,note,true,{virtual:true,data:{kind:'verse',verseId:String(ctx.verseNum),bibleBook:ctx.bookNum,bibleChapter:ctx.chapter}});return;
   }
@@ -10674,6 +10712,7 @@ $('contextActions').querySelectorAll('[data-context-color]').forEach(btn=>btn.on
   e.stopPropagation();
   const state=contextActionState;if(!state)return;
   const color=btn.getAttribute('data-context-color');
+  setDefaultHighlightColor(color);
   if(state.kind==='selection'){
     const range=currentArticleSelectionRange(state.range);hideContextActions();if(range)createHighlightFromRange(range,color);
   }else if(state.kind==='highlight'){
@@ -10721,7 +10760,7 @@ $('contextActions').querySelectorAll('[data-context-act]').forEach(btn=>btn.oncl
     }
     if(state.kind==='selection'){
       const range=currentArticleSelectionRange(state.range);hideContextActions();
-      const h=await createHighlightFromRange(range,'#ffe066');if(h)await openHighlightNote(h.id);
+      const h=await createHighlightFromRange(range,getDefaultHighlightColor());if(h)await openHighlightNote(h.id);
     }
   }
 });
@@ -11574,8 +11613,8 @@ const JWL_MAX_MEMBERS=12000;
 const JWL_SCHEMA_MIN=14;
 const JWL_SCHEMA_MAX=16;
 const JWL_REQUIRED_TABLES=['Note','Location','UserMark','BlockRange','Tag','TagMap'];
-const JWL_COLOR_TO_INDEX={'#d9d9d9':0,'#ffe066':1,'#a8e6a3':2,'#9cc9f5':3,'#ff9c9c':4,'#ffc17a':5,'#d7a6ff':6,'#ffe58a':1,'#b7e4c7':2,'#bcd9f2':3,'#f4b6b6':4};
-const JWL_INDEX_TO_COLOR={0:'#d9d9d9',1:'#ffe066',2:'#a8e6a3',3:'#9cc9f5',4:'#ff9c9c',5:'#ffc17a',6:'#d7a6ff'};
+const JWL_COLOR_TO_INDEX={'#d9d9d9':0,'#ffea8f':1,'#bdf6ad':2,'#b4d9ff':3,'#ffadc6':4,'#ffcba3':5,'#edbdff':6,'#ffe66f':1,'#a6f29a':2,'#94cbff':3,'#ff9fba':4,'#ffc08c':5,'#dfa6ff':6,'#ffe892':1,'#bff2b3':2,'#b5d8ff':3,'#ffb1c6':4,'#ffcfa8':5,'#e8bcff':6,'#ffe066':1,'#a8e6a3':2,'#9cc9f5':3,'#ff9c9c':4,'#ffc17a':5,'#d7a6ff':6,'#ffe58a':1,'#b7e4c7':2,'#bcd9f2':3,'#f4b6b6':4};
+const JWL_INDEX_TO_COLOR={0:'#d9d9d9',1:'#ffea8f',2:'#bdf6ad',3:'#b4d9ff',4:'#ffadc6',5:'#ffcba3',6:'#edbdff'};
 
 function jwlHex(u8){
   let s='';
@@ -11622,7 +11661,7 @@ function jwlDateInBaseStyle(baseValue,ms){
 }
 function jwlCleanText(v){return String(v??'').replace(/\r\n?/g,'\n').trim()}
 function jwlTextKey(v){return jwlCleanText(v).toLowerCase().replace(/\s+/g,' ')}
-function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffe066'}
+function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffea8f'}
 function jwlColorIndex(color){return JWL_COLOR_TO_INDEX[String(color||'').toLowerCase()]||1}
 
 // The official database numbers word tokens, not whitespace-separated chunks:
@@ -13306,6 +13345,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.1.0 · 高亮颜色更亮更柔和/记住上次颜色',
   '3.0.0 · 官方笔记导入导出/自动日夜主题',
   '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',
   '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',

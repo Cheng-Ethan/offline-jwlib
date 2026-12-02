@@ -1,5 +1,10 @@
 const HL_SELECTOR='[data-pid],p,h1,h2,h3,h4,li,blockquote,.bible-verse';
-let hlToolbarTimer=null,hlOutlineEls=[],annotationState=null;
+let hlToolbarTimer=null,hlOutlineEls=[],annotationState=null,selectionGestureActive=false;
+document.addEventListener('pointerdown',()=>{selectionGestureActive=true},true);
+document.addEventListener('pointerup',()=>{selectionGestureActive=false},true);
+document.addEventListener('pointercancel',()=>{selectionGestureActive=false},true);
+document.addEventListener('touchstart',()=>{selectionGestureActive=true},{capture:true,passive:true});
+document.addEventListener('touchend',()=>{selectionGestureActive=false},{capture:true,passive:true});
 let contextActionState=null,verseActionState=null,verseActionTarget=null,verseActionTargets=[],blockActionState=null,blockActionTarget=null,contextToolbarRect=null,contextBarGuardUntil=0;
 let readerSearchRunId=0,readerSearchTimer=null;
 let readerSearchBook=null,readerSearchKind='publications',readerSearchTab='library',readerSearchReturn=null,readerSearchScope='all';
@@ -193,7 +198,7 @@ async function applyBlockNotesForDoc(bookId,docId){
 async function openVerseNote(noteId){
   const note=await getOne('notes',noteId);if(!note)return;
   hideVerseActions();
-  const h={id:'verse-note-'+note.id,bookId:note.bookId,docId:note.docId,seriesKey:note.seriesKey||seriesKeyFor(currentBook),mepsDocId:note.mepsDocId||'',pid:note.pid||'',quote:note.title||'',color:'#ffe066',noteId:note.id};
+  const h={id:'verse-note-'+note.id,bookId:note.bookId,docId:note.docId,seriesKey:note.seriesKey||seriesKeyFor(currentBook),mepsDocId:note.mepsDocId||'',pid:note.pid||'',quote:note.title||'',color:getDefaultHighlightColor(),noteId:note.id};
   const data=note.kind==='verse'
     ?{kind:'verse',verseId:String(note.verseId||''),bibleBook:note.bibleBook,bibleChapter:note.bibleChapter}
     :{kind:note.kind||'paragraph',pid:note.pid||''};
@@ -1000,11 +1005,12 @@ function showContextActions(state,rect){
     for(const el of verseActionTargets)if(el&&el.classList)el.classList.add('verse-action-active');
   }else if(state.kind==='highlight'){
     showHighlightOutline(state.highlightId);
-    bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.toggle('active',String(b.getAttribute('data-context-color')).toLowerCase()===String(state.color||'').toLowerCase()));
   }else if(state.kind==='block'){
     blockActionState=state;blockActionTarget=state.el;
     if(blockActionTarget&&blockActionTarget.classList)blockActionTarget.classList.add('block-action-active');
   }
+  const activeColor=state.kind==='highlight'?safeHighlightColor(state.color):state.kind==='selection'?getDefaultHighlightColor():'';
+  if(activeColor)bar.querySelectorAll('[data-context-color]').forEach(b=>b.classList.toggle('active',String(b.getAttribute('data-context-color')).toLowerCase()===activeColor));
   const infoBtn=bar.querySelector('[data-context-act="info"]');
   if(infoBtn){
     const key=state.kind==='block'?'段落信息':'经文信息';
@@ -1020,6 +1026,11 @@ function scheduleHighlightToolbar(e){
   if(Date.now()<contextBarGuardUntil)return;
   if(e&&e.target&&e.target.closest&&e.target.closest('#contextActions'))return;
   if(hlToolbarTimer)clearTimeout(hlToolbarTimer);
+  const auto=hasDefaultHighlightColor();
+  const ended=!!(e&&/^(mouseup|touchend|pointerup|pointercancel)$/.test(String(e.type||'')));
+  // While a finger/mouse is still down the range is still growing. Do not
+  // auto-colour a partial selection; wait for the gesture to finish.
+  if(auto&&selectionGestureActive&&!ended)return;
   hlToolbarTimer=setTimeout(()=>{
     if(Date.now()<contextBarGuardUntil)return;
     const sel=window.getSelection();
@@ -1031,15 +1042,22 @@ function scheduleHighlightToolbar(e){
     if(!$('article').contains(range.commonAncestorContainer)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const p=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;
     if(p&&p.closest&&p.closest('.hl')){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
+    const content=hlRoot();
+    const existing=content?[...content.querySelectorAll('.hl')]:[];
+    let overlaps=false;try{overlaps=existing.some(el=>range.intersectsNode(el))}catch(_e){}
+    if(overlaps){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const rect=range.getBoundingClientRect();if(!rect||(!rect.width&&!rect.height)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
+    // Once the reader has a default colour, selecting text applies it
+    // immediately. The colour icon stays collapsed for changing it later.
+    if(hasDefaultHighlightColor()){createHighlightFromRange(range,getDefaultHighlightColor()).catch(()=>{});return}
     showContextActions({kind:'selection',range:range.cloneRange()},rect);
-  },80);
+  },ended?200:(auto?1200:80));
 }
 async function showHighlightActions(el,id){
   if(!el||!id)return;
   let h=null;try{h=await getOne('highlights',id)}catch(e){}
   if(!h)return;
-  showContextActions({kind:'highlight',highlightId:String(id),color:h.color||''},el.getBoundingClientRect());
+  showContextActions({kind:'highlight',highlightId:String(id),color:safeHighlightColor(h.color)},el.getBoundingClientRect());
 }
 async function updateHighlightColor(id,color){
   const h=await getOne('highlights',id);if(!h)return;
@@ -1071,7 +1089,7 @@ async function createHighlightFromRange(range,color){
   const first=segments[0],last=segments[segments.length-1];
   const quote=segments.map(s=>s.quote).join(' ').replace(/\s+/g,' ').trim();
   if(!quote)return;
-  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||'#ffe066',noteId:null,createdAt:Date.now()};
+  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||getDefaultHighlightColor(),noteId:null,createdAt:Date.now()};
   if(segments.length>1)h.segments=segments;
   try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
   for(const run of runs)wrapTextRun(run,h.id,h.color);
