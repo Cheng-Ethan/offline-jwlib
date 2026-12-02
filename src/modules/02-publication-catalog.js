@@ -1456,13 +1456,54 @@ function openNoteEditor(note){
   // position would push the tag footer underneath the fixed bottom navigation.
   try{window.scrollTo(0,0)}catch(e){}
 }
+function renderStudyPlaylists(playlists){
+  if(!playlists||!playlists.length)return null;
+  const panel=sectionPanel('播放列表',`${playlists.length} ${t('个')}`);
+  const wrap=document.createElement('div');wrap.className='playlist-list';
+  playlists.forEach(pl=>{
+    const card=document.createElement('div');card.className='playlist-card';
+    const head=document.createElement('button');head.type='button';head.className='playlist-head';
+    const name=document.createElement('strong');name.textContent=pl.title||t('播放列表');
+    let items=[];try{items=JSON.parse(pl.text||'[]')}catch(e){}
+    const count=document.createElement('small');count.textContent=`${items.length} ${t('个条目')}`;
+    head.append(name,count);
+    const body=document.createElement('div');body.className='playlist-items';body.hidden=true;
+    items.forEach(item=>{
+      const row=document.createElement('div');row.className='playlist-item';
+      const label=document.createElement('strong');label.textContent=item.label||t('未命名条目');
+      const meta=document.createElement('small');
+      const loc=(item.locations&&item.locations[0])||null;
+      const kind=loc?([0,1].includes(Number(loc.majorType))?t('音频'):[2,3].includes(Number(loc.majorType))?t('视频'):t('媒体')):t('媒体');
+      const parts=[kind];
+      if(loc){
+        if(loc.KeySymbol)parts.push(String(loc.KeySymbol));
+        if(loc.DocumentId)parts.push(`${t('文档')} ${loc.DocumentId}`);
+        if(loc.BookNumber)parts.push(`${t('书卷')} ${loc.BookNumber}:${loc.ChapterNumber||''}`);
+        if(loc.Track)parts.push(`${t('轨道')} ${loc.Track}`);
+      }else if(item.media&&item.media[0]){
+        parts.push(item.media[0].originalFilename||t('媒体'));
+      }else parts.push(t('文件未导入'));
+      const markers=Array.isArray(item.markers)?item.markers: [];
+      const verses=markers.reduce((n,m)=>n+(m.verses?m.verses.length:0),0);
+      if(verses)parts.push(`${t('经文')} ${verses}`);
+      meta.textContent=parts.join(' · ');
+      row.append(label,meta);body.appendChild(row);
+    });
+    if(!items.length){const empty=document.createElement('div');empty.className='section-empty';empty.textContent=t('这个播放列表还没有条目。');body.appendChild(empty)}
+    head.onclick=()=>{body.hidden=!body.hidden};
+    card.append(head,body);wrap.appendChild(card);
+  });
+  const hint=document.createElement('p');hint.className='sub playlist-hint';hint.textContent=t('媒体文件尚未导入；播放列表和关联位置已保留。');
+  panel.append(wrap,hint);return panel;
+}
 async function renderStudy(books){
   studyState.books=books;
   try{$('libraryTitle').textContent=t('个人研读');$('librarySubtitle').textContent=''}catch(e){}
   const dash=$('sectionDashboard');dash.innerHTML='';
   const [tags,notes]=await Promise.all([allTags(),allNotesCached()]);
   studyState.tags=tags||[];
-  studyState.notes=(notes||[]).filter(n=>n.kind!=='answer'&&!n.jwlInputField);
+  const playlists=(notes||[]).filter(n=>n.kind==='jwlPlaylist');
+  studyState.notes=(notes||[]).filter(n=>n.kind!=='answer'&&!n.jwlInputField&&n.kind!=='jwlPlaylist');
   const shell=document.createElement('section');shell.className='study-shell';
   const toolbar=document.createElement('div');toolbar.className='study-toolbar';
   const search=document.createElement('input');search.className='search study-search';search.placeholder=t('搜索标题、正文或标签');search.value=studyState.query||'';
@@ -1471,7 +1512,10 @@ async function renderStudy(books){
   toolbar.append(search,add);
   const tagbar=document.createElement('div');tagbar.className='study-tagbar';tagbar.id='studyTagBar';
   const list=document.createElement('div');list.className='study-note-list';list.id='studyNoteList';
-  shell.append(toolbar,tagbar,list);dash.appendChild(shell);
+  shell.append(toolbar,tagbar,list);
+  const playlistPanel=renderStudyPlaylists(playlists);
+  if(playlistPanel)shell.insertBefore(playlistPanel,tagbar);
+  dash.appendChild(shell);
   renderStudyTagBar(tagbar);
   renderStudyNotes();
 }

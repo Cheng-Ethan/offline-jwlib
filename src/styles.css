@@ -1097,3 +1097,16 @@ html[data-theme="dark"] .vv-box{background:var(--paper);color:var(--ink)}
 /* Imported official notes keep a small source chip in the study list. */
 .note-source{display:inline-flex;align-items:center;margin-top:6px;padding:1px 8px;border-radius:var(--radius-pill);background:var(--green2);color:var(--green);font-size:var(--text-2xs);font-weight:650;line-height:1.6;max-width:100%}
 html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--muted)}
+
+/* Read-only official playlists: media is not imported yet, but names and
+   item/location relations are shown and kept for the media milestone. */
+.playlist-list{display:flex;flex-direction:column;gap:8px}
+.playlist-card{border:1px solid var(--line);border-radius:var(--radius-md);background:var(--paper);overflow:hidden}
+.playlist-head{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;background:transparent;color:var(--ink);text-align:left;font-size:var(--text-sm)}
+.playlist-head small{color:var(--muted);font-size:var(--text-2xs);white-space:nowrap}
+.playlist-items{border-top:1px solid var(--line);padding:3px 13px 8px}
+.playlist-item{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-bottom:1px solid var(--line)}
+.playlist-item:last-child{border-bottom:0}
+.playlist-item strong{font-size:var(--text-sm);line-height:1.4}
+.playlist-item small{color:var(--muted);font-size:var(--text-2xs);line-height:1.5}
+.playlist-hint{margin:8px 0 0;font-size:var(--text-2xs)}

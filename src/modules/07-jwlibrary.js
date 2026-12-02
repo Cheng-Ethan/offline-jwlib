@@ -557,11 +557,47 @@ async function jwlReadPackage(file,onProgress){
       if(!rangesByMark.has(id))rangesByMark.set(id,[]);
       rangesByMark.get(id).push(r);
     }
-    let bookmarks=[],inputFields=[],playlistItems=[];
+    let bookmarks=[],inputFields=[],playlistItems=[],playlistLocationMap=[],playlistMarkers=[],playlistMarkerBibleVerseMap=[],playlistMarkerParagraphMap=[],playlistIndependentMediaMap=[],independentMedia=[];
     if(info.tables.has('Bookmark'))bookmarks=jwlRows(db,'Bookmark');
     if(info.tables.has('InputField'))inputFields=jwlRows(db,'InputField');
     if(info.tables.has('PlaylistItem'))playlistItems=jwlRows(db,'PlaylistItem');
-    return {archive,info,locations,locById,tags,tagById,tagMaps,notes,userMarks,markById,rangesByMark,bookmarks,inputFields,playlistItems};
+    if(info.tables.has('PlaylistItemLocationMap'))playlistLocationMap=jwlRows(db,'PlaylistItemLocationMap');
+    if(info.tables.has('PlaylistItemMarker'))playlistMarkers=jwlRows(db,'PlaylistItemMarker');
+    if(info.tables.has('PlaylistItemMarkerBibleVerseMap'))playlistMarkerBibleVerseMap=jwlRows(db,'PlaylistItemMarkerBibleVerseMap');
+    if(info.tables.has('PlaylistItemMarkerParagraphMap'))playlistMarkerParagraphMap=jwlRows(db,'PlaylistItemMarkerParagraphMap');
+    if(info.tables.has('PlaylistItemIndependentMediaMap'))playlistIndependentMediaMap=jwlRows(db,'PlaylistItemIndependentMediaMap');
+    if(info.tables.has('IndependentMedia'))independentMedia=jwlRows(db,'IndependentMedia');
+    const itemById=new Map(playlistItems.map(x=>[Number(x.PlaylistItemId),x]));
+    const mediaById=new Map(independentMedia.map(x=>[Number(x.IndependentMediaId),x]));
+    const tagsByPlaylist=new Map();
+    for(const tm of tagMaps){
+      if(tm.PlaylistItemId===null||tm.PlaylistItemId===undefined)continue;
+      const id=Number(tm.TagId);if(!tagsByPlaylist.has(id))tagsByPlaylist.set(id,new Set());tagsByPlaylist.get(id).add(Number(tm.PlaylistItemId));
+    }
+    const playlists=tags.filter(tg=>Number(tg.Type)===2).map(tg=>{
+      const ids=[...(tagsByPlaylist.get(Number(tg.TagId))||[])].sort((a,b)=>a-b);
+      return {
+        tagId:Number(tg.TagId),name:jwlCleanText(tg.Name),
+        items:ids.map(id=>{
+          const item=itemById.get(id)||{};
+          const locations=playlistLocationMap.filter(m=>Number(m.PlaylistItemId)===id).map(m=>{
+            const loc=locById.get(Number(m.LocationId))||{};
+            return {locationId:Number(m.LocationId),majorType:Number(m.MajorMultimediaType||0),duration:Number(m.BaseDurationTicks||0),KeySymbol:loc.KeySymbol||'',DocumentId:loc.DocumentId??null,Track:loc.Track??null,Type:Number(loc.Type||0),BookNumber:loc.BookNumber??null,ChapterNumber:loc.ChapterNumber??null,IssueTagNumber:Number(loc.IssueTagNumber||0),MepsLanguage:loc.MepsLanguage??null};
+          });
+          const media=playlistIndependentMediaMap.filter(m=>Number(m.PlaylistItemId)===id).map(m=>{
+            const md=mediaById.get(Number(m.IndependentMediaId))||{};
+            return {duration:Number(m.DurationTicks||0),originalFilename:String(md.OriginalFilename||''),filePath:String(md.FilePath||''),mimeType:String(md.MimeType||''),hash:String(md.Hash||'')};
+          });
+          const markers=playlistMarkers.filter(m=>Number(m.PlaylistItemId)===id).map(m=>({
+            id:Number(m.PlaylistItemMarkerId),label:String(m.Label||''),start:Number(m.StartTimeTicks||0),duration:Number(m.DurationTicks||0),
+            verses:playlistMarkerBibleVerseMap.filter(v=>Number(v.PlaylistItemMarkerId)===Number(m.PlaylistItemMarkerId)).map(v=>Number(v.VerseId)),
+            paragraphs:playlistMarkerParagraphMap.filter(p=>Number(p.PlaylistItemMarkerId)===Number(m.PlaylistItemMarkerId)).map(p=>({documentId:Number(p.MepsDocumentId||0),paragraph:Number(p.ParagraphIndex||0),marker:Number(p.MarkerIndexWithinParagraph||0)}))
+          }));
+          return {id,label:String(item.Label||''),accuracy:Number(item.Accuracy||0),endAction:Number(item.EndAction||0),thumbnail:String(item.ThumbnailFilePath||''),startTrim:item.StartTrimOffsetTicks??null,endTrim:item.EndTrimOffsetTicks??null,locations,media,markers};
+        })
+      };
+    });
+    return {archive,info,locations,locById,tags,tagById,tagMaps,notes,userMarks,markById,rangesByMark,bookmarks,inputFields,playlistItems,playlists};
   }finally{try{db.close()}catch(e){}}
 }
 
@@ -602,7 +638,7 @@ async function jwlImportFile(file,onProgress,commit){
     tagIdByName.set(key,id);createdTags++;
   }
   const ctx={books,docByMeps:new Map(),bookFull:new Map()};
-  const report={added:0,updated:0,reused:0,skipped:0,highlights:0,unmatchedNotes:0,unmatchedHighlights:0,tags:tagNames.length,createdTags,bookmarks:0,inputFields:0,emptyInputFields:0,officialPlaylists:pkg.tags.filter(tg=>Number(tg.Type)===2).length,officialPlaylistItems:pkg.playlistItems.length,officialBookmarks:pkg.bookmarks.length,warnings:[],schemaVersion:pkg.info.version};
+  const report={added:0,updated:0,reused:0,skipped:0,highlights:0,unmatchedNotes:0,unmatchedHighlights:0,tags:tagNames.length,createdTags,bookmarks:0,inputFields:0,emptyInputFields:0,officialPlaylists:pkg.tags.filter(tg=>Number(tg.Type)===2).length,officialPlaylistItems:pkg.playlistItems.length,officialBookmarks:pkg.bookmarks.length,playlistsImported:0,warnings:[],schemaVersion:pkg.info.version};
   const appNoteForMark=new Map();
   const saveNote=async(note)=>{if(commit)await saveOne('notes',note);return note};
 
@@ -750,12 +786,19 @@ async function jwlImportFile(file,onProgress,commit){
   }
 
   if(commit){
+    for(const pl of pkg.playlists){
+      const id='jwl-playlist:'+pl.tagId;
+      try{
+        await saveOne('notes',{id,kind:'jwlPlaylist',title:pl.name,text:JSON.stringify(pl.items),tagIds:[],jwlPlaylistId:pl.tagId,jwlSource:'official',createdAt:Date.now(),updatedAt:Date.now()});
+        report.playlistsImported++;
+      }catch(e){}
+    }
     let sourceHash='';
     try{sourceHash=jwlHex((await sha256Digest(pkg.archive.dbBytes)).subarray(0,8))}catch(e){}
     try{
       await saveOne('system',{
         id:'jwlImport:'+sourceHash,kind:'jwlImport',at:Date.now(),schemaVersion:report.schemaVersion,
-        counts:{added:report.added,updated:report.updated,reused:report.reused,highlights:report.highlights,unmatchedNotes:report.unmatchedNotes,unmatchedHighlights:report.unmatchedHighlights,inputFields:report.inputFields,emptyInputFields:report.emptyInputFields,officialPlaylists:report.officialPlaylists,officialPlaylistItems:report.officialPlaylistItems,officialBookmarks:report.officialBookmarks}
+        counts:{added:report.added,updated:report.updated,reused:report.reused,highlights:report.highlights,unmatchedNotes:report.unmatchedNotes,unmatchedHighlights:report.unmatchedHighlights,inputFields:report.inputFields,emptyInputFields:report.emptyInputFields,officialPlaylists:report.officialPlaylists,officialPlaylistItems:report.officialPlaylistItems,officialBookmarks:report.officialBookmarks,playlistsImported:report.playlistsImported}
       });
     }catch(e){}
   }
@@ -885,6 +928,7 @@ async function jwlExportToBase(file,opts,onProgress){
       const exportedNotes=new Set();
       for(const note of notes){
         if(!wantNotes)break;
+        if(note.kind==='jwlPlaylist')continue;
         // Answers typed in this app are official InputField values too. Write
         // them into the publication's answer box when its document is known.
         if(note.kind==='answer'&&wantInputFields&&note.fieldKey){
@@ -1168,5 +1212,14 @@ Object.assign(I18N.ko,{
   '文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'파일 선택기가 더 이상 확장자로 거르지 않습니다. 선택한 파일이 유효한 공식 백업 ZIP인지 확인합니다. userData.db-wal이 포함된 폴더 압축은 지원하지 않습니다. 내보낸 파일은 공식 일반 텍스트 형식이며 이 앱의 잠금으로 보호되지 않습니다.',
   '选择底稿并导出':'기준 선택 후 내보내기','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'기준 백업의 노트, 형광펜, 책갈피, 연구 답변을 지웁니다. 복원하면 기기의 다른 노트가 사라지고 이 파일로 되돌릴 수 없습니다. 계속할까요?','继续导出':'그대로 내보내기',
   '官方 · 研读答案':'공식 · 연구 답변','官方 · 未匹配原文':'공식 · 원문 없음','官方 · 媒体':'공식 · 미디어','官方 · 出版物':'공식 · 출판물','官方 · 经文':'공식 · 성구','官方 · 段落':'공식 · 단락','官方 · 独立':'공식 · 독립'
+});
+Object.assign(I18N.en,{
+  '播放列表':'Playlists','个':'items','个条目':'items','未命名条目':'Untitled item','媒体':'Media','音频':'Audio','视频':'Video','文档':'Document','书卷':'Book','轨道':'Track','文件未导入':'File not imported','经文':'Verses','这个播放列表还没有条目。':'This playlist has no items yet.','媒体文件尚未导入；播放列表和关联位置已保留。':'Media files are not imported yet; the playlist and its location links are kept.'
+});
+Object.assign(I18N.ja,{
+  '播放列表':'プレイリスト','个':'件','个条目':'件','未命名条目':'無題の項目','媒体':'メディア','音频':'音声','视频':'動画','文档':'文書','书卷':'書','轨道':'トラック','文件未导入':'ファイル未読み込み','经文':'聖句','这个播放列表还没有条目。':'このプレイリストにはまだ項目がありません。','媒体文件尚未导入；播放列表和关联位置已保留。':'メディアファイルはまだ読み込まれていません。プレイリストと関連位置は保存されています。'
+});
+Object.assign(I18N.ko,{
+  '播放列表':'재생목록','个':'개','个条目':'개 항목','未命名条目':'제목 없는 항목','媒体':'미디어','音频':'오디오','视频':'동영상','文档':'문서','书卷':'책','轨道':'트랙','文件未导入':'파일을 가져오지 않음','经文':'성구','这个播放列表还没有条目。':'이 재생목록에는 아직 항목이 없습니다.','媒体文件尚未导入；播放列表和关联位置已保留。':'미디어 파일은 아직 가져오지 않았습니다. 재생목록과 연결 위치는 보존됩니다.'
 });
 try{window.__offlineLibrarySync={jwlWordSpans,jwlTokenRange,jwlTokensToRange,jwlParseTime,jwlIsoDate,jwlStableGuid,jwlNaturalLocation,jwlLocationKey,jwlColorFromIndex,jwlColorIndex,jwlUuidBytes,jwlBuildArchive,jwlZipDirectory,jwlLocationForNote,jwlNoteBlock,jwlOfficialKeySymbol,jwlBookSymbols,jwlResolveLocation,jwlImportFile,jwlExportToBase,jwlReadArchive,jwlDebugState:async()=>({notes:(await getAllUser('notes')).length,tags:(await getAllUser('tags')).length,highlights:(await getAllUser('highlights')).length,books:(await allBooks()).length})};}catch(e){}
