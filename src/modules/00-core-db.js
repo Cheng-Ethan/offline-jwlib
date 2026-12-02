@@ -1427,6 +1427,273 @@ async function getBookAux(id,gen){
   const {id:_id,gen:_g,...rest}=a;
   return rest;
 }
+// A Bible's verse/chapter bodies are split into one small asset per chapter.
+// Opening a scripture then reads only the few KB of that chapter instead of the
+// whole Bible, no matter how rare the chapter is.
+const BIBLE_CHAPTER_PREFIX='bible/chapter/';
+const BIBLE_CHAPTER_MEM_MAX=8;
+const bibleChapterMemCache=new Map();
+function bibleChapterAssetName(book,chapter){return `${BIBLE_CHAPTER_PREFIX}${Number(book)}:${Number(chapter)}`}
+function isBibleChapterAsset(name){return String(name||'').startsWith(BIBLE_CHAPTER_PREFIX)}
+async function mapLimit(items,limit,fn){
+  const out=new Array(items.length);let next=0;
+  const workers=Array.from({length:Math.min(Math.max(1,limit),items.length)},async()=>{
+    while(true){const i=next++;if(i>=items.length)return;out[i]=await fn(items[i],i)}
+  });
+  await Promise.all(workers);
+  return out;
+}
+function packBibleChapterBlob(rec){
+  const payload={
+    book:Number(rec.book),chapter:Number(rec.chapter),firstVerseId:Number(rec.firstVerseId||0),lastVerseId:Number(rec.lastVerseId||0),
+    chapterContent:rec.chapterContent?toB64(rec.chapterContent):'',
+    verses:(rec.verses||[]).map(v=>({id:Number(v.id)||0,label:String(v.label||''),content:v.content?toB64(v.content):''}))
+  };
+  return new Blob([JSON.stringify(payload)],{type:'application/json'});
+}
+function buildBibleChapterRecords(bookId,gen,data){
+  const verseRows=data&&data.verseRows||[],chapterRows=data&&data.chapterRows||[];
+  const chapters=data&&data.chapters||{};
+  const keys=new Set(Object.keys(chapters));
+  for(const row of chapterRows)keys.add(`${Number(row.book)}:${Number(row.chapter)}`);
+  for(const key of Object.keys(data&&data.chapterIndex||{}))keys.add(key);
+  const records=[];let bodyBytes=0;
+  for(const key of keys){
+    const parts=String(key).split(':'),book=Number(parts[0]),chapter=Number(parts[1]);
+    if(!book||!chapter)continue;
+    const ch=chapters[key]||{};
+    const ci=data&&data.chapterIndex?data.chapterIndex[key]:undefined;
+    const crow=ci!==undefined?chapterRows[ci]:null;
+    const first=Number(ch.firstVerseId??(crow&&crow.firstVerseId)??0);
+    const last=Number(ch.lastVerseId??(crow&&crow.lastVerseId)??0);
+    const verses=[];
+    if(first&&last&&last>=first&&last-first<=1000){
+      for(let id=first;id<=last;id++){
+        const ri=data&&data.verseIndex?data.verseIndex[id]:undefined;
+        const row=ri===undefined?null:verseRows[ri];
+        if(!row)continue;
+        const content=bytes(row.content);
+        if(content)bodyBytes+=content.byteLength;
+        verses.push({id:Number(row.id!==undefined?row.id:id),label:String(row.label||''),content});
+      }
+    }
+    const chapterContent=bytes(crow&&crow.content);
+    if(chapterContent)bodyBytes+=chapterContent.byteLength;
+    records.push({bookId,gen,book,chapter,firstVerseId:first,lastVerseId:last,chapterContent,verses});
+  }
+  return {records,bodyBytes};
+}
+function stripBibleDataForAux(data,bodyBytes){
+  return {
+    ...data,
+    verseRows:(data.verseRows||[]).map(v=>({id:v.id,label:v.label})),
+    chapterRows:(data.chapterRows||[]).map(c=>({book:c.book,chapter:c.chapter,firstVerseId:c.firstVerseId,lastVerseId:c.lastVerseId})),
+    split:true,
+    bibleBodyBytes:Number(bodyBytes||0)
+  };
+}
+// Read one chapter's verse bodies, either from the split asset or from an
+// older unsplit aux record. Returns encrypted Uint8Array content.
+async function bibleChapterPayload(bookId,gen,data,book,chapter){
+  book=Number(book);chapter=Number(chapter);
+  if(!book||!chapter)return {chapterContent:null,verses:[]};
+  if(data&&data.split){
+    const cacheKey=`${bookId}:${gen}:${book}:${chapter}`;
+    const cached=bibleChapterMemCache.get(cacheKey);
+    if(cached){bibleChapterMemCache.delete(cacheKey);bibleChapterMemCache.set(cacheKey,cached);return cached}
+    let rec=null;try{rec=await getBookAsset(bookId,gen,bibleChapterAssetName(book,chapter))}catch(e){}
+    if(rec&&rec.blob){
+      try{
+        const raw=typeof rec.blob.text==='function'?await rec.blob.text():new TextDecoder().decode(await rec.blob.arrayBuffer());
+        const j=JSON.parse(raw);
+        const payload={chapterContent:j.chapterContent?fromB64(j.chapterContent):null,verses:(j.verses||[]).map(v=>({id:Number(v.id)||0,label:String(v.label||''),content:v.content?fromB64(v.content):null}))};
+        bibleChapterMemCache.set(cacheKey,payload);
+        while(bibleChapterMemCache.size>BIBLE_CHAPTER_MEM_MAX)bibleChapterMemCache.delete(bibleChapterMemCache.keys().next().value);
+        return payload;
+      }catch(e){logDiag('warn','读取圣经章节缓存失败',{bookId,book,chapter,message:e&&e.message||String(e)})}
+    }
+    return {chapterContent:null,verses:[]};
+  }
+  const key=`${book}:${chapter}`;
+  const ch=data&&data.chapters?data.chapters[key]:null;
+  const first=Number(ch&&ch.firstVerseId),last=Number(ch&&ch.lastVerseId);
+  const verses=[];
+  if(Number.isFinite(first)&&Number.isFinite(last)){
+    for(let id=first;id<=last;id++){
+      const ri=data&&data.verseIndex?data.verseIndex[id]:undefined;
+      const row=ri===undefined?null:data.verseRows?.[ri];
+      if(!row)continue;
+      verses.push({id:Number(row.id!==undefined?row.id:id),label:String(row.label||''),content:bytes(row.content)});
+    }
+  }
+  const ci=data&&data.chapterIndex?data.chapterIndex[key]:undefined;
+  const crow=ci!==undefined?data.chapterRows?.[ci]:null;
+  return {chapterContent:bytes(crow&&crow.content),verses};
+}
+// Decrypted chapters are kept for the current session so a second click on the
+// same chapter does not decrypt it again (important when WebCrypto is absent
+// and the app has to use the slower JS AES fallback).
+const BIBLE_TEXT_CACHE_MAX=8;
+const bibleTextCache=new Map();
+function bibleTextCacheKey(bookId,gen,book,chapter){return `${bookId}:${gen}:${book}:${chapter}`}
+function bibleTextCacheGet(bookId,gen,book,chapter){
+  const key=bibleTextCacheKey(bookId,gen,book,chapter);
+  const hit=bibleTextCache.get(key);
+  if(hit){bibleTextCache.delete(key);bibleTextCache.set(key,hit)}
+  return hit||null;
+}
+function bibleTextCacheSet(bookId,gen,book,chapter,value){
+  const key=bibleTextCacheKey(bookId,gen,book,chapter);
+  bibleTextCache.delete(key);bibleTextCache.set(key,value);
+  while(bibleTextCache.size>BIBLE_TEXT_CACHE_MAX)bibleTextCache.delete(bibleTextCache.keys().next().value);
+}
+async function bibleCacheStatus(meta){
+  if(!meta||!meta.id)return {state:'none'};
+  let aux=null;try{aux=await reqP(tx('bookAux').get(meta.id))}catch(e){}
+  const data=aux&&aux.bibleData;
+  if(!data)return {state:'none'};
+  const keys=Object.keys(data.chapterIndex||{}).length?Object.keys(data.chapterIndex):Object.keys(data.chapters||{});
+  const chapters=keys.length;
+  if(data.split){
+    let found=0,checked=0;
+    for(const key of [keys[0],keys[Math.floor(keys.length/2)],keys[keys.length-1]]){
+      if(!key)continue;checked++;
+      const p=String(key).split(':');
+      try{const rec=await getBookAsset(meta.id,meta.gen,bibleChapterAssetName(p[0],p[1]));if(rec&&rec.blob)found++}catch(e){}
+    }
+    return {state:checked&&found===checked?'ready':found?'partial':'empty',chapters,bytes:Number(data.bibleBodyBytes||0),checked,found};
+  }
+  const hasBodies=(data.verseRows||[]).some(v=>v&&v.content)||(data.chapterRows||[]).some(c=>c&&c.content);
+  return {state:hasBodies?'unsplit':'stripped',chapters,bytes:0};
+}
+// Rebuild the per-chapter assets from the stored original package. This is the
+// only way to recover Bibles whose local verse bodies were removed by an older
+// source-first import. It keeps everything encrypted with the publication key.
+async function rebuildBibleChaptersFromSource(bookId,onProgress){
+  const meta=await getBookMeta(bookId)||(await reqP(tx('books').get(bookId)));
+  if(!meta)return {ok:false,error:'missing-book'};
+  let aux=null;try{aux=await reqP(tx('bookAux').get(bookId))}catch(e){}
+  const data=aux&&aux.bibleData;
+  if(!data||!Object.keys(data.chapters||{}).length)return {ok:false,error:'no-index'};
+  if(sourceStateOf(meta)==='none')return {ok:false,error:'no-source'};
+  let source=null;
+  try{source=await openBookSourceDb(bookId)}catch(e){return {ok:false,error:String(e&&e.message||e)}}
+  const db=source.db,ki=source.ki;
+  const gen=meta.gen??aux.gen??'';
+  const keyHex=Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const ivHex=Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
+  const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
+  const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
+  const keys=Object.keys(data.chapters||{});
+  let totalBytes=0,done=0,records=0;
+  const flush=async list=>{
+    if(!list.length)return;
+    const t=idb.transaction('bookAssets','readwrite');
+    for(const rec of list){
+      const name=bibleChapterAssetName(rec.book,rec.chapter);
+      t.objectStore('bookAssets').put({key:`${bookId}:${gen}:${name}`,bookId,gen,name,blob:packBibleChapterBlob(rec)});
+    }
+    await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('重建圣经章节事务被中止'))});
+  };
+  let batch=[];
+  for(const key of keys){
+    const parts=String(key).split(':'),book=Number(parts[0]),chapter=Number(parts[1]);
+    if(!book||!chapter)continue;
+    const ch=data.chapters[key]||{};
+    const first=Number(ch.firstVerseId)||0,last=Number(ch.lastVerseId)||0;
+    let chapterContent=null;
+    try{
+      const crow=bookCol&&chapterCol
+        ?sourceRowsWhere(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[book,chapter])[0]
+        :rows(db,'BibleChapter').find(r=>Number(pick(r,['BookNumber'],0))===book&&Number(pick(r,['ChapterNumber'],0))===chapter);
+      chapterContent=bytes(pick(crow||{},['Content'],null));
+    }catch(e){}
+    let vrows=[];
+    try{
+      vrows=verseIdCol
+        ?sourceRowsWhere(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
+        :rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
+    }catch(e){}
+    const verses=[];
+    for(const v of vrows){
+      const content=bytes(pick(v,['Content'],null));if(!content)continue;
+      const id=Number(pick(v,['BibleVerseId','Id'],0));if(!id)continue;
+      totalBytes+=content.byteLength;
+      verses.push({id,label:String(pick(v,['Label'],'')),content});
+    }
+    if(chapterContent)totalBytes+=chapterContent.byteLength;
+    batch.push({book,chapter,firstVerseId:first,lastVerseId:last,chapterContent,verses});
+    records++;done++;
+    if(batch.length>=40){await flush(batch);batch=[];if(onProgress)onProgress(done,keys.length);await tick()}
+  }
+  if(batch.length){await flush(batch);if(onProgress)onProgress(done,keys.length)}
+  const next={...data,split:true,keyHex,ivHex,bibleBodyBytes:totalBytes};
+  await reqP(tx('bookAux','readwrite').put({...aux,gen,bibleData:next}));
+  bookLoadCache.delete(String(bookId));bibleChapterMemCache.clear();bibleTextCache.clear();
+  return {ok:true,chapters:records,bytes:totalBytes};
+}
+let bibleRepairPromise=null;
+async function repairMissingBibleChapters(onProgress){
+  if(lockEnabled()&&!vaultKey)return [];
+  const metas=await reqP(tx('bookMeta').getAll());
+  const results=[];
+  for(const m of metas){
+    if(!m.hasBible&&!m.bibleIndex)continue;
+    const st=await bibleCacheStatus(m);
+    if(st.state==='ready'||st.state==='unsplit')continue;
+    if(st.state!=='empty'&&st.state!=='stripped'&&st.state!=='partial')continue;
+    try{const r=await rebuildBibleChaptersFromSource(m.id,onProgress);results.push({id:m.id,title:m.displayTitle||m.title,state:st.state,...r})}
+    catch(e){results.push({id:m.id,title:m.displayTitle||m.title,state:st.state,ok:false,error:String(e&&e.message||e)})}
+    await tick();
+  }
+  return results;
+}
+function scheduleBibleRepair(){
+  if(!bibleRepairPromise)bibleRepairPromise=Promise.resolve(bibleSplitPromise).catch(()=>{}).then(()=>repairMissingBibleChapters()).catch(e=>{bibleRepairPromise=null;logDiag('warn','自动重建圣经章节缓存失败',{message:e&&e.message||String(e)})});
+  return bibleRepairPromise;
+}
+async function splitBibleAux(bookId,gen,aux){
+  if(!aux||!aux.bibleData||aux.bibleData.split)return 0;
+  const effectiveGen=gen!==undefined&&gen!==''?gen:(aux.gen!==undefined?aux.gen:'');
+  const {records,bodyBytes}=buildBibleChapterRecords(bookId,effectiveGen,aux.bibleData);
+  const stripped=stripBibleDataForAux(aux.bibleData,bodyBytes);
+  const t=idb.transaction(['bookAssets','bookAux'],'readwrite');
+  for(const rec of records){
+    const name=bibleChapterAssetName(rec.book,rec.chapter);
+    t.objectStore('bookAssets').put({key:`${bookId}:${effectiveGen}:${name}`,bookId,gen:effectiveGen,name,blob:packBibleChapterBlob(rec)});
+  }
+  t.objectStore('bookAux').put({...aux,gen:effectiveGen,bibleData:stripped});
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('拆分圣经章节事务被中止'))});
+  bookLoadCache.delete(String(bookId));
+  return records.length;
+}
+let bibleSplitPromise=null;
+async function ensureBibleSplit(){
+  let flag=null;try{flag=await reqP(tx('system').get('bibleChaptersV1'))}catch(e){}
+  if(flag&&flag.done)return;
+  let metas=[];try{metas=await reqP(tx('bookMeta').getAll())}catch(e){}
+  const failed=[];
+  for(const m of metas){
+    if(!m.hasBible&&!m.bibleIndex)continue;
+    let aux=null;try{aux=await reqP(tx('bookAux').get(m.id))}catch(e){continue}
+    if(!aux||!aux.bibleData||aux.bibleData.split)continue;
+    const data=aux.bibleData;
+    const hasBodies=(data.verseRows||[]).some(v=>v&&v.content)||(data.chapterRows||[]).some(c=>c&&c.content);
+    // A source-first import deliberately removed the local bodies; splitting
+    // would only create empty records. Those books keep reading the package.
+    if(!hasBodies)continue;
+    try{await splitBibleAux(m.id,aux.gen??m.gen??'',aux)}
+    catch(e){failed.push({id:String(m.id),error:String(e&&e.message||e)});logDiag('warn','拆分圣经章节失败',{bookId:m.id,message:e&&e.message||String(e)})}
+    await tick();
+  }
+  // Retry on the next launch when a split failed (for example, out of space).
+  await reqP(tx('system','readwrite').put({id:'bibleChaptersV1',done:!failed.length,at:Date.now(),failed}));
+}
+function scheduleBibleSplit(){
+  if(!bibleSplitPromise)bibleSplitPromise=ensureBibleSplit().catch(e=>{bibleSplitPromise=null;logDiag('warn','拆分圣经章节任务失败',{message:e&&e.message||String(e)})});
+  return bibleSplitPromise;
+}
 // Cipher-first books (large index publications) keep Document.Content and
 // Extract.Content encrypted in IndexedDB and decrypt only what is being read.
 function bookContentKey(book){
@@ -1861,6 +2128,10 @@ async function stripBookAuxHtml(bookId){
 async function stripBibleContent(bookId){
   const aux=await reqP(tx('bookAux').get(bookId));if(!aux||!aux.bibleData)return 0;
   const data=aux.bibleData;
+  // Split chapters are small encrypted per-chapter assets. Keeping them makes
+  // scripture links fast even in source-first/locked mode; the package remains
+  // the source of truth and the assets are still encrypted.
+  if(data.split)return 0;
   let changed=0;
   for(const v of data.verseRows||[]){if(v.content){v.content=null;changed++}}
   for(const c of data.chapterRows||[]){if(c.content){c.content=null;changed++}}
@@ -1880,9 +2151,9 @@ async function stripAssets(bookId){
       req.onsuccess=e=>{
         const c=e.target.result;
         if(!c){res();return}
-        // Extract packs are the on-demand bodies of index publications; the
-        // image cleanup action must not silently remove them.
-        if(!String(c.value&&c.value.name||'').startsWith('extract/')){t.objectStore('bookAssets').delete(c.primaryKey);removed++}
+        // Extract packs and split Bible chapters are on-demand bodies, not
+        // images; the image cleanup action must not remove them.
+        if(!String(c.value&&c.value.name||'').startsWith('extract/')&&!isBibleChapterAsset(c.value&&c.value.name)){t.objectStore('bookAssets').delete(c.primaryKey);removed++}
         c.continue();
       };
       req.onerror=()=>rej(req.error);
@@ -2184,6 +2455,7 @@ function buildBookMeta(book,gen,docs,assets){
   if(book.extractBytes)estimatedSize+=Number(book.extractBytes||0);
   if(book.bibleData&&Array.isArray(book.bibleData.verseRows))for(const v of book.bibleData.verseRows)estimatedSize+=Number(v.content&&(v.content.byteLength||v.content.length)||0);
   if(book.bibleData&&Array.isArray(book.bibleData.chapterRows))for(const c of book.bibleData.chapterRows)estimatedSize+=Number(c.content&&(c.content.byteLength||c.content.length)||0);
+  if(book.bibleBodyBytes)estimatedSize+=Number(book.bibleBodyBytes||0);
   const dailyDocs=isDailyTextPublication(book)?(docs||[]).filter(d=>d&&d.datedText).map(d=>({id:d.id,title:d.title,dateOffset:Number(d.dateOffset),lastDateOffset:Number(d.lastDateOffset??d.dateOffset),datedText:true})):[];
   const extractLinks=(book.extracts||[]).map(e=>({id:e.id,link:e.link||'',sourceLink:e.sourceLink||'',sourceDocId:Number(e.sourceDocId||0),refSymbol:e.refSymbol||'',refEnglishSymbol:e.refEnglishSymbol||'',refDocId:Number(e.refDocId||0),refBegin:Number(e.refBegin||0),refEnd:Number(e.refEnd||0),refPublicationId:Number(e.refPublicationId||0),refIssue:Number(e.refIssue||0),refUndated:e.refUndated||'',refTitle:e.refTitle||'',beginPid:Number(e.beginPid||0),endPid:Number(e.endPid||0),caption:e.caption||''}));
   const commentaryIds=(book.commentaries||[]).map(c=>c.id);
@@ -2201,6 +2473,14 @@ async function persistBook(book){
   const gen=book.gen||book.importedAt||Date.now();
   const docs=Array.isArray(book.docs)?book.docs:null;
   const assets=Array.isArray(book.assets)?book.assets:null;
+  // New imports (and old backups) bring whole-Bible verse bodies. Store them
+  // as one asset per chapter and keep only the index in bookAux.
+  let bibleSplit=null;
+  if(book.bibleData&&!book.bibleData.split){
+    const split=buildBibleChapterRecords(id,gen,book.bibleData);
+    book={...book,bibleData:stripBibleDataForAux(book.bibleData,split.bodyBytes),bibleBodyBytes:split.bodyBytes};
+    bibleSplit=split;
+  }
   const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book)||('verseIndex'in book)||('extractIndex'in book)||('contentKey'in book);
   const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[],verseIndex:book.verseIndex??null,extractIndex:book.extractIndex??null,contentKey:book.contentKey??null};
   const meta=buildBookMeta(book,gen,docs,assets);
@@ -2219,7 +2499,7 @@ async function persistBook(book){
   }
   const stores=['books','bookMeta'];
   if(docs)stores.push('bookDocs');
-  if(assets)stores.push('bookAssets');
+  if(assets||(bibleSplit&&bibleSplit.records.length))stores.push('bookAssets');
   if(hasAux)stores.push('bookAux');
   const sealedMeta=await sealUserRecord('bookMeta',meta);
   const t=idb.transaction(stores,'readwrite');
@@ -2227,6 +2507,10 @@ async function persistBook(book){
   t.objectStore('books').put(sealedMeta);
   if(docs)docs.forEach((d,ord)=>{const docId=String(d.id);t.objectStore('bookDocs').put({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord,...d});});
   if(assets)for(const a of assets){const name=String(a.name);t.objectStore('bookAssets').put({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:a.blob});}
+  if(bibleSplit)for(const rec of bibleSplit.records){
+    const name=bibleChapterAssetName(rec.book,rec.chapter);
+    t.objectStore('bookAssets').put({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:packBibleChapterBlob(rec)});
+  }
   if(hasAux)t.objectStore('bookAux').put(aux);
   await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('存储空间不足或数据库事务被中止'))});
   bookLoadCache.delete(String(id));
@@ -2700,17 +2984,9 @@ async function buildDiagnostics(){
     counts.bookSources=await countBookSources();
     let migration=null;try{migration=await getOne('system','migratedV3')}catch(e){}
     let vaultMigration=null;try{vaultMigration=await vaultMigrationDoneFlag()}catch(e){}
-    return {
-      appVersion:APP_VERSION,
-      dbName:DB_NAME,
-      dbVersion:DB_VERSION,
-      generatedAt:new Date().toISOString(),
-      userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
-      storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
-      counts,
-      migration:migration||null,
-      vault:{enabled:lockEnabled(),unlocked:!!vaultKey,migrationDone:!!vaultMigration},
-      books:metas.map(m=>({
+    const books=[];
+    for(const m of metas){
+      const rec={
         id:m.id,title:m.displayTitle||m.title||'',lang:m.lang,symbol:m.symbol,year:m.year,issue:m.issue,
         category:Array.isArray(m.categoryPath)?m.categoryPath.join(' / '):'',
         docCount:m.docCount,assetCount:m.assetCount,estimatedSize:m.estimatedSize,gen:m.gen||null,
@@ -2719,7 +2995,22 @@ async function buildDiagnostics(){
         source:(()=>{const st=sourceStateOf(m);if(st==='none')return m.hasSource?{kind:'unknown',encrypted:false,size:Number(m.sourceSize||0)||null}:null;return {kind:st==='encrypted'?'encrypted-jwpub':st==='plaintext'?'plaintext-jwpub':st==='legacy'?'legacy':'unknown',encrypted:st==='encrypted',size:Number(m.sourceSize||0)||null}})(),
         importReport:m.importReport||null,
         lastOpenedAt:m.lastOpenedAt||null,usageCount:m.usageCount||0
-      })),
+      };
+      if(rec.hasBible){try{rec.bibleCache=await bibleCacheStatus(m)}catch(e){rec.bibleCache={state:'error',error:String(e&&e.message||e)}}}
+      books.push(rec);
+    }
+    return {
+      appVersion:APP_VERSION,
+      dbName:DB_NAME,
+      dbVersion:DB_VERSION,
+      cryptoMode:hasWebCrypto()?'webcrypto':'js-fallback',
+      generatedAt:new Date().toISOString(),
+      userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
+      storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
+      counts,
+      migration:migration||null,
+      vault:{enabled:lockEnabled(),unlocked:!!vaultKey,migrationDone:!!vaultMigration},
+      books,
       pinyin:pinyinDebug(),
       cache:{content:sourceDocCache.stats(),books:bookCacheStats(),bible:{...bibleCacheStats}},
       perf:perfSummary(20),

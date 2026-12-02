@@ -161,31 +161,27 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   if(epoch!==tabEpoch)return false;
   if(!full)return false;
   const data=full.bibleData||{};
-  let html='';
-  if(sourceFirstEnabled()||sourceReadEnabled()){
-    try{html=await sourceBibleChapterHtml(bookId,bookNum,chapter)}
-    catch(e){logDiag('warn','从原始包读取圣经章节失败',{bookId,bookNum,chapter,message:e&&e.message||String(e)})}
-  }
-  const idx=data.chapterIndex?.[`${bookNum}:${chapter}`];
-  const row=idx!==undefined?data.chapterRows?.[idx]:null;
-  if(!html&&row&&row.content){
-    try{html=await decryptContent(bytes(row.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});}
+  const payload=await bibleChapterPayload(full.id,full.gen,data,bookNum,chapter);
+  const textCache=bibleTextCacheGet(full.id,full.gen,bookNum,chapter);
+  let html=(textCache&&textCache.html)||'';
+  if(!html&&payload.chapterContent&&data.keyHex&&data.ivHex){
+    try{html=await decryptContent(bytes(payload.chapterContent),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});}
     catch(e){logDiag('warn','圣经章节解密失败',{bookId,bookNum,chapter,message:e&&e.message||String(e)});}
   }
   if(!html){
-    const ch=data.chapters?.[`${bookNum}:${chapter}`];
-    if(ch){
-      const first=Number(ch.firstNumberedVerseId),last=Number(ch.lastVerseId);
-      for(let id=first;id<=last;id++){
-        const ri=data.verseIndex?.[id],vr=ri===undefined?null:data.verseRows?.[ri];
-        if(!vr)continue;
-        try{
-          const text=await decryptContent(bytes(vr.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});
-          const label=String(vr.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-          html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${text}</div>`;
-        }catch(e){}
-      }
+    for(const vr of payload.verses){
+      if(!vr.content)continue;
+      try{
+        const text=await decryptContent(bytes(vr.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});
+        const label=String(vr.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+        html+=`<div class="bible-verse" data-bible-verse="${vr.id}"><sup>${safeText(label)}</sup> ${text}</div>`;
+      }catch(e){}
     }
+  }
+  if(html)bibleTextCacheSet(full.id,full.gen,bookNum,chapter,{...textCache,html});
+  if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){
+    try{html=await sourceBibleChapterHtml(bookId,bookNum,chapter)}
+    catch(e){logDiag('warn','从原始包读取圣经章节失败',{bookId,bookNum,chapter,message:e&&e.message||String(e)})}
   }
   if(!html){if(epoch===tabEpoch)say('无法显示章节',`没有找到${chineseBibleBookName(data,bookNum)}第${chapter}章的正文。`);return false;}
   if(epoch!==tabEpoch)return false;
@@ -211,7 +207,9 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   return true;
 }
 async function bibleRangeHtml(bibleBook,range){
-  if(!bibleBook.bibleData){const aux=await loadBookAuxOnly(bibleBook.id);if(aux)bibleBook={...bibleBook,...aux};}
+  const endRange=perfStart('读取经文范围',{bookId:bibleBook&&bibleBook.id,book:range&&range.book,chapter:range&&range.chapter});
+  try{
+  if(!bibleBook.bibleData){const full=await loadBook(bibleBook.id);if(full)bibleBook={...bibleBook,...full};}
   const data=bibleBook.bibleData;
   if(!data)return {html:'',data:null,reason:'no-data'};
   const scan=range.chapter===range.endChapter?range.endVerse:undefined;
@@ -219,20 +217,46 @@ async function bibleRangeHtml(bibleBook,range){
   const last=resolveBibleVerseId(data,range.book,range.endChapter,range.endVerse);
   if(first===undefined||last===undefined||last<first)return {html:'',data,reason:'no-index'};
   if(last-first+1>120)return {html:'',data,reason:'too-large'};
-  if(sourceFirstEnabled()||sourceReadEnabled()){
-    try{const sourceHtml=await sourceBibleRangeHtml(bibleBook.id,first,last);if(sourceHtml)return {html:sourceHtml,data,reason:'source'}}
+  let html='';
+  const rows=new Map(),chapterOf=new Map(),textCacheMap=new Map();
+  for(let c=range.chapter;c<=range.endChapter;c++){
+    const payload=await bibleChapterPayload(bibleBook.id,bibleBook.gen,data,range.book,c);
+    const cache=bibleTextCacheGet(bibleBook.id,bibleBook.gen,range.book,c);
+    if(cache&&cache.verses)for(const [id,text] of cache.verses)textCacheMap.set(Number(id),text);
+    for(const vr of payload.verses){rows.set(Number(vr.id),vr);chapterOf.set(Number(vr.id),c)}
+  }
+  const ids=[];
+  for(let id=first;id<=last;id++)if(rows.has(id))ids.push(id);
+  const newTexts=new Map();
+  const parts=await mapLimit(ids,6,async id=>{
+    const row=rows.get(id);if(!row||!row.content)return '';
+    let text=textCacheMap.get(id);
+    if(!text){
+      try{text=await decryptContent(bytes(row.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});}
+      catch(err){console.warn('经文解密失败',id,err);return ''}
+      if(!text)return '';
+      newTexts.set(id,text);textCacheMap.set(id,text);
+    }
+    const label=String(row.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+    return `<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${text}</div>`;
+  });
+  html=parts.join('');
+  if(newTexts.size){
+    const byChapter=new Map();
+    for(const [id,text] of newTexts){const c=chapterOf.get(id);if(!byChapter.has(c))byChapter.set(c,[]);byChapter.get(c).push([id,text])}
+    for(const [c,list] of byChapter){
+      const cache=bibleTextCacheGet(bibleBook.id,bibleBook.gen,range.book,c);
+      const verses=new Map(cache&&cache.verses?cache.verses:[]);
+      for(const [id,text] of list)verses.set(Number(id),text);
+      bibleTextCacheSet(bibleBook.id,bibleBook.gen,range.book,c,{...(cache||{}),verses});
+    }
+  }
+  if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){
+    try{const sourceHtml=await sourceBibleRangeHtml(bibleBook.id,first,last);if(sourceHtml){html=sourceHtml}}
     catch(e){logDiag('warn','从原始包读取经文范围失败',{bookId:bibleBook.id,first,last,message:e&&e.message||String(e)})}
   }
-  let html='';
-  for(let id=first;id<=last;id++){
-    const rowIndex=data.verseIndex?.[id],row=rowIndex===undefined?null:data.verseRows?.[rowIndex];if(!row)continue;
-    try{
-      const content=await decryptContent(bytes(row.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});
-      const label=String(row.label||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
-      html+=`<div class="bible-verse" data-bible-verse="${id}"><sup>${safeText(label)}</sup> ${content}</div>`;
-    }catch(err){console.warn('经文解密失败',id,err)}
-  }
   return {html,data,reason:html?'':'empty'};
+  }finally{endRange({})}
 }
 function bibleRangeTitle(data,range){
   const name=data?chineseBibleBookName(data,range.book):`第${range.book}卷`;

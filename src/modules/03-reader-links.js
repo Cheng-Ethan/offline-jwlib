@@ -348,7 +348,9 @@ async function routeJwpubLink(href,anchorEl,opts={}){
     }
     const readingBible=!!(currentBook&&(currentBook.bibleData||currentBook.hasBible));
     const chosen=readingBible?(currentBook&&currentBook.bibleData?[currentBook]:(selected?[selected]:versions)):(versions);
-    await openBibleVersions(chosen,bible,anchorEl);return;
+    const endLink=perfStart('经文链接',{book:bible.book,chapter:bible.chapter,verse:bible.verse,versions:chosen.length});
+    try{await openBibleVersions(chosen,bible,anchorEl)}finally{endLink({})}
+    return;
   }
   if(/^jwpub:\/\/c\//i.test(String(href||''))){if(!(await routeBibleChapterLink(href,anchorEl))){await routeCommentaryLink(href,anchorEl)}return;}
   say('暂不支持的内部链接','当前版本无法识别这个 PUB 内部链接格式。已支持出版物段落链接和圣经经文链接；研究注释会在本地出版物包含对应 Commentary 数据时尝试预览。');
@@ -546,7 +548,7 @@ async function localBibleRange(range,state){
     if(currentBook&&String(m.id)===String(currentBook.id))continue;
     const key=String(m.id);
     let full=state.loaded.get(key);
-    if(full===undefined){full=await loadBookAuxOnly(m.id);state.loaded.set(key,full)}
+    if(full===undefined){full=await loadBook(m.id);state.loaded.set(key,full)}
     const hit=await tryBook(full);
     if(hit)return hit;
   }

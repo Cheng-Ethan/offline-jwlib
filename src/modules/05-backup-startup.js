@@ -585,6 +585,7 @@ function lockNow(){
   try{document.getElementById('vaultPanel')?.remove();document.getElementById('exportPanel')?.remove()}catch(e){}
   try{clearRecentReaderSearches()}catch(e){}
   bookLoadCache.clear();
+  try{bibleTextCache.clear();bibleChapterMemCache.clear()}catch(e){}
   try{sourceDocCache.clear()}catch(e){}
   try{lockSourceState.clear()}catch(e){}
   try{invalidateNotesCache()}catch(e){}
@@ -633,6 +634,8 @@ async function enterAppFromLockCore(){
   }
   if(lockEnabled()&&vaultKey)await refreshLockSourceStates();
   hideLockScreen();
+  bibleRepairPromise=null;
+  scheduleBibleRepair();
   const btn=$('lockUnlock');if(btn)btn.disabled=false;
   if(!appBooted){await bootApp();return}
   try{await loadReaderCache();await renderBooks();updateLockIndicators(true)}catch(e){say(t('无法解锁'),e.message||String(e))}
@@ -879,6 +882,10 @@ async function bootApp(){
     applyI18n();
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
+    // One-time, non-blocking: split existing Bibles into per-chapter assets so
+    // scripture popups stop reading the whole Bible every time.
+    scheduleBibleSplit();
+    scheduleBibleRepair();
     step();
     if(lockEnabled()&&vaultKey)await refreshLockSourceStates();
     if(lockEnabled()&&vaultKey){try{await sealLockedNames()}catch(e){logDiag('warn','加密遗留文件名失败',{message:e&&e.message||String(e)})}}

@@ -604,6 +604,7 @@ function formatDiagnostics(d){
   lines.push(`应用 ${d.appVersion} · 数据库 ${d.dbName} v${d.dbVersion}`);
   if(d.storage)lines.push(`存储：已用 ${fmtMb(d.storage.usage)} / 配额 ${fmtMb(d.storage.quota)}${d.storage.persisted?' · 已持久化':' · 未持久化'}`);
   if(d.vault)lines.push(`应用锁：${d.vault.enabled?'已启用':'未启用'} · ${d.vault.unlocked?'已解锁':'未解锁'} · ${d.vault.migrationDone?'加密迁移已完成':'加密迁移未完成'}`);
+  if(d.cryptoMode)lines.push(`加密运算：${d.cryptoMode==='webcrypto'?'WebCrypto（快）':'JS 回退（慢）'}`);
   const srcs=(d.books||[]).map(b=>b.source).filter(Boolean);
   if(srcs.length)lines.push(`原始包：已加密 ${srcs.filter(s=>s.encrypted).length} · 明文 ${srcs.filter(s=>!s.encrypted).length}`);
   lines.push(`记录：元数据 ${d.counts.bookMeta} · 正文 ${d.counts.bookDocs} · 媒体 ${d.counts.bookAssets} · 辅助 ${d.counts.bookAux} · ${t('原始包')} ${d.counts.bookSources||0}`);
@@ -621,6 +622,20 @@ function formatDiagnostics(d){
     lines.push(`  ${b.legacy?'[旧格式] ':''}${enc}${b.title} · ${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
   }
   if(d.books.length>30)lines.push(`  …另有 ${d.books.length-30} 份`);
+  const bibles=(d.books||[]).filter(b=>b.hasBible&&b.bibleCache);
+  if(bibles.length){
+    lines.push('圣经章节缓存：');
+    for(const b of bibles){
+      const c=b.bibleCache,state=c.state;
+      const label=state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
+        :state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
+        :state==='partial'?`部分缺失 · 抽样 ${c.found||0}/${c.checked||0}`
+        :state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
+        :state==='stripped'?'本地正文已清理，需从原始包重建'
+        :state==='error'?'检查失败：'+(c.error||''):'无经文数据';
+      lines.push(`  ${b.title}：${label}${b.source?' · 有原始包':' · 无原始包'}`);
+    }
+  }
   const ev=(d.events||[]).slice(-8);
   lines.push('最近事件：');
   if(!ev.length)lines.push('  （无）');
@@ -758,6 +773,27 @@ function createSettingsPanel(){
     }else setSourceFirst(false);
     say(t('以原始包为主（实验）'),sourceFirstEnabled()?t('已开启。重新导入出版物后生效。'):t('已关闭。已清理的正文需要重新导入才能恢复。'));
   });
+  settingsActionRow(storage,'圣经章节缓存','检查状态，并从原始包重建缺失的按章缓存。',async ()=>{
+    const metas=(await allBooks()).filter(m=>m.hasBible||m.bibleIndex);
+    if(!metas.length){say('圣经章节缓存','还没有导入圣经。');return}
+    const label=st=>st.state==='ready'?`已建立（${st.chapters||0} 章）`
+      :st.state==='unsplit'?'待拆分'
+      :st.state==='partial'?'部分缺失'
+      :st.state==='empty'?'缺少章节文件'
+      :st.state==='stripped'?'本地正文已清理'
+      :'无经文数据';
+    const lines=[];
+    for(const m of metas){const st=await bibleCacheStatus(m);lines.push(`${m.displayTitle||m.title}：${label(st)}${sourceStateOf(m)==='none'?'（无原始包）':''}`)}
+    const ok=await askConfirm('圣经章节缓存',`${lines.join('\n')}\n\n是否从原始包重建缺失的按章缓存？需要已解锁，且每本圣经必须有原始包。`,'重建');
+    if(!ok)return;
+    importBusy=true;
+    try{
+      const r=await repairMissingBibleChapters();
+      const good=r.filter(x=>x.ok),bad=r.filter(x=>!x.ok);
+      say('重建完成',`成功 ${good.length} 本${good.length?`：\n${good.map(x=>`${x.title}（${x.chapters} 章，${fmtMb(x.bytes)}）`).join('\n')}`:''}${bad.length?`\n\n未完成 ${bad.length} 本：\n${bad.map(x=>`${x.title}：${x.error}`).join('\n')}`:''}`);
+      refreshSettingsModal();
+    }catch(e){say('重建失败',e.message||String(e))}finally{importBusy=false}
+  });
 
   const privacy=settingsGroup(wrap,'隐私');
   settingsActionRow(privacy,'应用锁','用密码保护本机资料。',()=>showLockSettings(),lockEnabled()?t('已启用'):t('未启用'));
@@ -810,6 +846,16 @@ function createSystemDiagnosticsPanel(){
   diagActions.append(
     mkDiagBtn(t('刷新'),()=>renderDiag()),
     mkDiagBtn('重置计时',()=>{perfReset();renderDiag()}),
+    mkDiagBtn('重建圣经章节缓存',async()=>{
+      if(!(await askConfirm('重建圣经章节缓存','会从已保存的原始包重建缺失的按章缓存。需要已解锁，且每本圣经必须有原始包。继续？','重建')))return;
+      diagBox.textContent='正在检查圣经…';
+      try{
+        const r=await repairMissingBibleChapters((done,total)=>{diagBox.textContent=`正在重建圣经章节缓存… ${done}/${total}`});
+        await renderDiag();
+        const ok=r.filter(x=>x.ok),bad=r.filter(x=>!x.ok);
+        say('重建完成',`成功 ${ok.length} 本${ok.length?`：\n${ok.map(x=>`${x.title}（${x.chapters} 章，${fmtMb(x.bytes)}）`).join('\n')}`:''}${bad.length?`\n\n未完成 ${bad.length} 本：\n${bad.map(x=>`${x.title}：${x.error}`).join('\n')}`:''}`);
+      }catch(e){say('重建失败',e.message||String(e));await renderDiag()}
+    }),
     mkDiagBtn(t('拼音自检'),()=>{const d=pinyinDebug();say(t('拼音自检'),Object.entries(d).map(([k,v])=>`${k}: ${v===null?'—':v}`).join('\n'))}),
     mkDiagBtn(t('复制诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();await copyText(JSON.stringify(lastDiag,null,2));say(t('已复制'),'诊断信息已复制到剪贴板。')}catch(e){say(t('复制失败'),e.message||String(e))}}),
     mkDiagBtn(t('下载诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();download(new Blob([JSON.stringify(lastDiag,null,2)],{type:'application/json'}),'offline-library-diagnostics.json')}catch(e){say(t('导出失败'),e.message||String(e))}}),

@@ -835,24 +835,25 @@ async function ensureBibleSearchIndex(book,run,status){
   return cache;
 }
 async function bibleVersesForSearch(book,data,b,c){
+  const key=`${b}:${c}`;
+  const payload=await bibleChapterPayload(book.id,book.gen,data,b,c);
+  let html='';
+  if(payload.chapterContent){try{html=await decryptContent(bytes(payload.chapterContent),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)})}catch(e){}}
+  if(html){const verses=versesFromChapterHtml(html);if(verses.length)return verses}
   if(sourceFirstEnabled()||sourceReadEnabled()){
     try{
       const sourceHtml=await sourceBibleChapterHtml(book.id,b,c);
       if(sourceHtml){const verses=versesFromChapterHtml(sourceHtml);if(verses.length)return verses}
     }catch(e){}
   }
-  const key=`${b}:${c}`,idx=data.chapterIndex?.[key],row=idx!==undefined?data.chapterRows?.[idx]:null;
-  let html='';
-  if(row&&row.content){try{html=await decryptContent(bytes(row.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)})}catch(e){}}
-  if(html){const verses=versesFromChapterHtml(html);if(verses.length)return verses}
   const ch=data.chapters?.[key];if(!ch)return [];
   const out=[];
-  for(let id=Number(ch.firstVerseId);id<=Number(ch.lastVerseId);id++){
-    const ri=data.verseIndex?.[id],vr=ri===undefined?null:data.verseRows?.[ri];if(!vr)continue;
+  for(const vr of payload.verses){
+    if(!vr.content)continue;
     try{
       const text=await decryptContent(bytes(vr.content),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)});
       const clean=plainText(text);
-      const v=Number(String(vr.label||'').replace(/<[^>]+>/g,''))||(id-Number(ch.firstNumberedVerseId||ch.firstVerseId)+1);
+      const v=Number(String(vr.label||'').replace(/<[^>]+>/g,''))||(Number(vr.id)-Number(ch.firstNumberedVerseId||ch.firstVerseId)+1);
       if(clean)out.push({v,text:clean});
     }catch(e){}
   }
