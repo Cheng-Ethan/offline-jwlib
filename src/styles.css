@@ -1029,13 +1029,22 @@ html[data-theme="dark"] .toc-chapter-btn,
 html[data-theme="dark"] .chapter-btn{color:var(--ink)}
 html[data-theme="dark"] .toc-chapter-btn,
 html[data-theme="dark"] .chapter-btn,
-html[data-theme="dark"] .bible-book{background:var(--surface-3);border-color:var(--line)}
-html[data-theme="dark"] .bible-book.group-poetry,
-html[data-theme="dark"] .bible-book.group-major,
-html[data-theme="dark"] .bible-book.group-gospels,
-html[data-theme="dark"] .bible-book.group-acts,
-html[data-theme="dark"] .bible-book.group-general,
-html[data-theme="dark"] .bible-book.group-revelation{background:var(--surface-3);border-color:var(--line)}
+html[data-theme="dark"] .bible-book{background:var(--surface-3);border-color:var(--line);color:var(--ink)}
+/* Give each Bible book group its own readable dark tint instead of flattening
+   every card to one colour. */
+html[data-theme="dark"] .bible-book.group-torah{background:#203326;border-color:#3c6148}
+html[data-theme="dark"] .bible-book.group-history{background:#1d2e3b;border-color:#36536d}
+html[data-theme="dark"] .bible-book.group-poetry{background:#3a3220;border-color:#6d5a33}
+html[data-theme="dark"] .bible-book.group-major{background:#32263c;border-color:#5b4270}
+html[data-theme="dark"] .bible-book.group-minor{background:#1e3434;border-color:#376161}
+html[data-theme="dark"] .bible-book.group-gospels{background:#3b2a22;border-color:#6f4b39}
+html[data-theme="dark"] .bible-book.group-acts{background:#262f36;border-color:#495b67}
+html[data-theme="dark"] .bible-book.group-paul{background:#252b3d;border-color:#445070}
+html[data-theme="dark"] .bible-book.group-general{background:#342c24;border-color:#5f4c39}
+html[data-theme="dark"] .bible-book.group-revelation{background:#3b2525;border-color:#6d3c3c}
+html[data-theme="dark"] .bible-book strong{color:var(--ink)}
+html[data-theme="dark"] .bible-book.active{background:var(--green2);border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+html[data-theme="dark"] .bible-group-title{color:#9fc3d2}
 html[data-theme="dark"] .bible-doc-item,
 html[data-theme="dark"] .meeting-part,
 html[data-theme="dark"] .wt-study-row,
@@ -1173,3 +1182,14 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .favorite-scroll,.recent-scroll{margin-top:10px}
 
 .cover img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+
+/* Home Favourites and Recently imported use the same full-screen focus as
+   Personal Study panes. */
+.collapsible-panel .section-panel-head{cursor:pointer}
+.section-panel.home-focus{position:fixed;inset:0;z-index:100003;margin:0;border:0;border-radius:0;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 16px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;max-height:100dvh;box-shadow:none}
+.section-panel.home-focus .section-panel-head{flex:none;margin-bottom:10px}
+.section-panel.home-focus .section-panel-head h2{font-size:var(--text-xl)}
+.section-panel.home-focus .favorite-scroll,
+.section-panel.home-focus .recent-scroll{display:block;max-height:none;overflow:auto;flex:1;overscroll-behavior:contain}
+.section-panel.home-focus .favorite-scroll .grid,
+.section-panel.home-focus .recent-scroll .grid{padding-bottom:20px}

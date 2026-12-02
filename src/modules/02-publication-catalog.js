@@ -916,6 +916,15 @@ async function renderLibrary(books,q){
   const empty=totalShown===0;$('empty').style.display=empty?'block':'none';
   if(empty){$('empty').innerHTML=books.length?t('没有找到匹配的出版物。'):t('这里还没有出版物。')+'<br>'+t('点击右上角「更多」，从您的设备选择 PUB 文件。')}
 }
+function toggleHomePanel(panel,toggle,kind,build){
+  const open=!panel.classList.contains('home-focus');
+  panel.classList.toggle('home-focus',open);
+  if(kind==='favorites')panel.classList.toggle('favorites-expanded',open);
+  if(kind==='recent'){panel.classList.toggle('recent-expanded',open);if(open&&build)build()}
+  const head=panel.querySelector('.section-panel-head');
+  if(head)head.setAttribute('aria-expanded',String(open));
+  toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open));
+}
 async function renderHome(books){
   dailyHomeDirty=false;
   $('libraryTitle').textContent=t('首页');
@@ -962,7 +971,8 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
     if(pendingFav.length){const hint=document.createElement('p');hint.className='sub favorite-hint';hint.textContent=t('灰色名称是尚未导入的资料。');favPanel.appendChild(hint)}
     const head=favPanel.querySelector('.section-panel-head');
     if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
-      toggle.onclick=e=>{e.stopPropagation();const open=favPanel.classList.toggle('favorites-expanded');toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
+      toggle.onclick=e=>{e.stopPropagation();toggleHomePanel(favPanel,toggle,'favorites')};
+      head.onclick=()=>toggleHomePanel(favPanel,toggle,'favorites');
       head.appendChild(toggle);}
   }
   if(!fav.length&&!pendingFav.length){const e=document.createElement('div');e.className='section-empty';e.textContent=t('还没有收藏。在出版物卡片上点击“收藏”即可加入这里。');favPanel.appendChild(e)}
@@ -980,7 +990,8 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
     recentPanel.appendChild(scroll);
     const head=recentPanel.querySelector('.section-panel-head');
     if(head){const toggle=document.createElement('button');toggle.type='button';toggle.className='section-link-toggle';toggle.textContent='»';toggle.setAttribute('aria-expanded','false');
-      toggle.onclick=e=>{e.stopPropagation();const open=recentPanel.classList.toggle('recent-expanded');if(open)build();toggle.textContent=open?'«':'»';toggle.setAttribute('aria-expanded',String(open))};
+      toggle.onclick=e=>{e.stopPropagation();toggleHomePanel(recentPanel,toggle,'recent',build)};
+      head.onclick=()=>toggleHomePanel(recentPanel,toggle,'recent',build);
       head.appendChild(toggle);}
   }
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
