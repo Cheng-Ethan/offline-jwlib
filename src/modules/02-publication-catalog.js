@@ -911,9 +911,18 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
     const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('今天没有可用的每日经文')+'</strong><p>'+t('请导入包含今天日期的每日经文 PUB（例如当年度的“天天查考圣经”）。')+'</p>';dailyPanel.appendChild(e);
   }
   const fav=books.filter(b=>b.favorite).sort((a,b)=>String(a.displayTitle||a.title).localeCompare(String(b.displayTitle||b.title),'zh-CN'));
-  const favPanel=sectionPanel(t('收藏'),fav.length?`${fav.length} ${t('份')}`:t('收藏的出版物会显示在这里'));
+  let pendingFav=[];
+  try{const sys=await getAllUser('system');pendingFav=(sys||[]).filter(x=>x.kind==='jwlFavorite'&&!x.bookId)}catch(e){}
+  const favPanel=sectionPanel(t('收藏'),(fav.length+pendingFav.length)?`${fav.length+pendingFav.length} ${t('份')}`:t('收藏的出版物会显示在这里'));
   if(fav.length)appendBookGrid(favPanel,fav);
-  else{const e=document.createElement('div');e.className='section-empty';e.textContent=t('还没有收藏。在出版物卡片上点击“收藏”即可加入这里。');favPanel.appendChild(e)}
+  pendingFav.forEach(item=>{
+    const card=document.createElement('div');card.className='book favorite-pending';
+    const cover=document.createElement('div');cover.className='cover';cover.textContent='☆';
+    const title=document.createElement('h3');title.textContent=item.tagName||(item.jwlLocation&&item.jwlLocation.KeySymbol)||t('收藏');
+    const small=document.createElement('small');small.textContent=t('资料未导入，暂不能打开');
+    card.append(cover,title,small);favPanel.appendChild(card);
+  });
+  if(!fav.length&&!pendingFav.length){const e=document.createElement('div');e.className='section-empty';e.textContent=t('还没有收藏。在出版物卡片上点击“收藏”即可加入这里。');favPanel.appendChild(e)}
   const recent=books.filter(b=>b.importedAt).sort((a,b)=>Number(b.importedAt)-Number(a.importedAt)).slice(0,8);
   const recentPanel=sectionPanel(t('最新导入'),recent.length?`${recent.length} ${t('份')}`:t('还没有资料'));
   if(recent.length)appendBookGrid(recentPanel,recent);

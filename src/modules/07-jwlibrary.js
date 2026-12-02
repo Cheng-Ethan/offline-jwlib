@@ -821,7 +821,7 @@ async function jwlImportFile(file,onProgress,commit){
           }
         }catch(e){}
       }
-      if(commit)try{await saveOne('system',{id:'jwlFavorite:'+Number(tag.TagId)+':'+Number(tm.LocationId),kind:'jwlFavorite',tagName:jwlCleanText(tag.Name),jwlLocation:loc?jwlNaturalLocation(loc):null,updatedAt:Date.now()})}catch(e){}
+      if(commit)try{await saveOne('system',{id:'jwlFavorite:'+Number(tag.TagId)+':'+Number(tm.LocationId),kind:'jwlFavorite',tagName:jwlCleanText(tag.Name),bookId:match.book?String(match.book.id):null,jwlLocation:loc?jwlNaturalLocation(loc):null,updatedAt:Date.now()})}catch(e){}
     }
   }
   if(commit){

@@ -1132,3 +1132,6 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .study-split.focus-playlists .study-playlists-pane .study-pane-body{padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
 .study-split.focus-notes .study-notes-pane .study-pane-head,
 .study-split.focus-playlists .study-playlists-pane .study-pane-head{background:var(--paper)}
+
+.favorite-pending{opacity:.78;cursor:default}
+.favorite-pending .cover{background:linear-gradient(135deg,#b8c6cc,#8fa3ab);box-shadow:none}
