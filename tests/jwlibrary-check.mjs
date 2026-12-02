@@ -64,7 +64,9 @@ const loc2 = { ...loc, Title: 'different' };
 check('location key ignores title', sync.jwlLocationKey(loc) === sync.jwlLocationKey(loc2));
 check('location key distinguishes document', sync.jwlLocationKey(loc) !== sync.jwlLocationKey({ ...loc, DocumentId: 2020442 }));
 check('location key distinguishes null', sync.jwlLocationKey({ ...loc, DocumentId: null }) !== sync.jwlLocationKey({ ...loc, DocumentId: 0 }));
-check('color index mapping', sync.jwlColorIndex('#bcd9f2') === 3 && sync.jwlColorFromIndex(3) === '#bcd9f2');
+check('color index mapping', sync.jwlColorIndex('#9cc9f5') === 3 && sync.jwlColorFromIndex(3) === '#9cc9f5');
+check('orange and purple colors map to official indexes', sync.jwlColorIndex('#ffc17a') === 5 && sync.jwlColorIndex('#d7a6ff') === 6 && sync.jwlColorFromIndex(6) === '#d7a6ff');
+check('old highlight colors still map to their index', sync.jwlColorIndex('#ffe58a') === 1 && sync.jwlColorIndex('#b7e4c7') === 2);
 check('unknown color falls back to yellow', sync.jwlColorIndex('#000000') === 1);
 
 const book = { id: 'b1', symbol: 'w', issue: 20261100, lang: 3 };

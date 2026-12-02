@@ -947,8 +947,8 @@ function shouldMigrateId(b){
   return old===legacyIdFor(b)&&old!==idFor(b);
 }
 function safeText(v){return String(v??'').replace(/[<>]/g,'')}
-const HL_COLORS=new Set(['#ffe58a','#b7e4c7','#bcd9f2','#f4b6b6']);
-function safeHighlightColor(c){const v=String(c||'').toLowerCase();return HL_COLORS.has(v)?v:'#ffe58a'}
+const HL_COLORS=new Set(['#ffe066','#a8e6a3','#9cc9f5','#ff9c9c','#ffc17a','#d7a6ff','#d9d9d9','#ffe58a','#b7e4c7','#bcd9f2','#f4b6b6']);
+function safeHighlightColor(c){const v=String(c||'').toLowerCase();return HL_COLORS.has(v)?v:'#ffe066'}
 function cleanInlineHtml(raw){try{return cleanHtml(String(raw||''),{}).body}catch(e){return safeText(raw)}}
 // ---- optional application lock / vault ------------------------------------
 function lockMeta(){try{const v=JSON.parse(localStorage.getItem(LOCK_META_KEY)||'null');return v&&v.version===1?v:null}catch(e){return null}}

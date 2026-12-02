@@ -7,7 +7,7 @@
   --danger:#a35b5b;--danger-2:#b55454;--danger-bg:#f8eeee;
   --info:#1c5f93;
   /* highlight swatches */
-  --hl-yellow:#ffe58a;--hl-green:#b7e4c7;--hl-blue:#bcd9f2;
+  --hl-yellow:#ffe066;--hl-green:#a8e6a3;--hl-blue:#9cc9f5;--hl-orange:#ffc17a;--hl-purple:#d7a6ff;
   /* shape */
   --radius-sm:8px;--radius-md:12px;--radius-lg:16px;--radius-pill:999px;
   --shadow-1:0 8px 28px #25374412;--shadow-2:0 16px 48px #182b3a30;--shadow-dock:0 -8px 24px #182b3a18;

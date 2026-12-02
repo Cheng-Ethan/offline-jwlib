@@ -757,7 +757,7 @@ async function doBlockAction(act){
     if(!quote)return;
     const d=currentBook&&currentBook.docs[currentIndex];if(!d)return;
     const pid=block.getAttribute('data-pid')||'',blockIndex=hlBlocks(hlRoot()).indexOf(block);
-    const h={id:'block-note-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid,blockIndex,quote:quote.slice(0,600),color:'#ffe58a',noteId:null,createdAt:Date.now()};
+    const h={id:'block-note-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid,blockIndex,quote:quote.slice(0,600),color:'#ffe066',noteId:null,createdAt:Date.now()};
     const note={id:noteIdForNew(),title:quote.slice(0,40)||t('段落笔记'),text:'',tagIds:[],bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid,blockIndex,kind:'paragraph',createdAt:Date.now(),updatedAt:Date.now()};
     await openAnnotationEditor(h,note,true,{virtual:true,data:{kind:'paragraph',pid}});
   }
@@ -1052,7 +1052,7 @@ async function doVerseAction(act){
   if(act==='note'){
     const label=`${chineseBibleBookName(ctx.data,ctx.bookNum)} ${ctx.chapter}:${ctx.label||''}`.trim();
     const quote=verseTextForCopy(ctx.el);
-    const h={id:'verse-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(ctx.d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(ctx.d.mepsId||''),pid:'',quote,color:'#ffe58a',noteId:null,createdAt:Date.now()};
+    const h={id:'verse-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(ctx.d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(ctx.d.mepsId||''),pid:'',quote,color:'#ffe066',noteId:null,createdAt:Date.now()};
     const note={id:noteIdForNew(),title:label,text:'',tagIds:[],bookId:String(currentBook.id),docId:String(ctx.d.id),verseId:String(ctx.verseNum),bibleBook:ctx.bookNum,bibleChapter:ctx.chapter,kind:'verse',createdAt:Date.now(),updatedAt:Date.now()};
     await openAnnotationEditor(h,note,true,{virtual:true,data:{kind:'verse',verseId:String(ctx.verseNum),bibleBook:ctx.bookNum,bibleChapter:ctx.chapter}});return;
   }
@@ -1188,7 +1188,7 @@ $('contextActions').querySelectorAll('[data-context-act]').forEach(btn=>btn.oncl
     }
     if(state.kind==='selection'){
       const range=currentArticleSelectionRange(state.range);hideContextActions();
-      const h=await createHighlightFromRange(range,'#ffe58a');if(h)await openHighlightNote(h.id);
+      const h=await createHighlightFromRange(range,'#ffe066');if(h)await openHighlightNote(h.id);
     }
   }
 });

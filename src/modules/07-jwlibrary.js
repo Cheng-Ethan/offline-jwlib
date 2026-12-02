@@ -20,8 +20,8 @@ const JWL_MAX_MEMBERS=12000;
 const JWL_SCHEMA_MIN=14;
 const JWL_SCHEMA_MAX=16;
 const JWL_REQUIRED_TABLES=['Note','Location','UserMark','BlockRange','Tag','TagMap'];
-const JWL_COLOR_TO_INDEX={'#ffe58a':1,'#b7e4c7':2,'#bcd9f2':3,'#f4b6b6':4};
-const JWL_INDEX_TO_COLOR={1:'#ffe58a',2:'#b7e4c7',3:'#bcd9f2',4:'#f4b6b6',5:'#ffe58a',6:'#f4b6b6'};
+const JWL_COLOR_TO_INDEX={'#d9d9d9':0,'#ffe066':1,'#a8e6a3':2,'#9cc9f5':3,'#ff9c9c':4,'#ffc17a':5,'#d7a6ff':6,'#ffe58a':1,'#b7e4c7':2,'#bcd9f2':3,'#f4b6b6':4};
+const JWL_INDEX_TO_COLOR={0:'#d9d9d9',1:'#ffe066',2:'#a8e6a3',3:'#9cc9f5',4:'#ff9c9c',5:'#ffc17a',6:'#d7a6ff'};
 
 function jwlHex(u8){
   let s='';
@@ -68,7 +68,7 @@ function jwlDateInBaseStyle(baseValue,ms){
 }
 function jwlCleanText(v){return String(v??'').replace(/\r\n?/g,'\n').trim()}
 function jwlTextKey(v){return jwlCleanText(v).toLowerCase().replace(/\s+/g,' ')}
-function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffe58a'}
+function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffe066'}
 function jwlColorIndex(color){return JWL_COLOR_TO_INDEX[String(color||'').toLowerCase()]||1}
 
 // The official database numbers word tokens, not whitespace-separated chunks:
@@ -606,6 +606,7 @@ async function jwlImportFile(file,onProgress,commit){
   const books=await allBooks();
   const existingNotes=await allNotesCached();
   const existingHighlights=await getAllUser('highlights');
+  const existingBookmarks=await getAllUser('bookmarks');
   const noteByGuid=new Map();
   const noteByMark=new Map();
   for(const n of existingNotes){
@@ -638,7 +639,7 @@ async function jwlImportFile(file,onProgress,commit){
     tagIdByName.set(key,id);createdTags++;
   }
   const ctx={books,docByMeps:new Map(),bookFull:new Map()};
-  const report={added:0,updated:0,reused:0,skipped:0,highlights:0,unmatchedNotes:0,unmatchedHighlights:0,tags:tagNames.length,createdTags,bookmarks:0,inputFields:0,emptyInputFields:0,officialPlaylists:pkg.tags.filter(tg=>Number(tg.Type)===2).length,officialPlaylistItems:pkg.playlistItems.length,officialBookmarks:pkg.bookmarks.length,playlistsImported:0,warnings:[],schemaVersion:pkg.info.version};
+  const report={added:0,updated:0,reused:0,skipped:0,highlights:0,unmatchedNotes:0,unmatchedHighlights:0,tags:tagNames.length,createdTags,bookmarks:0,favorites:0,savedBookmarks:0,inputFields:0,emptyInputFields:0,officialPlaylists:pkg.tags.filter(tg=>Number(tg.Type)===2).length,officialPlaylistItems:pkg.playlistItems.length,officialBookmarks:pkg.bookmarks.length,playlistsImported:0,warnings:[],schemaVersion:pkg.info.version};
   const appNoteForMark=new Map();
   const saveNote=async(note)=>{if(commit)await saveOne('notes',note);return note};
 
@@ -785,6 +786,44 @@ async function jwlImportFile(file,onProgress,commit){
     }
   }
 
+  // Bookmarks are saved but not listed yet. Map the official document-level
+  // bookmark to the app's bookmark store when possible, and keep the raw row
+  // (including Bible verse bookmarks) for future UI.
+  for(const mark of pkg.bookmarks){
+    const loc=pkg.locById.get(Number(mark.LocationId))||null;
+    const match=await jwlResolveLocation(loc,ctx);
+    const raw={id:'jwlBookmark:'+Number(mark.BookmarkId),kind:'jwlBookmark',bookmarkId:Number(mark.BookmarkId),slot:Number(mark.Slot||0),title:jwlCleanText(mark.Title),snippet:jwlCleanText(mark.Snippet),blockType:Number(mark.BlockType||0),blockIdentifier:mark.BlockIdentifier===null?null:Number(mark.BlockIdentifier),jwlLocation:loc?jwlNaturalLocation(loc):null,updatedAt:Date.now()};
+    if(commit)try{await saveOne('system',raw)}catch(e){}
+    report.savedBookmarks++;
+    if(match.book&&match.doc&&!String(match.doc.id).startsWith('bible-')){
+      const id=`${match.book.id}:${match.doc.docId}`;
+      if(!existingBookmarks.some(b=>String(b.id)===id)){
+        const rec={id,bookId:String(match.book.id),docId:String(match.doc.docId),title:raw.title||t('书签'),createdAt:Date.now(),jwlSource:'official',jwlBookmarkId:raw.bookmarkId,jwlSlot:raw.slot,jwlLocation:raw.jwlLocation,jwlBlockType:raw.blockType,jwlBlockIdentifier:raw.blockIdentifier};
+        if(commit)try{await saveOne('bookmarks',rec);existingBookmarks.push(rec);report.bookmarks++}catch(e){}
+        else report.bookmarks++;
+      }
+    }
+  }
+  // Official favorites are Tag.Type=0 on a Location. Mark the matching
+  // publication as favorite so it appears on the home screen; also keep the
+  // raw row for publications that are not imported yet.
+  for(const tag of pkg.tags.filter(tg=>Number(tg.Type)===0)){
+    for(const tm of pkg.tagMaps.filter(x=>Number(x.TagId)===Number(tag.TagId)&&x.LocationId!==null)){
+      const loc=pkg.locById.get(Number(tm.LocationId))||null;
+      const match=await jwlResolveLocation(loc,ctx);
+      if(match.book){
+        try{
+          const meta=await getBookMeta(match.book.id);
+          if(meta){
+            const already=!!meta.favorite;
+            if(!already){meta.favorite=true;if(commit)await saveBookMeta(meta)}
+            if(!already)report.favorites++;
+          }
+        }catch(e){}
+      }
+      if(commit)try{await saveOne('system',{id:'jwlFavorite:'+Number(tag.TagId)+':'+Number(tm.LocationId),kind:'jwlFavorite',tagName:jwlCleanText(tag.Name),jwlLocation:loc?jwlNaturalLocation(loc):null,updatedAt:Date.now()})}catch(e){}
+    }
+  }
   if(commit){
     for(const pl of pkg.playlists){
       const id='jwl-playlist:'+pl.tagId;
@@ -798,7 +837,7 @@ async function jwlImportFile(file,onProgress,commit){
     try{
       await saveOne('system',{
         id:'jwlImport:'+sourceHash,kind:'jwlImport',at:Date.now(),schemaVersion:report.schemaVersion,
-        counts:{added:report.added,updated:report.updated,reused:report.reused,highlights:report.highlights,unmatchedNotes:report.unmatchedNotes,unmatchedHighlights:report.unmatchedHighlights,inputFields:report.inputFields,emptyInputFields:report.emptyInputFields,officialPlaylists:report.officialPlaylists,officialPlaylistItems:report.officialPlaylistItems,officialBookmarks:report.officialBookmarks,playlistsImported:report.playlistsImported}
+        counts:{added:report.added,updated:report.updated,reused:report.reused,highlights:report.highlights,unmatchedNotes:report.unmatchedNotes,unmatchedHighlights:report.unmatchedHighlights,inputFields:report.inputFields,emptyInputFields:report.emptyInputFields,officialPlaylists:report.officialPlaylists,officialPlaylistItems:report.officialPlaylistItems,officialBookmarks:report.officialBookmarks,playlistsImported:report.playlistsImported,bookmarksImported:report.savedBookmarks,favoritesImported:report.favorites}
       });
     }catch(e){}
   }
@@ -1107,7 +1146,7 @@ async function jwlImportFlow(){
       preview.unmatchedHighlights?`无法对应到本机出版物的划线 ${preview.unmatchedHighlights} 个（不会导入）`:'',
       preview.skipped?`跳过无法识别的笔记 ${preview.skipped} 条`:'',
       preview.emptyInputFields?`空研读答案 ${preview.emptyInputFields} 个（没有文字，保持原样）`:'',
-      preview.officialPlaylists||preview.officialBookmarks?`底稿还包含${preview.officialPlaylists?` ${preview.officialPlaylists} 个播放列表（${preview.officialPlaylistItems} 个条目）`:''}${preview.officialPlaylists&&preview.officialBookmarks?'、':''}${preview.officialBookmarks?`${preview.officialBookmarks} 个书签`:''}；暂不导入为应用条目，导出时原样保留。`:''
+      preview.officialPlaylists||preview.officialBookmarks?`底稿还包含${preview.officialPlaylists?` ${preview.officialPlaylists} 个播放列表（${preview.officialPlaylistItems} 个条目）`:''}${preview.officialPlaylists&&preview.officialBookmarks?'、':''}${preview.officialBookmarks?`${preview.officialBookmarks} 个书签`:''}；关联已保存，暂不展示，导出时原样保留。`:''
     ].filter(Boolean).join('\n');
     if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入'))))return;
     say(t('导入官方笔记'),t('正在写入笔记…'),true);

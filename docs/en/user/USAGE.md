@@ -105,6 +105,7 @@ The file picker does not restrict the extension. If the backup is greyed out or 
   - Notes that map to a publication and paragraph on this device appear in place. Notes whose publication is missing are kept as independent notes, so the text is never dropped.
   - Official media, publication and independent notes are kept too. They appear in **Personal Study** with an “Official · media / publication / independent / source not found” label and can be edited, tagged or deleted like any other note.
   - Study answers return to the publication’s answer boxes and are not listed under Personal Study. If the publication is not installed, they stay in the backup and appear when the article is opened after installation.
+  - Bookmarks are saved but not listed in the UI yet. Official favourites mark the matching publication as a favourite when it is imported, so it appears under Favourites on the home screen.
   - Personal Study uses a two-pane layout: notes and tags on top, playlists below. Tap a pane header or **Expand** to view it full screen.
   - Playlists are imported in the lower pane with their official name and items, keeping each item’s audio/video/document location links. Media files cannot be played yet and show as not imported. Favourites and media files themselves are not modelled. On export those official rows stay exactly as they were in the base and are never deleted; if you choose a different base, its playlists are the ones that are kept.
   - Import only adds; it never deletes existing notes.

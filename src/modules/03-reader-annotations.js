@@ -193,7 +193,7 @@ async function applyBlockNotesForDoc(bookId,docId){
 async function openVerseNote(noteId){
   const note=await getOne('notes',noteId);if(!note)return;
   hideVerseActions();
-  const h={id:'verse-note-'+note.id,bookId:note.bookId,docId:note.docId,seriesKey:note.seriesKey||seriesKeyFor(currentBook),mepsDocId:note.mepsDocId||'',pid:note.pid||'',quote:note.title||'',color:'#ffe58a',noteId:note.id};
+  const h={id:'verse-note-'+note.id,bookId:note.bookId,docId:note.docId,seriesKey:note.seriesKey||seriesKeyFor(currentBook),mepsDocId:note.mepsDocId||'',pid:note.pid||'',quote:note.title||'',color:'#ffe066',noteId:note.id};
   const data=note.kind==='verse'
     ?{kind:'verse',verseId:String(note.verseId||''),bibleBook:note.bibleBook,bibleChapter:note.bibleChapter}
     :{kind:note.kind||'paragraph',pid:note.pid||''};
@@ -1071,7 +1071,7 @@ async function createHighlightFromRange(range,color){
   const first=segments[0],last=segments[segments.length-1];
   const quote=segments.map(s=>s.quote).join(' ').replace(/\s+/g,' ').trim();
   if(!quote)return;
-  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||'#ffe58a',noteId:null,createdAt:Date.now()};
+  const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||'#ffe066',noteId:null,createdAt:Date.now()};
   if(segments.length>1)h.segments=segments;
   try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
   for(const run of runs)wrapTextRun(run,h.id,h.color);
