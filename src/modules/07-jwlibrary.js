@@ -852,11 +852,14 @@ async function jwlEnsureUserMark(db,highlight,note,locationId,columns,ctx){
 }
 async function jwlExportToBase(file,opts,onProgress){
   opts=opts||{};
+  // Flush the currently open note editor before reading the notes store. A
+  // debounced edit must be on disk before the export snapshot is taken.
+  try{if(typeof noteEditorState!=='undefined'&&noteEditorState)await persistNoteDraft()}catch(e){}
   const wantNotes=opts.notes!==false,wantTags=opts.tags!==false,wantHighlights=opts.highlights!==false,wantBookmarks=!!opts.bookmarks,wantInputFields=opts.inputFields!==false;
   if(onProgress)onProgress('正在读取底稿…');
   const archive=await jwlReadArchive(file);
   const db=await jwlOpenDb(archive.dbBytes,true);
-  const report={notes:0,updated:0,tags:0,highlights:0,bookmarks:0,inputFields:0,skipped:0,deleted:0};
+  const report={notes:0,updated:0,tags:0,highlights:0,bookmarks:0,inputFields:0,skipped:0,deleted:0,unanchored:0};
   try{
     const info=jwlSchemaInfo(db,archive);
     const columns=jwlColumns(db,'Location');
@@ -913,7 +916,10 @@ async function jwlExportToBase(file,opts,onProgress){
         // detaching it. New notes start as independent notes.
         if(locId)data.LocationId=locId;
         else if(!row)data.LocationId=null;
-        if(block){data.BlockType=block.type;data.BlockIdentifier=block.id}
+        // A paragraph/verse anchor is only valid together with a Location.
+        // Without one, keep the text as an independent note; otherwise the
+        // official app may hide the row after restore.
+        if(block&&locId){data.BlockType=block.type;data.BlockIdentifier=block.id}
         else if(!row){data.BlockType=0;data.BlockIdentifier=null}
         let highlight=note.highlightId?highlightById.get(String(note.highlightId)):null;
         if(wantHighlights&&highlight&&locId&&block){
@@ -976,7 +982,13 @@ async function jwlExportToBase(file,opts,onProgress){
           report.bookmarks++;
         }
       }
-      // Keep manifest and DB in sync even if an old base lacks the triggers.
+      // A block/verse anchor without a Location is not meaningful and the
+    // official app can hide such notes. Convert only those broken rows to
+    // independent notes so the text survives the restore.
+      const broken=jwlRows(db,'Note','BlockType IN (1,2) AND LocationId IS NULL');
+      for(const row of broken){jwlUpdate(db,'Note',{BlockType:0,BlockIdentifier:null},'NoteId=?',[Number(row.NoteId)])}
+      if(broken.length)report.unanchored=broken.length;
+    // Keep manifest and DB in sync even if an old base lacks the triggers.
       try{jwlRun(db,"UPDATE LastModified SET LastModified=strftime('%Y-%m-%dT%H:%M:%SZ','now')")}catch(e){}
       db.run('COMMIT');
     }catch(e){try{db.run('ROLLBACK')}catch(_e){};throw e}
@@ -1096,7 +1108,7 @@ function jwlExportDialog(){
       const name=`offline-library-notes-${new Date().toISOString().slice(0,10)}.jwlibrary`;
       download(result.blob,name);
       const r=result.report;
-      say(t('导出完成'),`笔记 ${r.notes} 条（更新 ${r.updated} 条）、划线 ${r.highlights} 条、标签 ${r.tags} 个、书签 ${r.bookmarks} 个、研读答案 ${r.inputFields} 条。\n请在官方应用中先用测试设备恢复验证，不要直接覆盖唯一备份。`);
+      say(t('导出完成'),`笔记 ${r.notes} 条（更新 ${r.updated} 条）、划线 ${r.highlights} 条、标签 ${r.tags} 个、书签 ${r.bookmarks} 个、研读答案 ${r.inputFields} 条。${r.unanchored?`\n有 ${r.unanchored} 条笔记缺少原文位置，已作为独立笔记保留。`:''}\n请在官方应用中先用测试设备恢复验证，不要直接覆盖唯一备份。`);
     }catch(err){
       say(t('导出失败'),err&&err.message||String(err));
       try{logDiag('error','导出官方格式失败',{message:err&&err.message||String(err)})}catch(e){}
