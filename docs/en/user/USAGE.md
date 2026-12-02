@@ -91,24 +91,25 @@ In **More → Backup & restore**:
 
 - **Backup library** → `offline-library-library-v2.json`: all publications, assets, notes, tags, highlights, bookmarks, history, categories, UI settings, language packs and reading positions. Books with an original package include the original JWPUB too, so the backup can approach twice the library size.
 - **Backup notes** → `offline-library-notes-v1.json`: notes, tags and highlights only.
-- **Export as JW Library format** → writes this app's notes, tags, highlights and bookmarks into a `.jwlibrary` backup exported by JW Library, ready to restore there. See below.
+- **Export as official format** → writes this app's notes, tags, highlights and bookmarks into a `.jwlibrary` backup exported by the official app, ready to restore there. See below.
 
 A confirmation appears above roughly 150 MB. The actual file is larger than the estimate because of Base64 encoding.
 
-### Exchange notes with JW Library
+### Exchange notes with the official app
 
 Under **More → Backup & restore**:
 
-- **Import JW Library notes**: choose a `.jwlibrary` file exported by JW Library. The app imports its notes, tags, highlights and study answers and merges them with the notes already on this device; importing the same file again does not duplicate them.
+- **Import official notes**: choose a `.jwlibrary` file exported by the official app. The app imports its notes, tags, highlights and study answers and merges them with the notes already on this device; importing the same file again does not duplicate them.
   - Notes that map to a publication and paragraph on this device appear in place. Notes whose publication is missing are kept as independent notes, so the text is never dropped.
+  - Official media, publication and independent notes are kept too. They appear in **Personal Study** with an “Official · media / publication / independent / source not found” label and can be edited, tagged or deleted like any other note.
   - Import only adds; it never deletes existing notes.
-- **Export as JW Library format**: first choose a complete backup exported by JW Library as the base. The app only overlays this app's notes, tags, highlights and bookmarks onto the base. Publications, reading progress, favourites, playlists and other data in the base stay unchanged.
+- **Export as official format**: first choose a complete backup exported by the official app as the base. The app only overlays this app's notes, tags, highlights and bookmarks onto the base. Publications, reading progress, favourites, playlists and other data in the base stay unchanged.
   - Existing notes in the base are not deleted; tags with the same name are reused.
   - **Keep only the notes from this export** clears the notes, highlights, bookmarks and study answers already in the base. Restoring such a file removes the other notes on the device, so it is high risk and unchecked by default.
-  - The exported file is a complete backup and must be restored with JW Library. Restoring replaces user data on that device; test on a spare device first and never overwrite your only backup.
+  - The exported file is a complete backup and must be restored with the official app. Restoring replaces user data on that device; test on a spare device first and never overwrite your only backup.
   - The exported `.jwlibrary` uses the official plain-text format and is not protected by this app’s lock. The base is only read into memory during export and is not stored by this app.
 
-Database versions 14–16 are supported. Folder archives with `userData.db-wal`, encrypted ZIPs and ZIP64 are not supported; in those cases, export a complete backup from JW Library again.
+Database versions 14–16 are supported. Folder archives with `userData.db-wal`, encrypted ZIPs and ZIP64 are not supported; in those cases, export a complete backup from the official app again.
 
 Export reads the base and its database into memory. For a large base with lots of media, use a desktop browser and close other memory-hungry tabs first.
 
@@ -126,7 +127,7 @@ On a publication card or in the reader top-right menu choose **Re-import**, then
 2. New imports then keep a complete copy of the original file inside the app; the external `.jwpub` file can be deleted after import.
 3. On a publication card or in the reader top-right menu choose **Share → Export / share original JWPUB…** and pick **original filename** or **readable name**. The exported file is byte-for-byte identical to the imported JWPUB.
 
-On mobile the system share sheet opens first. If JW Library is not listed, choose **Save to Files**, then share/open it to JW Library from the Files app. Desktop browsers save to Downloads.
+On mobile the system share sheet opens first. If the official app is not listed, choose **Save to Files**, then share/open it to the official app from the Files app. Desktop browsers save to Downloads.
 
 Books imported before this feature lack the package; the share menu asks for one re-import. The original file can be deleted again afterwards. The package uses extra space and is included in full backups, so a backup can approach twice the library size.
 
@@ -215,12 +216,13 @@ Files over 50MB ask whether to keep the original package before import; smaller 
 
 ## 9. Appearance: automatic day/night theme
 
-By default the app follows local sunrise and sunset in this device's time zone: light during the day, dark after sunset. It checks once a minute and restores its last decision immediately when the file is reopened.
+By default the app follows the system light/dark setting. If the system itself is set to automatic or sunset-based switching, the app changes with it; the app only reads the appearance preference the system exposes.
 
 Under **More → Settings & diagnostics → Reading & storage settings → Appearance** you can choose:
 
-- **Auto**: follow sunrise and sunset (default);
+- **System**: follow the system light/dark setting (default);
+- **Sunrise/sunset**: switch at sunrise and sunset estimated from this device's time zone;
 - **Light**: always light;
 - **Dark**: always dark.
 
-The time zone is only used to estimate local sunrise and sunset. The app never asks for location permission and never goes online. The choice stays on this device.
+The app never uses an IP address to guess a location, never asks for location permission and never goes online. Sunrise/sunset mode only approximates from the system time zone. The last decision is restored immediately when the file is reopened. The choice stays on this device.

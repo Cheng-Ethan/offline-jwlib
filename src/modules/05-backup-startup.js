@@ -423,7 +423,7 @@ function showExportPanel(blob,name,book,exact){
   const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
   const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('分享 / 保存');
   const fileLabel=document.createElement('div');fileLabel.style.cssText='font-size:12px;color:#5d7079;word-break:break-all;margin-bottom:12px';fileLabel.textContent=name;
-  const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。'):'';
+  const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给官方应用。'):'';
   const actions=document.createElement('div');actions.style.cssText='display:flex;flex-direction:column;gap:8px';
   const mk=(label,fn,secondary)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:11px 14px;border-radius:10px;border:1px solid '+(secondary?'#d8dee4':'#172026')+';background:'+(secondary?'#fff':'#172026')+';color:'+(secondary?'#172026':'#fff')+';font:inherit;font-weight:650';b.onclick=fn;actions.appendChild(b);return b};
   if(mobileShare){
@@ -487,7 +487,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
-  '3.0.0 · JW Library 笔记导入导出/自动日夜主题',
+  '3.0.0 · 官方笔记导入导出/自动日夜主题',
   '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',
   '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',
   '2.7 · 分层缓存省内存/沉浸阅读/弹窗完整可见/原始包加密状态',

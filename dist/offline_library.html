@@ -14,6 +14,10 @@
     var mode=localStorage.getItem('offlineLibraryTheme')||'auto';
     var theme=mode==='dark'||mode==='light'?mode:'light';
     if(mode==='auto'){
+      try{
+        if(window.matchMedia)theme=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+      }catch(e){}
+    }else if(mode==='solar'){
       var resolved=localStorage.getItem('offlineLibraryThemeResolved');
       var until=Number(localStorage.getItem('offlineLibraryThemeUntil')||0);
       if(resolved&&until&&Date.now()<until)theme=resolved;
@@ -1120,6 +1124,10 @@ html[data-theme="dark"] .jwl-danger{background:#3a2222;border-color:#6a3a3a}
 html[data-theme="dark"] .jwl-danger strong{color:#e7a4a4}
 html[data-theme="dark"] .jwl-box{background:var(--paper);color:var(--ink)}
 html[data-theme="dark"] .vv-box{background:var(--paper);color:var(--ink)}
+
+/* Imported official notes keep a small source chip in the study list. */
+.note-source{display:inline-flex;align-items:center;margin-top:6px;padding:1px 8px;border-radius:var(--radius-pill);background:var(--green2);color:var(--green);font-size:var(--text-2xs);font-weight:650;line-height:1.6;max-width:100%}
+html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--muted)}
 </style>
 </head>
 <body>
@@ -1957,10 +1965,10 @@ ja:{
 }
 };
 Object.assign(I18N.en,{
- '挖掘宝石':'Dig for gems','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'The Research Guide is not imported yet. Import it to dig for references on this verse.','这一节在《检索手册》中没有相关条目。':'The Research Guide has no entry for this verse.','这一节没有可显示的参考资料。':'No references to show for this verse.','《检索手册》· 经文索引':'Research Guide · Scripture Index','参考摘录':'Reference excerpt','本地没有保存这条参考摘录的正文。':'This reference excerpt is not stored on this device.','《检索手册》导入方式':'Import Research Guide','精简导入':'Lean import','完整导入':'Full import','离线重建':'Offline rebuild','补充原始包…':'Add original package…','删除原始包（释放空间）':'Remove original package (free space)','已补充原始包，现在可以导出分享。':'Original package added. Export and sharing are now available.','原始包已删除，现在不能导出分享。':'Original package removed. Export and sharing are no longer available.','保留原始包？':'Keep the original package?','保留':'Keep','不保留':'Do not keep','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'Read, browse by topic, and use the gem lookup; the original JWPUB is not kept, so it cannot be exported for sharing.','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。':'Keep the original JWPUB in addition to the lean data; it can be exported for sharing at any time but uses the same amount of extra space.','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'Original packages are kept for sharing; publications over 50MB ask first. You can turn this off in settings.','无法导出这本《检索手册》':'This Research Guide cannot be exported','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'This Research Guide is an offline rebuild and the original JWPUB was not kept. The app does not rebuild JWPUBs because JW Library validates file hashes and database structure. To share, select the official original file to add it.'
+ '挖掘宝石':'Dig for gems','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'The Research Guide is not imported yet. Import it to dig for references on this verse.','这一节在《检索手册》中没有相关条目。':'The Research Guide has no entry for this verse.','这一节没有可显示的参考资料。':'No references to show for this verse.','《检索手册》· 经文索引':'Research Guide · Scripture Index','参考摘录':'Reference excerpt','本地没有保存这条参考摘录的正文。':'This reference excerpt is not stored on this device.','《检索手册》导入方式':'Import Research Guide','精简导入':'Lean import','完整导入':'Full import','离线重建':'Offline rebuild','补充原始包…':'Add original package…','删除原始包（释放空间）':'Remove original package (free space)','已补充原始包，现在可以导出分享。':'Original package added. Export and sharing are now available.','原始包已删除，现在不能导出分享。':'Original package removed. Export and sharing are no longer available.','保留原始包？':'Keep the original package?','保留':'Keep','不保留':'Do not keep','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'Read, browse by topic, and use the gem lookup; the original JWPUB is not kept, so it cannot be exported for sharing.','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。':'Keep the original JWPUB in addition to the lean data; it can be exported for sharing at any time but uses the same amount of extra space.','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'Original packages are kept for sharing; publications over 50MB ask first. You can turn this off in settings.','无法导出这本《检索手册》':'This Research Guide cannot be exported','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：官方应用会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'This Research Guide is an offline rebuild and the original JWPUB was not kept. The app does not rebuild JWPUBs because the official app validates file hashes and database structure. To share, select the official original file to add it.'
 });
 Object.assign(I18N.ja,{
- '挖掘宝石':'宝石を掘る','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'『調査マニュアル』が未インポートです。インポートすると、この節の参考資料をここで調べられます。','这一节在《检索手册》中没有相关条目。':'この節には『調査マニュアル』の項目がありません。','这一节没有可显示的参考资料。':'この節に表示できる参考資料はありません。','《检索手册》· 经文索引':'調査マニュアル · 聖句索引','参考摘录':'参考抜粋','本地没有保存这条参考摘录的正文。':'この参考抜粋の本文は端末に保存されていません。','《检索手册》导入方式':'『調査マニュアル』のインポート方法','精简导入':'簡易インポート','完整导入':'完全インポート','离线重建':'オフライン再構築','补充原始包…':'元のパッケージを追加…','删除原始包（释放空间）':'元のパッケージを削除（容量を解放）','已补充原始包，现在可以导出分享。':'元のパッケージを追加しました。書き出しと共有が可能です。','原始包已删除，现在不能导出分享。':'元のパッケージを削除しました。書き出しと共有はできません。','保留原始包？':'元のパッケージを保存しますか？','保留':'保存','不保留':'保存しない','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'読書・主題別の閲覧・宝石検索ができます。元の JWPUB は保存しないため、共有用に書き出せません。','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用ファイル大小相同的空间。':'簡易データに加えて元の JWPUB を保存します。いつでも書き出して共有できますが、同じ容量を追加で使用します。','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'共有用に元のパッケージを保存します。50MB を超える出版物は先に確認します。設定でオフにできます。','无法导出这本《检索手册》':'この『調査マニュアル』は書き出せません','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'この『調査マニュアル』はオフライン再構築版で、元の JWPUB は保存されていません。JW Library はファイルハッシュとデータベース構造を検証するため、本アプリは JWPUB を再構築しません。共有するには公式の元ファイルを選んで追加してください。'
+ '挖掘宝石':'宝石を掘る','还没有导入《检索手册》。导入后，点这里就能挖掘这节经文的参考资料。':'『調査マニュアル』が未インポートです。インポートすると、この節の参考資料をここで調べられます。','这一节在《检索手册》中没有相关条目。':'この節には『調査マニュアル』の項目がありません。','这一节没有可显示的参考资料。':'この節に表示できる参考資料はありません。','《检索手册》· 经文索引':'調査マニュアル · 聖句索引','参考摘录':'参考抜粋','本地没有保存这条参考摘录的正文。':'この参考抜粋の本文は端末に保存されていません。','《检索手册》导入方式':'『調査マニュアル』のインポート方法','精简导入':'簡易インポート','完整导入':'完全インポート','离线重建':'オフライン再構築','补充原始包…':'元のパッケージを追加…','删除原始包（释放空间）':'元のパッケージを削除（容量を解放）','已补充原始包，现在可以导出分享。':'元のパッケージを追加しました。書き出しと共有が可能です。','原始包已删除，现在不能导出分享。':'元のパッケージを削除しました。書き出しと共有はできません。','保留原始包？':'元のパッケージを保存しますか？','保留':'保存','不保留':'保存しない','可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。':'読書・主題別の閲覧・宝石検索ができます。元の JWPUB は保存しないため、共有用に書き出せません。','在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用ファイル大小相同的空间。':'簡易データに加えて元の JWPUB を保存します。いつでも書き出して共有できますが、同じ容量を追加で使用します。','导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。':'共有用に元のパッケージを保存します。50MB を超える出版物は先に確認します。設定でオフにできます。','无法导出这本《检索手册》':'この『調査マニュアル』は書き出せません','这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：官方应用会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。':'この『調査マニュアル』はオフライン再構築版で、元の JWPUB は保存されていません。公式アプリはファイルハッシュとデータベース構造を検証するため、本アプリは JWPUB を再構築しません。共有するには公式の元ファイルを選んで追加してください。'
 });
 Object.assign(I18N.en,{
  '批量导入完成':'Import complete','成功':'Success','失败':'Failed','跳过':'Skipped','无':'None','刷新':'Refresh','复制诊断':'Copy diagnostics','下载诊断':'Download diagnostics','清理旧版冗余':'Clean old data','清理完成':'Cleanup complete','清理失败':'Cleanup failed','复制失败':'Copy failed','导出失败':'Export failed','已复制':'Copied','还没有笔记。阅读文章时可以添加笔记。':'No notes yet. You can add notes while reading.','打开阅读':'Open','查看目录':'Contents','提示':'Notice','更多':'More','马上打开':'Open now'
@@ -2114,9 +2122,9 @@ Object.assign(I18N.ko,{"更新该资料…":"이 자료 업데이트…","正在
 Object.assign(I18N.en,{"重新导入":"Re-import","分享":"Share","将用所选文件重新导入":"This will re-import with the selected file","重新导入失败":"Re-import failed"});
 Object.assign(I18N.ja,{"重新导入":"再インポート","分享":"共有","将用所选文件重新导入":"選択したファイルで再インポートします","重新导入失败":"再インポートに失敗"});
 Object.assign(I18N.ko,{"重新导入":"다시 가져오기","分享":"공유","将用所选文件重新导入":"선택한 파일로 다시 가져옵니다","重新导入失败":"다시 가져오기 실패"});
-Object.assign(I18N.en,{"分享 / 保存":"Share / save","分享 / 保存…":"Share / save…","保存到文件…":"Save to file…","在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。":"In the share sheet choose “Save to Files”, then share it to JW Library from the Files app."});
-Object.assign(I18N.ja,{"分享 / 保存":"共有 / 保存","分享 / 保存…":"共有 / 保存…","保存到文件…":"ファイルに保存…","在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。":"共有シートで「ファイルに保存」を選び、ファイルAppからJW Libraryに共有してください。"});
-Object.assign(I18N.ko,{"分享 / 保存":"공유 / 저장","分享 / 保存…":"공유 / 저장…","保存到文件…":"파일에 저장…","在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。":"공유 시트에서 “파일에 저장”을 선택한 다음 파일 앱에서 JW Library로 공유하십시오."});
+Object.assign(I18N.en,{"分享 / 保存":"Share / save","分享 / 保存…":"Share / save…","保存到文件…":"Save to file…","在分享面板选择“存储到文件”，再从“文件”App 分享给官方应用。":"In the share sheet choose “Save to Files”, then share it to the official app from the Files app."});
+Object.assign(I18N.ja,{"分享 / 保存":"共有 / 保存","分享 / 保存…":"共有 / 保存…","保存到文件…":"ファイルに保存…","在分享面板选择“存储到文件”，再从“文件”App 分享给官方应用。":"共有シートで「ファイルに保存」を選び、ファイルAppから公式アプリに共有してください。"});
+Object.assign(I18N.ko,{"分享 / 保存":"공유 / 저장","分享 / 保存…":"공유 / 저장…","保存到文件…":"파일에 저장…","在分享面板选择“存储到文件”，再从“文件”App 分享给官方应用。":"공유 시트에서 “파일에 저장”을 선택한 다음 파일 앱에서 공식 앱으로 공유하십시오."});
 Object.assign(I18N.en,{"上一章":"Previous chapter","下一章":"Next chapter"});
 Object.assign(I18N.ja,{"上一章":"前の章","下一章":"次の章"});
 Object.assign(I18N.ko,{"上一章":"이전 장","下一章":"다음 장"});
@@ -2726,7 +2734,7 @@ async function saveOne(store,v){
   if(store==='notes')invalidateNotesCache();
   return result;
 }
-// The long-term identity follows the same idea as JW Library's own user data:
+// The long-term identity follows the same idea as the official app's own user data:
 // language + key symbol + issue. The year is only needed to derive the content
 // encryption key, so a new yearly edition of the same publication keeps the
 // same notes/highlights instead of looking like a different publication.
@@ -5414,7 +5422,7 @@ function openShareMenu(book,anchor){
     add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
     if(!lockEnabled())add(t('删除原始包（释放空间）'),()=>removeBookSource(book),'trash');
   }else if(book.derived){
-    const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
+    const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：官方应用会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
     add(t('补充原始包…'),()=>supplementBookSource(book),'upload');
   }else add(t('重新导入以启用分享…'),()=>promptReimportForShare(book),'upload');
   add(t('返回'),()=>openBookActions(book,anchor),'left');
@@ -6506,6 +6514,20 @@ function noteTagChips(note,map){
   (Array.isArray(note.tagIds)?note.tagIds:[]).forEach(id=>{const tag=map.get(id);if(!tag)return;const s=document.createElement('span');s.textContent=tag.name;box.appendChild(s)});
   return box;
 }
+// Imported official notes keep their own attachment type. Show it on the card
+// so media, publication and independent notes are understandable even when no
+// local publication provides the original position.
+function noteSourceLabel(note){
+  if(!note||!(note.jwlGuid||note.jwlSource||note.jwlInputField))return '';
+  if(note.jwlInputField)return t('官方 · 研读答案');
+  if(note.jwlUnmatched)return t('官方 · 未匹配原文');
+  const type=Number(note.jwlLocationType);
+  if(type===2||type===3)return t('官方 · 媒体');
+  if(type===1)return t('官方 · 出版物');
+  if(Number(note.bibleBook||0))return t('官方 · 经文');
+  if(note.pid)return t('官方 · 段落');
+  return t('官方 · 独立');
+}
 function noteRow(note,map){
   const row=document.createElement('div');row.className='swipe-row note-swipe';
   const card=document.createElement('div');card.className='note-card';card.tabIndex=0;
@@ -6514,9 +6536,12 @@ function noteRow(note,map){
   const more=document.createElement('button');more.type='button';more.className='note-more';more.innerHTML=svgIcon('more',18);more.title=t('笔记操作');more.setAttribute('aria-label',t('笔记操作'));
   more.onclick=e=>{e.stopPropagation();showNoteActions(note,more)};
   head.append(h,more);
+  const sourceLabel=noteSourceLabel(note);
   const preview=document.createElement('p');preview.className='note-preview';preview.textContent=notePreview(note)||t('（无正文）');
   const tags=noteTagChips(note,map);
-  card.append(head,preview,tags);
+  card.append(head);
+  if(sourceLabel){const source=document.createElement('div');source.className='note-source';source.textContent=sourceLabel;card.appendChild(source)}
+  card.append(preview,tags);
   const del=document.createElement('button');del.type='button';del.className='swipe-delete';del.textContent=t('删除');
   del.onclick=async e=>{e.stopPropagation();await deleteNoteWithConfirm(note)};
   row.append(card,del);
@@ -6596,9 +6621,14 @@ async function persistNoteDraft(){
   const textValue=state.textEl?state.textEl.value.trim():'';
   const tagIds=[...(state.selected||[])];
   if(!titleValue&&!textValue&&!tagIds.length&&!state.note.id)return null;
-  const n={...(state.note||{}),title:titleValue,text:textValue,tagIds,updatedAt:Date.now(),createdAt:(state.note&&state.note.createdAt)||Date.now()};
+  const prev=state.note||{};
+  // Opening and closing an imported note must not touch it. Only write when
+  // the title, body or tag set actually changed.
+  const sameTags=(a,b)=>a.length===b.length&&[...a].sort().join('|')===[...b].sort().join('|');
+  if(prev.id&&String(prev.title||'').trim()===titleValue&&String(prev.text||'').trim()===textValue&&sameTags(Array.isArray(prev.tagIds)?prev.tagIds:[],tagIds))return prev;
+  const n={...prev,title:titleValue,text:textValue,tagIds,updatedAt:Date.now(),createdAt:(state.note&&state.note.createdAt)||Date.now()};
   if(!n.id)n.id=noteIdForNew();
-  if(!n.title)n.title=n.text.split('\n')[0].slice(0,40)||t('无标题笔记');
+  if(!n.title&&!n.jwlGuid)n.title=n.text.split('\n')[0].slice(0,40)||t('无标题笔记');
   await saveOne('notes',n);state.note=n;
   const ix=studyState.notes.findIndex(x=>x.id===n.id);if(ix>=0)studyState.notes[ix]=n;else studyState.notes.push(n);
   return n;
@@ -6805,8 +6835,8 @@ function showSystemMenu(anchor,view){
     add('恢复笔记',()=>startRestore('notes'),'upload');
     add('备份整个图书馆',()=>backupLibrary(),'download');
     add('恢复整个图书馆',()=>startRestore('library'),'upload');
-    add('导入 JW Library 笔记',()=>jwlImportFlow(),'upload');
-    add('导出为 JW Library 格式',()=>jwlExportDialog(),'download');
+    add('导入官方笔记',()=>jwlImportFlow(),'upload');
+    add('导出为官方格式',()=>jwlExportDialog(),'download');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
     add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');
@@ -10910,15 +10940,15 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeReaderToolsMenu
 
 // Automatic light/dark theme.
 //
-// The default follows the local sunrise and sunset. The solar calculation needs
-// an approximate latitude and longitude; the system time zone only gives an
-// offset, so common zones are mapped to their largest city and unknown zones
-// fall back to the longitude implied by the offset and a mid-latitude. Every
-// part runs locally: no network request and no geolocation permission prompt.
+// The default follows the system light/dark setting. A separate sunrise/sunset
+// mode needs an approximate latitude and longitude; the system time zone only
+// gives an offset, so common zones are mapped to their largest city and unknown
+// zones fall back to the longitude implied by the offset and a mid-latitude.
+// Every part runs locally: no network request and no geolocation permission.
 const THEME_KEY = 'offlineLibraryTheme';
 const THEME_RESOLVED_KEY = 'offlineLibraryThemeResolved';
 const THEME_UNTIL_KEY = 'offlineLibraryThemeUntil';
-const THEME_MODES = ['auto', 'light', 'dark'];
+const THEME_MODES = ['auto', 'solar', 'light', 'dark'];
 const TZ_COORDS = {
   'Asia/Shanghai': [31.23, 121.47],
   'Asia/Chongqing': [29.56, 106.55],
@@ -11046,9 +11076,17 @@ function solarEvents(date, lat, lon) {
   const hourAngle = Math.acos(cosH) / rad;
   return { sunrise: toDate(solarNoon - hourAngle / 15), sunset: toDate(solarNoon + hourAngle / 15) };
 }
+function systemPrefersDark() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  } catch (e) { return false; }
+}
 function resolvedTheme(now) {
   const mode = themeMode();
   if (mode === 'light' || mode === 'dark') return mode;
+  // Auto follows the system appearance switch, which already includes the
+  // operating system's own sunset-to-sunrise schedule when enabled there.
+  if (mode === 'auto' && window.matchMedia) return systemPrefersDark() ? 'dark' : 'light';
   const t = now || new Date();
   const coords = themeCoordinates(t);
   const events = solarEvents(t, coords.lat, coords.lon);
@@ -11081,7 +11119,7 @@ function applyTheme() {
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#121619' : '#f7f8f9');
   } catch (e) {}
   try {
-    if (themeMode() === 'auto') {
+    if (themeMode() === 'solar') {
       localStorage.setItem(THEME_RESOLVED_KEY, theme);
       localStorage.setItem(THEME_UNTIL_KEY, String(themeNextChange()));
     } else {
@@ -11091,13 +11129,13 @@ function applyTheme() {
   } catch (e) {}
   if (!themeTickTimer) {
     themeTickTimer = setInterval(() => {
-      if (themeMode() === 'auto') applyTheme();
+      if (themeMode() === 'solar') applyTheme();
     }, 60000);
   }
   return theme;
 }
 function themeModeLabel(mode) {
-  return mode === 'light' ? t('浅色') : mode === 'dark' ? t('深色') : t('自动（日出日落）');
+  return mode === 'light' ? t('浅色') : mode === 'dark' ? t('深色') : mode === 'solar' ? t('日出日落') : t('跟随系统');
 }
 // Called from the settings panel in 02-publication-catalog.js.
 function addThemeSettings(group) {
@@ -11107,11 +11145,13 @@ function addThemeSettings(group) {
   const small = document.createElement('small');
   const mode = themeMode();
   small.textContent = mode === 'auto'
-    ? t('自动按本机时区的日出日落切换；也可以固定为浅色或深色。')
-    : t('已固定主题；选择“自动”后按日出日落切换。');
+    ? t('跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。')
+    : mode === 'solar'
+      ? t('按本机时区估算的日出日落切换。')
+      : t('已固定主题；选择“跟随系统”或“日出日落”后自动切换。');
   text.append(title, small);
   const seg = document.createElement('div'); seg.className = 'settings-seg';
-  [['auto', t('自动')], ['light', t('浅色')], ['dark', t('深色')]].forEach(([value, label]) => {
+  [['auto', t('跟随系统')], ['solar', t('日出日落')], ['light', t('浅色')], ['dark', t('深色')]].forEach(([value, label]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = label;
     b.setAttribute('aria-pressed', value === mode ? 'true' : 'false');
@@ -11122,36 +11162,44 @@ function addThemeSettings(group) {
 }
 Object.assign(I18N.en, {
   '主题': 'Theme',
-  '自动': 'Auto',
+  '跟随系统': 'System',
+  '日出日落': 'Sunrise/sunset',
   '浅色': 'Light',
   '深色': 'Dark',
-  '自动（日出日落）': 'Auto (sunrise/sunset)',
-  '自动按本机时区的日出日落切换；也可以固定为浅色或深色。': 'Follow local sunrise and sunset using this device\'s time zone, or fix the theme to light or dark.',
-  '已固定主题；选择“自动”后按日出日落切换。': 'The theme is fixed. Choose Auto to follow sunrise and sunset.'
+  '跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。': 'Follow the system appearance setting; if the system is set to automatic, it switches at local sunset.',
+  '按本机时区估算的日出日落切换。': 'Switch at sunrise and sunset estimated from this device\'s time zone.',
+  '已固定主题；选择“跟随系统”或“日出日落”后自动切换。': 'The theme is fixed. Choose System or Sunrise/sunset to switch automatically.'
 });
 Object.assign(I18N.ja, {
   '主题': 'テーマ',
-  '自动': '自動',
+  '跟随系统': 'システム',
+  '日出日落': '日の出・日の入り',
   '浅色': 'ライト',
   '深色': 'ダーク',
-  '自动（日出日落）': '自動（日の出・日の入り）',
-  '自动按本机时区的日出日落切换；也可以固定为浅色或深色。': 'この端末のタイムゾーンで日の出・日の入りに合わせて切り替えます。ライト／ダークに固定することもできます。',
-  '已固定主题；选择“自动”后按日出日落切换。': 'テーマは固定されています。「自動」を選ぶと日の出・日の入りで切り替わります。'
+  '跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。': 'システムの外観設定に従います。システムを自動にしている場合は、その地域の日の入りで切り替わります。',
+  '按本机时区估算的日出日落切换。': 'この端末のタイムゾーンから推定した日の出・日の入りで切り替えます。',
+  '已固定主题；选择“跟随系统”或“日出日落”后自动切换。': 'テーマは固定されています。「システム」または「日の出・日の入り」を選ぶと自動で切り替わります。'
 });
 Object.assign(I18N.ko, {
   '主题': '테마',
-  '自动': '자동',
+  '跟随系统': '시스템',
+  '日出日落': '일출/일몰',
   '浅色': '라이트',
   '深色': '다크',
-  '自动（日出日落）': '자동(일출/일몰)',
-  '自动按本机时区的日出日落切换；也可以固定为浅色或深色。': '이 기기의 시간대에서 일출과 일몰에 맞춰 전환하거나 라이트/다크로 고정할 수 있습니다.',
-  '已固定主题；选择“自动”后按日出日落切换。': '테마가 고정되어 있습니다. "자동"을 선택하면 일출과 일몰에 맞춰 전환됩니다.'
+  '跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。': '시스템 화면 모드를 따릅니다. 시스템이 자동이면 해당 지역의 일몰에 맞춰 전환됩니다.',
+  '按本机时区估算的日出日落切换。': '이 기기의 시간대에서 추정한 일출과 일몰에 맞춰 전환합니다.',
+  '已固定主题；选择“跟随系统”或“日出日落”后自动切换。': '테마가 고정되어 있습니다. 시스템 또는 일출/일몰을 선택하면 자동으로 전환됩니다.'
 });
 try { applyTheme(); } catch (e) {}
+try {
+  const scheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (scheme && scheme.addEventListener) scheme.addEventListener('change', () => { if (themeMode() === 'auto') applyTheme(); });
+  else if (scheme && scheme.addListener) scheme.addListener(() => { if (themeMode() === 'auto') applyTheme(); });
+} catch (e) {}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyTheme(); });
 window.addEventListener('pageshow', () => applyTheme());
 
-// JW Library .jwlibrary notes compatibility.
+// Official .jwlibrary notes compatibility.
 //
 // Two directions:
 //   import: read manifest.json + userData.db from an official backup, map
@@ -11208,7 +11256,7 @@ function jwlTextKey(v){return jwlCleanText(v).toLowerCase().replace(/\s+/g,' ')}
 function jwlColorFromIndex(i){return JWL_INDEX_TO_COLOR[Number(i)]||'#ffe58a'}
 function jwlColorIndex(color){return JWL_COLOR_TO_INDEX[String(color||'').toLowerCase()]||1}
 
-// Roughly the same tokenisation as JW Library's word indexes. Punctuation stays
+// Roughly the same tokenisation as the official word indexes. Punctuation stays
 // attached to the word, so "word," is one token.
 function jwlWordSpans(text){
   const s=String(text??'');
@@ -11218,8 +11266,8 @@ function jwlWordSpans(text){
   while((m=re.exec(s)))out.push({start:m.index,end:m.index+m[0].length,text:m[0]});
   return out;
 }
-// Convert a character range inside one block to the word indexes JW Library
-// stores in BlockRange.StartToken/EndToken.
+// Convert a character range inside one block to the word indexes the official
+// database stores in BlockRange.StartToken/EndToken.
 function jwlTokenRange(text,start,end){
   const s=String(text??'');
   const spans=jwlWordSpans(s);
@@ -11355,12 +11403,12 @@ async function jwlReadArchive(file){
   const safe=entries.filter(e=>jwlSafeMember(e.name));
   if(!safe.length)throw new Error('压缩包中没有可用成员。');
   if(safe.some(e=>/(?:^|\/)(?:userData\.db-(?:wal|shm))$/i.test(e.name))){
-    throw new Error('这个压缩包带有 userData.db-wal。请回到 JW Library 重新导出完整备份，或在导出前完全关闭 JW Library。');
+    throw new Error('这个压缩包带有 userData.db-wal。请回到官方应用 重新导出完整备份，或在导出前完全关闭官方应用。');
   }
   const pickByName=(pred)=>safe.filter(pred).sort((a,b)=>a.name.split('/').length-b.name.split('/').length||a.name.length-b.name.length)[0]||null;
   const manifestEntry=pickByName(e=>/(^|\/)manifest\.json$/i.test(e.name));
   const dbEntry=pickByName(e=>/(^|\/)userData\.db$/i.test(e.name));
-  if(!dbEntry)throw new Error('压缩包中没有 userData.db，可能不是 JW Library 备份。');
+  if(!dbEntry)throw new Error('压缩包中没有 userData.db，可能不是官方备份。');
   const manifestBytes=manifestEntry?jwlReadMember(u8,manifestEntry,JWL_MAX_MANIFEST_BYTES):null;
   let manifest=null;
   if(manifestBytes){
@@ -11467,7 +11515,7 @@ function jwlSchemaInfo(db,archive){
     }catch(e){}
   }
   const version=dbVersion||manifestVersion;
-  if(!(version>=JWL_SCHEMA_MIN&&version<=JWL_SCHEMA_MAX))throw new Error(`不支持的 JW Library 数据库版本：${version||'未知'}。目前支持 14–16。`);
+  if(!(version>=JWL_SCHEMA_MIN&&version<=JWL_SCHEMA_MAX))throw new Error(`不支持的官方数据库版本：${version||'未知'}。目前支持 14–16。`);
   const tables=jwlTableNames(db);
   for(const name of JWL_REQUIRED_TABLES)if(!tables.has(name))throw new Error(`备份缺少数据表 ${name}。`);
   return {version,dbVersion,manifestVersion,tables,warning:manifestVersion&&dbVersion&&manifestVersion!==dbVersion?`manifest 版本 ${manifestVersion} 与数据库版本 ${dbVersion} 不一致，已按数据库处理。`:''};
@@ -11543,7 +11591,7 @@ function jwlEnsureLocation(db,loc,columns,cache){
 }
 
 // ---- app <-> official mapping --------------------------------------------
-// JW Library stores a language-independent key symbol: periodicals use the
+// The official database stores a language-independent key symbol: periodicals use the
 // root letters (w, g, mwb), everything else uses the unique English symbol
 // (nwtsty, lfb, es25). The app's own `symbol` is localised, so never send it
 // to an official Location.
@@ -11640,7 +11688,7 @@ async function jwlRangeQuote(match,range){
 
 // Read the whole archive into plain rows. No app data is touched here.
 async function jwlReadPackage(file,onProgress){
-  if(onProgress)onProgress('正在读取 JW Library 备份…');
+  if(onProgress)onProgress('正在读取官方备份…');
   const archive=await jwlReadArchive(file);
   const db=await jwlOpenDb(archive.dbBytes,false);
   try{
@@ -11717,7 +11765,9 @@ async function jwlImportFile(file,onProgress,commit){
     const text=jwlCleanText(row.Content);
     const tagNamesForNote=[...(tagNoteIds.get(Number(row.NoteId))||[])];
     const tags=tagNamesForNote.map(name=>tagIdByName.get(jwlTextKey(name))).filter(Boolean);
-    if(!title&&!text&&!tags.length){report.skipped++;continue}
+    // A note with no text can still be the anchor of a highlight. Keep it so
+    // the mark and its note stay linked; only discard truly empty rows.
+    if(!title&&!text&&!tags.length&&(row.UserMarkId===null||row.UserMarkId===undefined)){report.skipped++;continue}
     const blockType=Number(row.BlockType||0);
     const blockId=row.BlockIdentifier===null||row.BlockIdentifier===undefined?null:Number(row.BlockIdentifier);
     const lastModified=jwlParseTime(row.LastModified)||jwlParseTime(row.Created)||Date.now();
@@ -11758,6 +11808,7 @@ async function jwlImportFile(file,onProgress,commit){
         title,text,tagIds:[],kind:blockType===1?'paragraph':blockType===2?'verse':'independent',
         jwlGuid:guid,jwlSource:'jwlibrary',jwlLastModified:jwlIsoDate(lastModified),jwlCreated:jwlIsoDate(created),
         jwlBlockType:blockType,jwlBlockIdentifier:blockId,jwlLocationKey:locKey,
+        jwlLocation:loc?jwlNaturalLocation(loc):null,jwlLocationType:loc?Number(loc.Type||0):0,
         createdAt:created,updatedAt:lastModified
       };
       if(match.book){
@@ -11777,6 +11828,12 @@ async function jwlImportFile(file,onProgress,commit){
       noteByGuid.set(guid.toLowerCase(),note);
       report.added++;
     }
+    if(loc){
+      note.jwlLocation=jwlNaturalLocation(loc);
+      note.jwlLocationType=Number(loc.Type||0);
+      if(!note.bookId)note.jwlLocationTitle=jwlCleanText(loc.Title);
+    }
+    if(!title&&!text&&!tags.length)note.jwlEmptyNote=true;
     const mergedTags=[...new Set([...(Array.isArray(note.tagIds)?note.tagIds:[]),...tags])];
     if(mergedTags.length)note.tagIds=mergedTags;
     await saveNote(note);
@@ -11804,7 +11861,7 @@ async function jwlImportFile(file,onProgress,commit){
         noteId:priorNote?priorNote.id:null,createdAt:Date.now(),
         jwlGuid:guid,jwlVersion:Number(mark.Version||0),jwlColorIndex:Number(mark.ColorIndex||0),
         jwlRanges:ranges.map(r=>({BlockType:Number(r.BlockType),Identifier:Number(r.Identifier),StartToken:r.StartToken===null?null:Number(r.StartToken),EndToken:r.EndToken===null?null:Number(r.EndToken)})),
-        jwlLocationKey:jwlLocationKey(loc||{})
+        jwlLocationKey:jwlLocationKey(loc||{}),jwlLocation:loc?jwlNaturalLocation(loc):null,jwlLocationType:loc?Number(loc.Type||0):0
       };
       if(quoteInfo){highlight.startOffset=quoteInfo.startOffset;highlight.endOffset=quoteInfo.endOffset}
       highlightByGuid.set(guid.toLowerCase(),highlight);
@@ -11832,7 +11889,7 @@ async function jwlImportFile(file,onProgress,commit){
     const id='jwl-answer:'+stable;
     let note=existingNotes.find(n=>String(n.id)===id)||null;
     if(!note){
-      note={id,title:t('研读答案'),text,tagIds:[],kind:'independent',jwlInputField:true,jwlTextTag:String(field.TextTag||''),jwlLocationKey:jwlLocationKey(loc||{}),createdAt:Date.now(),updatedAt:Date.now()};
+      note={id,title:t('研读答案'),text,tagIds:[],kind:'independent',jwlInputField:true,jwlTextTag:String(field.TextTag||''),jwlLocationKey:jwlLocationKey(loc||{}),jwlLocation:loc?jwlNaturalLocation(loc):null,jwlLocationType:loc?Number(loc.Type||0):0,createdAt:Date.now(),updatedAt:Date.now()};
       if(match.book){note.bookId=String(match.book.id);note.seriesKey=seriesKeyFor(match.book);if(match.doc){note.docId=String(match.doc.docId);note.mepsDocId=String(match.doc.mepsId||'')}}
       else{note.jwlUnmatched=true;report.unmatchedNotes++}
       if(commit)await saveOne('notes',note);
@@ -11851,7 +11908,7 @@ async function jwlImportFile(file,onProgress,commit){
     }catch(e){}
   }
   if(commit)invalidateNotesCache();
-  try{logDiag('info',commit?'导入 JW Library 笔记':'预览 JW Library 笔记',report)}catch(e){}
+  try{logDiag('info',commit?'导入官方笔记':'预览官方笔记',report)}catch(e){}
   return report;
 }
 function firstRangeBlockType(ranges){return ranges&&ranges[0]?ranges[0].BlockType:0}
@@ -11870,6 +11927,12 @@ function jwlLocationForNote(note,ctx){
   const docId=Number(note.mepsDocId||0)||Number(note.jwlDocumentId||0)||0;
   if(docId)return {KeySymbol:symbol,IssueTagNumber:issue,MepsLanguage:Number(book.lang||0),DocumentId:docId,Track:null,BookNumber:null,ChapterNumber:null,Type:0};
   return {KeySymbol:symbol,IssueTagNumber:issue,MepsLanguage:Number(book.lang||0),DocumentId:null,Track:null,BookNumber:null,ChapterNumber:null,Type:1};
+}
+// Imported official rows keep their original Location. Reuse it on export so
+// media, unmatched publications and Bible verse notes stay where they belong,
+// even when this device does not have the publication.
+function jwlStoredLocation(item){
+  return item&&item.jwlLocation?jwlNaturalLocation(item.jwlLocation):null;
 }
 function jwlLocationForBookRoot(book){
   if(!book)return null;
@@ -11967,7 +12030,7 @@ async function jwlExportToBase(file,opts,onProgress){
         if(!wantNotes)break;
         if(note.kind==='answer'&&!note.jwlInputField){report.skipped++;continue}
         if(note.jwlInputField&&wantInputFields&&note.jwlTextTag){
-          const fieldLoc=jwlLocationForNote(note,ctx);
+          const fieldLoc=jwlStoredLocation(note)||jwlLocationForNote(note,ctx);
           const fieldLocId=fieldLoc?jwlEnsureLocation(db,fieldLoc,columns,locationCache):null;
           if(fieldLocId){
             const existing=jwlRows(db,'InputField','LocationId=? AND TextTag=? LIMIT 1',[fieldLocId,String(note.jwlTextTag)])[0];
@@ -11978,7 +12041,7 @@ async function jwlExportToBase(file,opts,onProgress){
           // Without the matching publication we cannot rebuild the field; keep
           // its text as an independent note below instead of dropping it.
         }
-        const loc=jwlLocationForNote(note,ctx);
+        const loc=jwlStoredLocation(note)||jwlLocationForNote(note,ctx);
         const locId=loc?jwlEnsureLocation(db,loc,columns,locationCache):null;
         let block=jwlNoteBlock(note);
         // Official paragraph/verse notes must point at a document location.
@@ -12029,7 +12092,7 @@ async function jwlExportToBase(file,opts,onProgress){
           if(h.noteId&&exportedNotes.has(String(h.noteId)))continue;
           if(!h.bookId||!h.docId)continue;
           const note={...h,kind:h.kind||'paragraph'};
-          const loc=jwlLocationForNote(note,ctx);if(!loc)continue;
+          const loc=jwlStoredLocation(h)||jwlLocationForNote(note,ctx);if(!loc)continue;
           const locId=jwlEnsureLocation(db,loc,columns,locationCache);if(!locId)continue;
           const markId=await jwlEnsureUserMark(db,h,note,locId,columns);
           const related=notes.find(n=>String(n.highlightId||'')===String(h.id));
@@ -12102,7 +12165,7 @@ async function jwlImportFlow(){
   const file=await jwlPickedFile();
   if(!file)return;
   try{
-    say(t('导入 JW Library 笔记'),t('正在读取备份…'),true);
+    say(t('导入官方笔记'),t('正在读取备份…'),true);
     const preview=await jwlImportFile(file,null,false);
     // Close the busy dialog before the confirmation so it cannot cover it.
     closeModal();
@@ -12113,8 +12176,8 @@ async function jwlImportFlow(){
       preview.unmatchedHighlights?`无法对应到本机出版物的划线 ${preview.unmatchedHighlights} 个（不会导入）`:'',
       preview.skipped?`跳过空记录 ${preview.skipped} 条`:''
     ].filter(Boolean).join('\n');
-    if(!(await askConfirm(t('导入 JW Library 笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入'))))return;
-    say(t('导入 JW Library 笔记'),t('正在写入笔记…'),true);
+    if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入'))))return;
+    say(t('导入官方笔记'),t('正在写入笔记…'),true);
     const report=await jwlImportFile(file,null,true);
     invalidateNotesCache();
     try{await renderBooks()}catch(e){}
@@ -12122,16 +12185,16 @@ async function jwlImportFlow(){
     say(t('导入完成'),`笔记新增 ${report.added} 条，更新 ${report.updated} 条，划线 ${report.highlights} 条，标签 ${report.tags} 个。${report.unmatchedNotes?`\n有 ${report.unmatchedNotes} 条笔记未匹配到本机出版物，已作为独立笔记保留。`:''}${report.unmatchedHighlights?`\n有 ${report.unmatchedHighlights} 个划线未匹配到本机出版物，未导入。`:''}`);
   }catch(err){
     say(t('导入失败'),err&&err.message||String(err));
-    try{logDiag('error','导入 JW Library 笔记失败',{message:err&&err.message||String(err)})}catch(e){}
+    try{logDiag('error','导入官方笔记失败',{message:err&&err.message||String(err)})}catch(e){}
   }
 }
 function jwlExportDialog(){
   document.querySelectorAll('.jwl-overlay').forEach(el=>el.remove());
   const overlay=document.createElement('div');overlay.className='jwl-overlay vv-overlay';
   const box=document.createElement('div');box.className='jwl-box vv-box';
-  const title=document.createElement('div');title.className='jwl-title';title.textContent=t('导出为 JW Library 格式');
+  const title=document.createElement('div');title.className='jwl-title';title.textContent=t('导出为官方格式');
   const intro=document.createElement('p');intro.className='jwl-text';
-  intro.textContent=t('必须选择一份由 JW Library 导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。');
+  intro.textContent=t('必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。');
   box.append(title,intro);
   const option=(key,label,desc,checked)=>{
     const row=document.createElement('label');row.className='jwl-option';
@@ -12164,15 +12227,15 @@ function jwlExportDialog(){
     overlay.remove();
     if(opts.notesOnly&&!(await askConfirm(t('只保留这次导出的笔记'),t('这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？'),t('继续导出'))))return;
     try{
-      say(t('导出为 JW Library 格式'),t('正在写入底稿…'),true);
+      say(t('导出为官方格式'),t('正在写入底稿…'),true);
       const result=await jwlExportToBase(file,opts,null);
       const name=`offline-library-notes-${new Date().toISOString().slice(0,10)}.jwlibrary`;
       download(result.blob,name);
       const r=result.report;
-      say(t('导出完成'),`笔记 ${r.notes} 条（更新 ${r.updated} 条）、划线 ${r.highlights} 条、标签 ${r.tags} 个、书签 ${r.bookmarks} 个、研读答案 ${r.inputFields} 条。\n请在 JW Library 中先用测试设备恢复验证，不要直接覆盖唯一备份。`);
+      say(t('导出完成'),`笔记 ${r.notes} 条（更新 ${r.updated} 条）、划线 ${r.highlights} 条、标签 ${r.tags} 个、书签 ${r.bookmarks} 个、研读答案 ${r.inputFields} 条。\n请在官方应用中先用测试设备恢复验证，不要直接覆盖唯一备份。`);
     }catch(err){
       say(t('导出失败'),err&&err.message||String(err));
-      try{logDiag('error','导出 JW Library 格式失败',{message:err&&err.message||String(err)})}catch(e){}
+      try{logDiag('error','导出官方格式失败',{message:err&&err.message||String(err)})}catch(e){}
     }
   };
   actions.append(cancel,go);box.appendChild(actions);
@@ -12182,31 +12245,40 @@ function jwlExportDialog(){
 }
 
 Object.assign(I18N.en,{
-  '导入 JW Library 笔记':'Import JW Library notes','导出为 JW Library 格式':'Export as JW Library format',
+  '导入官方笔记':'Import official notes','导出为官方格式':'Export as official format',
   '正在读取备份…':'Reading the backup…','正在写入笔记…':'Writing notes…','正在写入底稿…':'Writing into the base backup…',
   '导入完成':'Import complete','导入失败':'Import failed','导出完成':'Export complete','导出失败':'Export failed',
   '研读答案':'Study answer','书签':'Bookmark',
-  '必须选择一份由 JW Library 导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'Choose a complete backup exported by JW Library as the base. Only this app’s notes, tags, highlights and bookmarks are overlaid; other data in the base stays untouched. When restoring, do not overwrite the newest backup on your device.',
+  '必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'Choose a complete backup exported by the official app as the base. Only this app’s notes, tags, highlights and bookmarks are overlaid; other data in the base stays untouched. When restoring, do not overwrite the newest backup on your device.',
   '笔记':'Notes','本应用的笔记正文和标题':'Note text and titles from this app','标签':'Tags','笔记上的标签；同名标签会复用':'Tags on notes; identical names are reused','划线':'Highlights','段落和经文划线':'Paragraph and verse highlights','本应用的书签（可选）':'Bookmarks from this app (optional)','导入的研读答案字段':'Imported study-answer fields',
   '只保留这次导出的笔记':'Keep only the notes from this export','会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。':'Clears existing notes, highlights, bookmarks and study answers in the base first. Restoring this file removes the other notes on the device — high risk.',
   '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'The base must be a .jwlibrary file. Folder archives containing userData.db-wal are not supported. The exported file uses the official plain-text format and is not protected by this app’s lock.',
-  '选择底稿并导出':'Choose base and export','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'This clears existing notes, highlights, bookmarks and study answers in the base. After restoring, other notes on the device will be gone and cannot be recovered from this file. Continue?','继续导出':'Export anyway'
+  '选择底稿并导出':'Choose base and export','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'This clears existing notes, highlights, bookmarks and study answers in the base. After restoring, other notes on the device will be gone and cannot be recovered from this file. Continue?','继续导出':'Export anyway',
+  '官方 · 研读答案':'Official · study answer','官方 · 未匹配原文':'Official · source not found','官方 · 媒体':'Official · media','官方 · 出版物':'Official · publication','官方 · 经文':'Official · verse','官方 · 段落':'Official · paragraph','官方 · 独立':'Official · independent'
 });
 Object.assign(I18N.ja,{
-  '导入 JW Library 笔记':'JW Library のメモを読み込む','导出为 JW Library 格式':'JW Library 形式で書き出す',
+  '导入官方笔记':'公式のメモを読み込む','导出为官方格式':'公式形式で書き出す',
   '正在读取备份…':'バックアップを読み込んでいます…','正在写入笔记…':'メモを書き込んでいます…','正在写入底稿…':'ベースに書き込んでいます…',
   '导入完成':'読み込み完了','导入失败':'読み込み失敗','导出完成':'書き出し完了','导出失败':'書き出し失敗',
   '研读答案':'研究の答え','书签':'ブックマーク',
-  '笔记':'メモ','标签':'タグ','划线':'ハイライト',
-  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'ベースは .jwlibrary ファイルである必要があります。userData.db-wal を含むフォルダー圧縮には対応していません。書き出したファイルは公式の平文形式で、このアプリのロックでは保護されません。'
+  '笔记':'メモ','本应用的笔记正文和标题':'このアプリのメモ本文とタイトル','标签':'タグ','笔记上的标签；同名标签会复用':'メモのタグ。同じ名前のタグは再利用します','划线':'ハイライト','段落和经文划线':'段落と聖句のハイライト','本应用的书签（可选）':'このアプリのブックマーク（任意）','导入的研读答案字段':'読み込んだ研究の答え',
+  '只保留这次导出的笔记':'この書き出しのメモだけを残す','会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。':'ベースにあるメモ・ハイライト・ブックマーク・研究の答えを先に消去します。このファイルを復元すると端末上の他のメモも消えるため、リスクが高い操作です。',
+  '必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'公式アプリが書き出した完全なバックアップをベースに選んでください。このアプリのメモ・タグ・ハイライト・ブックマークだけを重ね、ベースの他のデータは変更しません。復元するときは端末上の最新バックアップを上書きしないでください。',
+  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'ベースは .jwlibrary ファイルである必要があります。userData.db-wal を含むフォルダー圧縮には対応していません。書き出したファイルは公式の平文形式で、このアプリのロックでは保護されません。',
+  '选择底稿并导出':'ベースを選んで書き出す','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'ベースにあるメモ・ハイライト・ブックマーク・研究の答えを消去します。復元すると端末上の他のメモは消え、このファイルからは復元できません。続けますか？','继续导出':'このまま書き出す',
+  '官方 · 研读答案':'公式 · 研究の答え','官方 · 未匹配原文':'公式 · 原文なし','官方 · 媒体':'公式 · メディア','官方 · 出版物':'公式 · 出版物','官方 · 经文':'公式 · 聖句','官方 · 段落':'公式 · 段落','官方 · 独立':'公式 · 独立'
 });
 Object.assign(I18N.ko,{
-  '导入 JW Library 笔记':'JW Library 노트 가져오기','导出为 JW Library 格式':'JW Library 형식으로 내보내기',
+  '导入官方笔记':'공식 노트 가져오기','导出为官方格式':'공식 형식으로 내보내기',
   '正在读取备份…':'백업을 읽는 중…','正在写入笔记…':'노트를 쓰는 중…','正在写入底稿…':'기준 백업에 쓰는 중…',
   '导入完成':'가져오기 완료','导入失败':'가져오기 실패','导出完成':'내보내기 완료','导出失败':'내보내기 실패',
   '研读答案':'연구 답변','书签':'책갈피',
-  '笔记':'노트','标签':'태그','划线':'형광펜',
-  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'기준 파일은 .jwlibrary 파일이어야 합니다. userData.db-wal이 포함된 폴더 압축은 지원하지 않습니다. 내보낸 파일은 공식 일반 텍스트 형식이며 이 앱의 잠금으로 보호되지 않습니다.'
+  '笔记':'노트','本应用的笔记正文和标题':'이 앱의 노트 본문과 제목','标签':'태그','笔记上的标签；同名标签会复用':'노트의 태그. 같은 이름의 태그는 재사용합니다','划线':'형광펜','段落和经文划线':'단락과 성구 형광펜','本应用的书签（可选）':'이 앱의 책갈피(선택)','导入的研读答案字段':'가져온 연구 답변',
+  '只保留这次导出的笔记':'이번에 내보낸 노트만 남기기','会先清空底稿里已有的笔记、划线、书签和研读答案。恢复这份文件会删除设备上的其他笔记，风险很高。':'기준 백업의 노트, 형광펜, 책갈피, 연구 답변을 먼저 지웁니다. 이 파일을 복원하면 기기의 다른 노트도 사라지므로 위험이 큽니다.',
+  '必须选择一份由官方应用导出的完整备份作为底稿。导出只把本应用的笔记、标签、划线和书签叠加进去，底稿中已有的其他数据保持不动；恢复时请不要直接覆盖设备上的最新备份。':'공식 앱에서 내보낸 전체 백업을 기준으로 선택해야 합니다. 이 앱의 노트, 태그, 형광펜, 책갈피만 덮어쓰고 기준 백업의 다른 데이터는 그대로 둡니다. 복원할 때 기기의 최신 백업을 덮어쓰지 마십시오.',
+  '底稿必须是 .jwlibrary 文件。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。':'기준 파일은 .jwlibrary 파일이어야 합니다. userData.db-wal이 포함된 폴더 압축은 지원하지 않습니다. 내보낸 파일은 공식 일반 텍스트 형식이며 이 앱의 잠금으로 보호되지 않습니다.',
+  '选择底稿并导出':'기준 선택 후 내보내기','这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？':'기준 백업의 노트, 형광펜, 책갈피, 연구 답변을 지웁니다. 복원하면 기기의 다른 노트가 사라지고 이 파일로 되돌릴 수 없습니다. 계속할까요?','继续导出':'그대로 내보내기',
+  '官方 · 研读答案':'공식 · 연구 답변','官方 · 未匹配原文':'공식 · 원문 없음','官方 · 媒体':'공식 · 미디어','官方 · 出版物':'공식 · 출판물','官方 · 经文':'공식 · 성구','官方 · 段落':'공식 · 단락','官方 · 独立':'공식 · 독립'
 });
 try{window.__offlineLibrarySync={jwlWordSpans,jwlTokenRange,jwlTokensToRange,jwlParseTime,jwlIsoDate,jwlStableGuid,jwlNaturalLocation,jwlLocationKey,jwlColorFromIndex,jwlColorIndex,jwlUuidBytes,jwlBuildArchive,jwlZipDirectory,jwlLocationForNote,jwlNoteBlock,jwlOfficialKeySymbol,jwlBookSymbols,jwlImportFile,jwlExportToBase,jwlReadArchive,jwlDebugState:async()=>({notes:(await getAllUser('notes')).length,tags:(await getAllUser('tags')).length,highlights:(await getAllUser('highlights')).length,books:(await allBooks()).length})};}catch(e){}
 
@@ -12635,7 +12707,7 @@ function showExportPanel(blob,name,book,exact){
   const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
   const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('分享 / 保存');
   const fileLabel=document.createElement('div');fileLabel.style.cssText='font-size:12px;color:#5d7079;word-break:break-all;margin-bottom:12px';fileLabel.textContent=name;
-  const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给 JW Library。'):'';
+  const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给官方应用。'):'';
   const actions=document.createElement('div');actions.style.cssText='display:flex;flex-direction:column;gap:8px';
   const mk=(label,fn,secondary)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:11px 14px;border-radius:10px;border:1px solid '+(secondary?'#d8dee4':'#172026')+';background:'+(secondary?'#fff':'#172026')+';color:'+(secondary?'#172026':'#fff')+';font:inherit;font-weight:650';b.onclick=fn;actions.appendChild(b);return b};
   if(mobileShare){
@@ -12699,7 +12771,7 @@ async function exportBookJwpub(book,mode='original'){
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
-  '3.0.0 · JW Library 笔记导入导出/自动日夜主题',
+  '3.0.0 · 官方笔记导入导出/自动日夜主题',
   '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',
   '2.8.0 · 应用锁数字键盘/返回来源/栏目界面精简',
   '2.7 · 分层缓存省内存/沉浸阅读/弹窗完整可见/原始包加密状态',

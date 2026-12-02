@@ -24,7 +24,8 @@ const document = {
   addEventListener: () => {},
   createElement: () => ({ className: '', append() {}, setAttribute() {} }),
 };
-const window = { addEventListener: () => {} };
+let prefersDark = false;
+const window = { addEventListener: () => {}, matchMedia: () => ({ matches: prefersDark, addEventListener: () => {}, addListener: () => {} }) };
 
 const context = vm.createContext({
   window,
@@ -71,8 +72,18 @@ check('manual mode is not stored as automatic state', !store.has('offlineLibrary
 
 store.set('offlineLibraryTheme', 'auto');
 context.applyTheme();
-check('automatic mode stores the resolved theme', store.get('offlineLibraryThemeResolved') === rootElement.dataset.theme);
-check('automatic mode stores the next change', Number(store.get('offlineLibraryThemeUntil')) > Date.now() || Number(store.get('offlineLibraryThemeUntil')) === 0);
+check('auto mode follows a light system setting', context.resolvedTheme(new Date(Date.UTC(2026, 5, 21, 4))) === 'light');
+prefersDark = true;
+check('auto mode follows a dark system setting', context.resolvedTheme(new Date(Date.UTC(2026, 5, 21, 4))) === 'dark');
+context.applyTheme();
+check('auto mode does not store solar state', !store.has('offlineLibraryThemeResolved') && rootElement.dataset.theme === 'dark');
+prefersDark = false;
+
+store.set('offlineLibraryTheme', 'solar');
+context.applyTheme();
+check('solar mode resolves from sunrise and sunset', rootElement.dataset.theme === 'light' || rootElement.dataset.theme === 'dark');
+check('solar mode stores the resolved theme', store.get('offlineLibraryThemeResolved') === rootElement.dataset.theme);
+check('solar mode stores the next change', Number(store.get('offlineLibraryThemeUntil')) > Date.now() || Number(store.get('offlineLibraryThemeUntil')) === 0);
 
 if (failed) { console.error(`\n${failed} check(s) failed.`); process.exit(1); }
 console.log('\nAll theme checks passed.');

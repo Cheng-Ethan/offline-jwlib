@@ -87,8 +87,8 @@ check('independent note has no block', sync.jwlNoteBlock({ kind: 'independent' }
 
 const manifest = JSON.parse(read('project.json'));
 const modules = [...manifest.modules].sort((a, b) => Number(a.order) - Number(b.order)).map(m => m.file);
-check('JW Library module is before boot module', modules.indexOf('07-jwlibrary.js') >= 0 && modules.indexOf('07-jwlibrary.js') < modules.indexOf('05-backup-startup.js'));
+check('official module is before boot module', modules.indexOf('07-jwlibrary.js') >= 0 && modules.indexOf('07-jwlibrary.js') < modules.indexOf('05-backup-startup.js'));
 check('theme module is inside boot closure', modules.indexOf('06-theme.js') >= 0 && modules.indexOf('06-theme.js') < modules.indexOf('05-backup-startup.js'));
 
 if (failed) { console.error(`\n${failed} check(s) failed.`); process.exit(1); }
-console.log('\nAll JW Library checks passed.');
+console.log('\nAll official-format checks passed.');

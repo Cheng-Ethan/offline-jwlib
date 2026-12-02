@@ -187,7 +187,7 @@ function openShareMenu(book,anchor){
     add(t('导出 / 分享原始 JWPUB…'),()=>openExportMenu(book,anchor),'download');
     if(!lockEnabled())add(t('删除原始包（释放空间）'),()=>removeBookSource(book),'trash');
   }else if(book.derived){
-    const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：JW Library 会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
+    const tip=document.createElement('div');tip.className='book-action-title';tip.textContent=t('这本《检索手册》是离线重建版，导入时没有保留原始 JWPUB。应用不会重建 JWPUB：官方应用会校验文件哈希和数据库结构。如需分享，请选择官方原始文件补充原始包。');menu.appendChild(tip);
     add(t('补充原始包…'),()=>supplementBookSource(book),'upload');
   }else add(t('重新导入以启用分享…'),()=>promptReimportForShare(book),'upload');
   add(t('返回'),()=>openBookActions(book,anchor),'left');
@@ -1279,6 +1279,20 @@ function noteTagChips(note,map){
   (Array.isArray(note.tagIds)?note.tagIds:[]).forEach(id=>{const tag=map.get(id);if(!tag)return;const s=document.createElement('span');s.textContent=tag.name;box.appendChild(s)});
   return box;
 }
+// Imported official notes keep their own attachment type. Show it on the card
+// so media, publication and independent notes are understandable even when no
+// local publication provides the original position.
+function noteSourceLabel(note){
+  if(!note||!(note.jwlGuid||note.jwlSource||note.jwlInputField))return '';
+  if(note.jwlInputField)return t('官方 · 研读答案');
+  if(note.jwlUnmatched)return t('官方 · 未匹配原文');
+  const type=Number(note.jwlLocationType);
+  if(type===2||type===3)return t('官方 · 媒体');
+  if(type===1)return t('官方 · 出版物');
+  if(Number(note.bibleBook||0))return t('官方 · 经文');
+  if(note.pid)return t('官方 · 段落');
+  return t('官方 · 独立');
+}
 function noteRow(note,map){
   const row=document.createElement('div');row.className='swipe-row note-swipe';
   const card=document.createElement('div');card.className='note-card';card.tabIndex=0;
@@ -1287,9 +1301,12 @@ function noteRow(note,map){
   const more=document.createElement('button');more.type='button';more.className='note-more';more.innerHTML=svgIcon('more',18);more.title=t('笔记操作');more.setAttribute('aria-label',t('笔记操作'));
   more.onclick=e=>{e.stopPropagation();showNoteActions(note,more)};
   head.append(h,more);
+  const sourceLabel=noteSourceLabel(note);
   const preview=document.createElement('p');preview.className='note-preview';preview.textContent=notePreview(note)||t('（无正文）');
   const tags=noteTagChips(note,map);
-  card.append(head,preview,tags);
+  card.append(head);
+  if(sourceLabel){const source=document.createElement('div');source.className='note-source';source.textContent=sourceLabel;card.appendChild(source)}
+  card.append(preview,tags);
   const del=document.createElement('button');del.type='button';del.className='swipe-delete';del.textContent=t('删除');
   del.onclick=async e=>{e.stopPropagation();await deleteNoteWithConfirm(note)};
   row.append(card,del);
@@ -1369,9 +1386,14 @@ async function persistNoteDraft(){
   const textValue=state.textEl?state.textEl.value.trim():'';
   const tagIds=[...(state.selected||[])];
   if(!titleValue&&!textValue&&!tagIds.length&&!state.note.id)return null;
-  const n={...(state.note||{}),title:titleValue,text:textValue,tagIds,updatedAt:Date.now(),createdAt:(state.note&&state.note.createdAt)||Date.now()};
+  const prev=state.note||{};
+  // Opening and closing an imported note must not touch it. Only write when
+  // the title, body or tag set actually changed.
+  const sameTags=(a,b)=>a.length===b.length&&[...a].sort().join('|')===[...b].sort().join('|');
+  if(prev.id&&String(prev.title||'').trim()===titleValue&&String(prev.text||'').trim()===textValue&&sameTags(Array.isArray(prev.tagIds)?prev.tagIds:[],tagIds))return prev;
+  const n={...prev,title:titleValue,text:textValue,tagIds,updatedAt:Date.now(),createdAt:(state.note&&state.note.createdAt)||Date.now()};
   if(!n.id)n.id=noteIdForNew();
-  if(!n.title)n.title=n.text.split('\n')[0].slice(0,40)||t('无标题笔记');
+  if(!n.title&&!n.jwlGuid)n.title=n.text.split('\n')[0].slice(0,40)||t('无标题笔记');
   await saveOne('notes',n);state.note=n;
   const ix=studyState.notes.findIndex(x=>x.id===n.id);if(ix>=0)studyState.notes[ix]=n;else studyState.notes.push(n);
   return n;
@@ -1578,8 +1600,8 @@ function showSystemMenu(anchor,view){
     add('恢复笔记',()=>startRestore('notes'),'upload');
     add('备份整个图书馆',()=>backupLibrary(),'download');
     add('恢复整个图书馆',()=>startRestore('library'),'upload');
-    add('导入 JW Library 笔记',()=>jwlImportFlow(),'upload');
-    add('导出为 JW Library 格式',()=>jwlExportDialog(),'download');
+    add('导入官方笔记',()=>jwlImportFlow(),'upload');
+    add('导出为官方格式',()=>jwlExportDialog(),'download');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
     add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');

@@ -34,7 +34,7 @@ src/index.template.html
 | `03-reader-links.js` | 出版物/经文/研究注释链接路由、预览、挖掘宝石、经文工具栏与事件绑定 |
 | `04-navigation-history.js` | 导入对话框、导航、返回栈、侧栏、翻页、事件绑定、语言包输入 |
 | `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
-| `07-jwlibrary.js` | JW Library `.jwlibrary` 笔记导入、以官方备份为底稿的叠加导出、ZIP/manifest/`userData.db` 校验 |
+| `07-jwlibrary.js` |官方`.jwlibrary` 笔记导入、以官方备份为底稿的叠加导出、ZIP/manifest/`userData.db` 校验 |
 | `05-backup-startup.js` | 备份/恢复、Blob 打包、启动流程、关于信息（启动闭包，必须最后执行） |
 
 这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。`05-backup-startup.js` 的结尾关闭外层 IIFE，所以它的 `order` 是 12，排在 `06-theme.js`（10）和 `07-jwlibrary.js`（11）之后；文件名前缀只用于辨认，不决定执行顺序。阅读器的拆分只是把相邻代码段移到独立文件，**拼接顺序与原文件完全一致**，运行时行为不变。
@@ -162,7 +162,7 @@ applyI18n()
 - 浮窗内的离线警告使用 `#modal`，层级高于链接浮窗；关闭警告不会触发浮窗的 outside-click 关闭。
 - 笔记边栏铅笔标记、选中经文/段落的整块高亮由 CSS 实现；`verseElementsForContext()` 把同一节经文拆成的多个 `.v` 行合并为一个选区，点击任一行会高亮、复制和读取整节。选中文字跨多个块时，`highlightTextRunsForRange()` 直接按选区覆盖的文字节点上色，`highlightSegmentsFromRuns()` 再为每个块生成偏移并存入同一条高亮的 `segments` 字段，`applyHighlightsForDoc()` 逐段恢复。点击已上色文字时 `showHighlightOutline()` 按视觉行合并为一个绝对定位圆角框。
 - 阅读器搜索范围由 `readerSearchScope` 控制：`publication` / `selected` / `all`。多媒体图书馆的类别、语言和收藏是独立的搜索过滤条件（`readerSearchFilterCategory` / `readerSearchFilterLang` / `readerSearchFilterFavorite`），由 `searchScopeMetas()` 统一应用并排序；`renderReaderSearchHits()` 按 `groupKey` 分组，每组默认显示 5 条，其余折叠。没有关键词时，`renderReaderSearchFilteredBooks()` 直接列出过滤后的出版物。所选出版物 ID 保存在 `localStorage` 的 `offlineLibrarySearchSelectedBooks`。
-- 正文版式：官方 JWPUB 只带类名、不带样式表，`applyPublicationDesignClasses()` 在渲染时按实际出现的 `du-*` 类生成一次间距/字号/颜色/边框/宽度/浮动规则并缓存；`src/styles.css` 再补充附栏、末尾问答、研读问题、缩进、诗歌、脚注组和折叠条目；答案输入框统一为全宽、一行高，并由 `setupAnswerFields()` 在输入时按内容增高；`sortBibleRefItems()` 和 `xrefNumberHtml()` 为经文信息面板中的参考经文排序并编号。出版物自带的 `<style>` 由 `applyPublicationStyles()` 用 `@scope` 限制在所属文章/面板内；不支持 `@scope` 的旧内核会放弃这段自定义样式，而不是让它影响整个应用。
+- 正文版式：官方JWPUB 只带类名、不带样式表，`applyPublicationDesignClasses()` 在渲染时按实际出现的 `du-*` 类生成一次间距/字号/颜色/边框/宽度/浮动规则并缓存；`src/styles.css` 再补充附栏、末尾问答、研读问题、缩进、诗歌、脚注组和折叠条目；答案输入框统一为全宽、一行高，并由 `setupAnswerFields()` 在输入时按内容增高；`sortBibleRefItems()` 和 `xrefNumberHtml()` 为经文信息面板中的参考经文排序并编号。出版物自带的 `<style>` 由 `applyPublicationStyles()` 用 `@scope` 限制在所属文章/面板内；不支持 `@scope` 的旧内核会放弃这段自定义样式，而不是让它影响整个应用。
 
 `cleanHtml()`（`00-core-db.js`）是正文进入 DOM 前的主要清洗器：
 

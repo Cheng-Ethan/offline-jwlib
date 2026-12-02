@@ -132,9 +132,9 @@ Legacy book IDs may be `lang_symbol_year[_issue]`. During restore:
 - Changing the stable-ID algorithm: always ship old → new mapping or history notes will drift.
 - Update this file and [CHANGELOG.md](../../../CHANGELOG.md) for every format change.
 
-## 7. JW Library `.jwlibrary` exchange
+## 7. Official `.jwlibrary` exchange
 
-`07-jwlibrary.js` reads and writes JW Library's own backup format and never changes the `offline-library-*` formats.
+`07-jwlibrary.js` reads and writes the official backup format and never changes the `offline-library-*` formats.
 
 ### Structure
 
@@ -147,7 +147,7 @@ Export keeps every other ZIP member (media, playlist assets, and so on) intact a
 
 ### Import mapping
 
-| JW Library | This app |
+| Official app | This app |
 |---|---|
 | `Note.Guid` | `notes.jwlGuid` (the newer copy wins when the GUID already exists) |
 | `Note.Title` / `Content` | `notes.title` / `notes.text` |
@@ -163,6 +163,8 @@ Export keeps every other ZIP member (media, playlist assets, and so on) intact a
 For `BlockType=1`, `Note.BlockIdentifier` equals the body's `data-pid`. `BlockRange.StartToken/EndToken` are **word indexes**, not character offsets; import converts them to character ranges against the current text and export converts them back.
 
 On export, `Location.KeySymbol` must be the official key symbol: periodicals use the root `w` / `g` / `mwb`, everything else uses `uniqueEnglishSymbol` (for example `nwtsty`, `lfb`, `es25`). The app's displayed `symbol` is a localised name and must not be written into an official location.
+
+Import also keeps the natural key of the original `Location` (`jwlLocation`, `jwlLocationType`), including media locations (`Type=2/3`) and locations whose publication is missing on this device. Export prefers this stored location and writes the note back where it came from; only when it is absent does it recompute from `bookId`/`docId`. Media, publication, independent and unmatched official notes are never dropped: they appear in Personal Study with an “Official · media / publication / independent / source not found” label and use the normal note editor, so edits are written back.
 
 Import is additive: it inserts or updates by GUID and never deletes local notes. When a location cannot be mapped to a local publication, the note is kept as an independent note (`jwlUnmatched`). `Tag.Type=0` (favourites) and `Tag.Type=2` (playlists) are read-only.
 

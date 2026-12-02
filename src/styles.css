@@ -1093,3 +1093,7 @@ html[data-theme="dark"] .jwl-danger{background:#3a2222;border-color:#6a3a3a}
 html[data-theme="dark"] .jwl-danger strong{color:#e7a4a4}
 html[data-theme="dark"] .jwl-box{background:var(--paper);color:var(--ink)}
 html[data-theme="dark"] .vv-box{background:var(--paper);color:var(--ink)}
+
+/* Imported official notes keep a small source chip in the study list. */
+.note-source{display:inline-flex;align-items:center;margin-top:6px;padding:1px 8px;border-radius:var(--radius-pill);background:var(--green2);color:var(--green);font-size:var(--text-2xs);font-weight:650;line-height:1.6;max-width:100%}
+html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--muted)}

@@ -1,8 +1,8 @@
-# JW Library 笔记兼容性开源案例研究
+# 官方笔记兼容性开源案例研究
 
 > 状态：第一阶段（源码研究 / 技术报告）
 > 范围：仅研究 `reference_cases/` 下三个外部仓库，**不修改** `offline_library.html`、不改变现有 IndexedDB 结构、不要求重新导入出版物。
-> 结论标注规则：`[源码]` 表示在仓库源码中直接读到；`[实测]` 表示本次研究在本地对真实备份或自建数据做过验证；`[推断]` 表示由源码/夹具推导但未获官方文档确认；`[待验证]` 表示必须用真机 JW Library 或更多样本才能确认。
+> 结论标注规则：`[源码]` 表示在仓库源码中直接读到；`[实测]` 表示本次研究在本地对真实备份或自建数据做过验证；`[推断]` 表示由源码/夹具推导但未获官方文档确认；`[待验证]` 表示必须用真机上的官方应用或更多样本才能确认。
 
 ---
 
@@ -28,7 +28,7 @@
 2. 从仓库夹具中解包真实/半真实 `.jwlibrary`，检查 manifest、SQLite 头、`sqlite_master`、`PRAGMA user_version`、触发器与行数（`[实测]`）。
 3. 用 `jwlmanager/res/blank` 的空白模板库做触发器与约束实验（`[实测]`）。
 4. 手工构造一个最小 v16 备份（复制空白模板 → 插入 Location/UserMark/BlockRange/Note/Tag/TagMap → 写 manifest → 打包），并在本地重新打开校验（`[实测]`，见 §7.3）。
-5. 未在真机 JW Library 上执行“恢复”，因此所有“JW Library 能接受”的结论一律为 `[待验证]`。
+5. 未在真机上的官方应用中执行“恢复”，因此所有“官方应用能接受”的结论一律为 `[待验证]`。
 
 本次没有、也不应该修改任何产品代码或用户数据。
 
@@ -56,7 +56,7 @@
 ```
 <name>.jwlibrary                (ZIP, deflate)
 ├── manifest.json               UTF-8 JSON
-├── userData.db                 SQLite 3（JW Library 的用户数据）
+├── userData.db                 SQLite 3（官方应用的用户数据）
 ├── <FilePath 1>                媒体文件，名字就是 DB 里的 FilePath
 ├── <FilePath 2>
 └── default_thumbnail.png       播放列表默认缩略图（可选）
@@ -121,14 +121,14 @@
 
 - 真实样本的 `hash` **恰好等于** `sha256(userData.db)`（64 字符全匹配）。
 - 该样本的摘要中没有小于 `0x10` 的字节，所以无法据此区分“普通 hex”与 `jw_hex`。
-- 因此：“JW Library 自己写入的 hash 到底怎么算”仍为 `[待验证]`；`braid` README 声称“不是文件哈希、无法复现”（`README.md:326-331`）与本次单样本实测**冲突**，两种说法都需要更多样本裁定。
+- 因此：“官方应用自己写入的 hash 到底怎么算”仍为 `[待验证]`；`braid` README 声称“不是文件哈希、无法复现”（`README.md:326-331`）与本次单样本实测**冲突**，两种说法都需要更多样本裁定。
 - `braid` Web 直接写空串并声称可恢复；`braid` Python 提供 `--hash-mode keep|empty|sha256`（`archive.py:355-396`）。这说明“恢复时并不强制校验 hash”是一个合理但未证实的推断 `[待验证]`。
 
 对离线图书馆的含义：**导入时忽略 hash 差异，只告警**（jw-notes-sync 的做法，`parser.ts:42-48`）；导出时三种都实现为可选项，默认与最广泛使用的工具一致（普通 SHA-256 hex），并在文档中说明待验证。
 
 ### 3.4 WAL 陷阱（重要）
 
-JW Library 的数据库运行在 WAL 模式。真实备份是导出时序列化后的完整库，但用户也可能直接压缩 `Userdata` 文件夹，此时 `userData.db` 可能只有 4 KB，全部数据在 `userData.db-wal`。`[源码]`（`braid/web/wal.js:1-14`、`braid/README.md:332-338`）
+官方应用的数据库运行在 WAL 模式。真实备份是导出时序列化后的完整库，但用户也可能直接压缩 `Userdata` 文件夹，此时 `userData.db` 可能只有 4 KB，全部数据在 `userData.db-wal`。`[源码]`（`braid/web/wal.js:1-14`、`braid/README.md:332-338`）
 
 - 实测：`jw-notes-sync` 夹具的 DB 头第 18/19 字节 = `2`（WAL 写版本），而备份里没有 `-wal`；这说明“导出的库头仍标记 WAL，但内容已自洽”。`[实测]`（deviceName 等元数据已在 §3.2 脱敏）
 - `braid` 的三道防线：
@@ -267,7 +267,7 @@ v16 唯一约束：
 | `Type` | NOT NULL；`UNIQUE(Type, Name)`；CHECK 0..2 |
 | `Name` | NOT NULL，非空字符串 |
 
-`Type` 语义：`0` 在空白模板中是 `Favorite`；`1` 是用户标签（jwlmanager 导入时写入）；`2` 在 braid 测试中用于播放列表名。**官方枚举未证实** `[推断]`。
+`Type` 语义：`0` 在空白模板中是 `Favorite`；`1` 是用户标签（jwlmanager 导入时写入）；`2` 在 braid 测试中用于播放列表名。**官方应用的枚举未证实** `[推断]`。
 
 | TagMap 列 | 约束 |
 |---|---|
@@ -337,17 +337,17 @@ UPDATE LastModified …     -> OK
 
 `jwlmanager` 的变更日志提供了版本时间线（`[源码]` `CHANGELOG.md:121-128, 308, 338-339`）：
 
-- 12.2.0：自动升级到 schema v16；可另存为 v14（“for JW Library version < 15.8”）。
+- 12.2.0：自动升级到 schema v16；可另存为 v14（“for 官方 version < 15.8”）。
 - 9.1.3：最低支持版本从 14 降到 12。
-- 9.1.0：只支持当时的 v14；更老的 v8 需先用 JW Library 导入再导出。
+- 9.1.0：只支持当时的 v14；更老的 v8 需先用官方应用导入再导出。
 
 ### 5.2 三种兼容策略
 
 | 策略 | 项目 | 做法 | 优点 | 代价 |
 |---|---|---|---|---|
-| **拒绝混版** | braid | 合并前比较每个来源与 base 的 `schemaVersion`，不同就中止并提示用户升级 JW Library（`merge.py:1053-1059`；Web 版 `web/merge.js:252-260`） | 绝不做有损转换；语义最可靠 | 用户必须先在所有设备升级并重新导出 |
+| **拒绝混版** | braid | 合并前比较每个来源与 base 的 `schemaVersion`，不同就中止并提示用户升级官方应用（`merge.py:1053-1059`；Web 版 `web/merge.js:252-260`） | 绝不做有损转换；语义最可靠 | 用户必须先在所有设备升级并重新导出 |
 | **单一版本** | jw-notes-sync | schema 注册表只登记 v14；其他版本直接报错（`schema.ts:28-66`，`parser.ts:26-34`）；输出恒为 v14 | 代码简单、输出可控 | **无法读取现代（v16）备份**，这是当前最实际的兼容缺口 |
-| **规范化** | jwlmanager | 打开时把 <16 的库原地升级到 16（`upgrade_schema`，`JWLManager.py:1053-1112`）；保存时默认 v16，可勾选降级到 v14（`zip_file.downgrade_schema`，`1209-1280`） | 一个代码路径处理所有版本；可服务旧版 JW Library | 降级要先合并“在 v14 下会撞唯一键”的 Location，并重映射 7 处外键；升级依赖 `ALTER TABLE`，失败会被静默吞掉（`1109-1110`） |
+| **规范化** | jwlmanager | 打开时把 <16 的库原地升级到 16（`upgrade_schema`，`JWLManager.py:1053-1112`）；保存时默认 v16，可勾选降级到 v14（`zip_file.downgrade_schema`，`1209-1280`） | 一个代码路径处理所有版本；可服务旧版官方应用 | 降级要先合并“在 v14 下会撞唯一键”的 Location，并重映射 7 处外键；升级依赖 `ALTER TABLE`，失败会被静默吞掉（`1109-1110`） |
 
 `jwlmanager` 降级的关键逻辑（`JWLManager.py:1211-1229`）：先按 `KeySymbol|IssueTagNumber|MepsLanguage|DocumentId|Track|Type` 分组 `BookNumber/ChapterNumber IS NULL` 的 Location，只保留每组第一个，然后把 `Bookmark.LocationId`、`Bookmark.PublicationLocationId`、`Note.LocationId`、`UserMark.LocationId`、`InputField.LocationId`、`TagMap.LocationId`、`PlaylistItemLocationMap.LocationId` 全部改指到保留行，再删重复行、重建 v14 表。**这正是“降级会丢信息”的具体位置**：被合并的 Location 上若挂着不同 `Specialty/Edition`，区分度消失。
 
@@ -492,14 +492,14 @@ empty_dupes:   PARTITION BY LocationId, BlockIdentifier, BlockType
 
 ---
 
-## 7. 如何重新生成 JW Library 能识别的备份
+## 7. 如何重新生成官方应用能识别的备份
 
 ### 7.1 两条构建路线
 
 | 路线 | 代表 | 做法 | 风险 |
 |---|---|---|---|
 | **复制真实库并增量修改** | braid、jwlmanager | 以某个真实 `userData.db` 为模板/容器，`INSERT/UPDATE` 后原样写出 | 需要至少一份真实库；但最能保留未知列、索引、触发器、`android_metadata`、WAL 头等细节 |
-| **按 DDL 从零合成** | jw-notes-sync | 在 sql.js 中执行硬编码 v14 DDL，插入数据，导出字节 | DDL 必须随 JW Library 升级手工维护；v16 一来就失效；容易漏掉 `grdb_migrations` 等表 |
+| **按 DDL 从零合成** | jw-notes-sync | 在 sql.js 中执行硬编码 v14 DDL，插入数据，导出字节 | DDL 必须随官方应用升级手工维护；v16 一来就失效；容易漏掉 `grdb_migrations` 等表 |
 
 `jw-notes-sync` 的合成顺序（`builder.ts:288-450`）：
 
@@ -526,7 +526,7 @@ empty_dupes:   PARTITION BY LocationId, BlockIdentifier, BlockType
 3. `update_manifest()`：改 name/creationDate/deviceName/lastModifiedDate/databaseName，同时 `UPDATE LastModified`，读 `PRAGMA user_version` 写 `schemaVersion`，重算 SHA-256
 4. `ZipFile(..., ZIP_DEFLATED)` 打包临时目录内所有文件（跳过降级时的临时备份文件）
 
-三者共同点：**manifest 的时间戳与数据库里的 `LastModified` 行必须同步**，否则 JW Library 的“最后修改时间”会错乱。
+三者共同点：**manifest 的时间戳与数据库里的 `LastModified` 行必须同步**，否则官方应用的“最后修改时间”会错乱。
 
 ### 7.2 必须满足的不变量（清单）
 
@@ -558,7 +558,7 @@ empty_dupes:   PARTITION BY LocationId, BlockIdentifier, BlockType
    - `PRAGMA foreign_key_check` 为空
    - manifest 的 hash 与成员字节的 SHA-256 一致
 
-全部通过。结论：**在 SQLite 层面可以构造出结构自洽的 v16 备份**。但“JW Library 恢复时是否接受”仍需真机验证 `[待验证]`。
+全部通过。结论：**在 SQLite 层面可以构造出结构自洽的 v16 备份**。但“官方应用恢复时是否接受”仍需真机验证 `[待验证]`。
 
 同时验证了空白模板的实际内容：`user_version=16`、含 `android_metadata(en_US)`、含一行 `Tag(1,0,'Favorite')`、`Location` 含 `Specialty/Edition`、含 `IX_Location_Media`、`journal_mode=delete`（模板本身不是 WAL）。这与 braid 的 v16 夹具（有 `grdb_migrations`、无 `android_metadata`）不同，说明**真实库之间也存在可选表/行的差异**，解析必须容错。
 
@@ -747,7 +747,7 @@ empty_dupes:   PARTITION BY LocationId, BlockIdentifier, BlockType
 - Bookmark：按 `(publicationKey, locationKey, blockType, blockIdentifier)` 判重；槽位冲突时**不要**盲目顺延到 10+（JW 只允许 0..9），应报告“无法导入”并让用户选择替换哪个槽位。
 - Tag：`(Type,Name)`；TagMap 的 Position 重新从 0 递增，保证 `UNIQUE(TagId,Position)`。
 
-**删除语义**：明确写进用户文档——“导入只增不删；在 JW Library 里删除的笔记，下次导入旧备份会重新出现”。这与三个参考项目的实际行为一致（braid 在 UserMark 版本更新时替换该高亮的区间集合，属于版本覆盖，不是删除传播），避免用户误解。
+**删除语义**：明确写进用户文档——“导入只增不删；在官方应用里删除的笔记，下次导入旧备份会重新出现”。这与三个参考项目的实际行为一致（braid 在 UserMark 版本更新时替换该高亮的区间集合，属于版本覆盖，不是删除传播），避免用户误解。
 
 ### 10.6 反向导出（第二阶段，暂不做）
 
@@ -781,14 +781,14 @@ empty_dupes:   PARTITION BY LocationId, BlockIdentifier, BlockType
 
 按优先级排列，均需真实设备/更多样本：
 
-1. **JW Library 是否校验 `manifest.hash`**？空的 hash 是否可恢复？（braid Web 写空串；单样本显示 hash=sha256(file)）
-2. `jw_hex` 与普通 hex 在 JW Library 自身的 manifest 中到底用哪一种？找一个摘要中含小于 `0x10` 字节的真实备份即可裁定（此时两种写法长度不同）。
+1. **官方应用是否校验 `manifest.hash`**？空的 hash 是否可恢复？（braid Web 写空串；单样本显示 hash=sha256(file)）
+2. `jw_hex` 与普通 hex 在官方应用自身的 manifest 中到底用哪一种？找一个摘要中含小于 `0x10` 字节的真实备份即可裁定（此时两种写法长度不同）。
 3. v15 的 DDL 与 v14/v16 的具体差异（尤其 Location 列与唯一索引）。
-4. `Tag.Type` 的官方枚举（0=Favorite? 1=用户标签? 2=播放列表?）。
+4. `Tag.Type` 的官方应用枚举（0=Favorite? 1=用户标签? 2=播放列表?）。
 5. `Note.BlockType` / `BlockRange.BlockType` 的取值语义（段落=1、经文=2？书标题？），以及 `BlockIdentifier` 在出版物与圣经中的含义。
 6. `Location.Title` 是否可安全忽略/覆盖（不同设备可能存不同标题）。
 7. 我们的 `seriesKey`/`mepsDocId`/`pid` 与 JW 的 `KeySymbol`/`DocumentId`/`MepsLanguage` 的对应关系。
-8. 从“复制真实库并插入”生成的 v16 备份能否被 JW Library 恢复（本次只验证到 SQLite 层）。
+8. 从“复制真实库并插入”生成的 v16 备份能否被官方应用恢复（本次只验证到 SQLite 层）。
 9. `jwlmanager` 的 `jwlCore.mergeDatabase` 实际冲突策略（二进制，需黑盒实验）。
 10. 真实备份中 `android_metadata`、`grdb_migrations` 是否总是存在（本次样本：v14 真实备份与 jwlmanager 空白库都有 `android_metadata`、都没有 `grdb_migrations`；braid 的合成 v16 夹具恰好相反）。
 11. 笔记 `LastModified` 是否可能带时区偏移（当前样本均为 `Z`）；若带偏移，字符串比较会失真。
@@ -860,4 +860,4 @@ PY
 
 ## 13. 给下一阶段的建议（一句话版）
 
-先做**只读、幂等、可预览**的 `.jwlibrary` → 本应用笔记导入：复用 braid 的身份键与校验器（MIT），借鉴 jw-notes-sync 的冲突拼接展示（不复制代码），不碰 IndexedDB 结构、不碰出版物、不做反向导出；把“JW Library 能否恢复我们生成的文件”留到第二阶段用真机闭环验证。
+先做**只读、幂等、可预览**的 `.jwlibrary` → 本应用笔记导入：复用 braid 的身份键与校验器（MIT），借鉴 jw-notes-sync 的冲突拼接展示（不复制代码），不碰 IndexedDB 结构、不碰出版物、不做反向导出；把“官方应用能否恢复我们生成的文件”留到第二阶段用真机闭环验证。

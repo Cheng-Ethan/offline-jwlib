@@ -14,6 +14,10 @@
     var mode=localStorage.getItem('offlineLibraryTheme')||'auto';
     var theme=mode==='dark'||mode==='light'?mode:'light';
     if(mode==='auto'){
+      try{
+        if(window.matchMedia)theme=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+      }catch(e){}
+    }else if(mode==='solar'){
       var resolved=localStorage.getItem('offlineLibraryThemeResolved');
       var until=Number(localStorage.getItem('offlineLibraryThemeUntil')||0);
       if(resolved&&until&&Date.now()<until)theme=resolved;

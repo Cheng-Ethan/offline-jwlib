@@ -1,10 +1,10 @@
 # Development plan
 
-[简体中文](../../dev/DEVELOPMENT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) · [JW Library compatibility research](../../../reference_cases/RESEARCH_NOTES.md)
+[简体中文](../../dev/DEVELOPMENT_PLAN.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) · [official backup compatibility research](../../../reference_cases/RESEARCH_NOTES.md)
 
 > Current baseline: **3.0.0**. Only two milestones are planned next:
 >
-> - **Milestone A**: personal notes import/export with JW Library backup compatibility (target `3.0.0`)
+> - **Milestone A**: personal notes import/export with official backup compatibility (target `3.0.0`)
 > - **Milestone B**: audio and video import (target `4.0.0`)
 >
 > Everything else waits for the sub-releases after these two milestones. These numbers are a product decision: `3.0.0` is the notes-compatibility milestone and `4.0.0` the media milestone. They mark product milestones, not breaking changes; old data and backups must still work.
@@ -13,10 +13,10 @@
 
 ## 0. Baseline
 
-- 3.0.0 already provides: JWPUB import, five sections, reader, annotations, backup/restore, app lock, settings/help dialogs, JW Library note exchange and the automatic day/night theme. Device acceptance of a restored official backup is still the release gate.
+- 3.0.0 already provides: JWPUB import, five sections, reader, annotations, backup/restore, app lock, settings/help dialogs, official note exchange and the automatic day/night theme. Device acceptance of a restored official backup is still the release gate.
 - Data layer: IndexedDB `OfflineJwLibrary` v5; backup format `offline-library-library-v2`; notes backup `offline-library-notes-v1`.
 - Build: single-file `offline_library.html` + `dist/`, produced by `npm run build`, checked by `npm test`.
-- Prior research: database structure, merge strategies and backup reconstruction in the three reference projects are documented in [JW Library compatibility research](../../../reference_cases/RESEARCH_NOTES.md).
+- Prior research: database structure, merge strategies and backup reconstruction in the three reference projects are documented in [official backup compatibility research](../../../reference_cases/RESEARCH_NOTES.md).
 
 **Standing constraints**
 
@@ -50,7 +50,7 @@ Do not start B's storage migration until A's export has passed an on-device rest
 
 ---
 
-## 2. Milestone A: personal notes and JW Library compatibility (3.0.0)
+## 2. Milestone A: personal notes and official backup compatibility (3.0.0)
 
 ### Goals
 
@@ -91,7 +91,7 @@ Do not start B's storage migration until A's export has passed an on-device rest
 
 - Whether `pid` equals the official paragraph number, the tokenizer behind `StartToken/EndToken`, and the mapping from `ColorIndex` to our four colours all need calibration against real samples and a device.
 - Official restore replaces data: the exported file must be a union; a single-device base cannot cover official data from other devices.
-- Whether JW Library validates the manifest `hash`, and whether the WAL header/journal mode must be normalised, still needs a device test.
+- Whether the official app validates the manifest `hash`, and whether the WAL header/journal mode must be normalised, still needs a device test.
 
 ### Not in A
 
@@ -111,7 +111,7 @@ Import local audio/video into the offline library and browse, play, resume, back
 
 | # | Work | Key decisions | Acceptance |
 |---|---|---|---|
-| B0 | Scope | Decide first: local personal media, JW Library audio/video publications (`Location.Type=2/3`), or both; they can share the media layer but not the item model. Supported containers/codecs follow actual browser support; no transcoding; decide on subtitles, covers, chapters | Support matrix and target scope in user docs |
+| B0 | Scope | Decide first: local personal media, official audio/video publications (`Location.Type=2/3`), or both; they can share the media layer but not the item model. Supported containers/codecs follow actual browser support; no transcoding; decide on subtitles, covers, chapters | Support matrix and target scope in user docs |
 | B1 | Storage and migration | Two new stores, `media` (Blob) and `mediaMeta` (metadata); IndexedDB v5→v6 only adds stores; media does not go into `bookAssets` | Existing publications/notes intact after upgrade; rollback path |
 | B2 | Import pipeline | Multi-select; SHA-256 dedupe; duration/dimensions/MIME; video frame or cover; progress/cancel; size and quota checks | A 100 MB video imports on a phone; duplicates do not double storage |
 | B3 | Player | `<audio>`/`<video>`; position, speed, captions, fullscreen, PiP where available; object URLs released | Reopen resumes; no leaked Blobs |

@@ -83,7 +83,7 @@ Prepare at least:
 5. legacy v1/v2/v3 backups restore correctly;
 6. large streaming restore does not crash.
 
-### JW Library exchange
+### Official backup exchange
 
 1. after importing an official backup, note/highlight/tag/study-answer counts match the report;
 2. importing the same file again creates no duplicate GUIDs;
@@ -91,7 +91,8 @@ Prepare at least:
 4. after exporting one new note, `userData.db` passes `PRAGMA integrity_check` and `foreign_key_check`;
 5. the manifest `hash` equals the SHA-256 of the exported `userData.db`;
 6. files with `userData.db-wal`, encrypted members, ZIP64 or schema < 14 are rejected with a clear message;
-7. official backup → restore in JW Library → export again keeps notes and highlights in place (device acceptance).
+7. media, publication, independent and unmatched notes show their source label in Personal Study, and edits are saved and written back to the original location;
+8. official backup → restore in the official app → export again keeps notes and highlights in place (device acceptance).
 
 ### Security
 
@@ -121,7 +122,7 @@ Prepare at least:
 
 ## 7. Suggested next steps
 
-`tests/` now covers the build, the theme helpers and the JW Library helpers. Add, in order:
+`tests/` now covers the build, the theme helpers and official-backup helpers. Add, in order:
 
 1. `tests/sanitizer.spec.*`: verify `cleanHtml()` with jsdom/happy-dom;
 2. `tests/backup-format.spec.*`: packing/unpacking, ID remapping, v1/v2 compatibility;

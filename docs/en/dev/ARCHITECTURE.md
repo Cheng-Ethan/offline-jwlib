@@ -34,7 +34,7 @@ src/index.template.html
 | `03-reader-links.js` | Publication/verse/commentary link routing, previews, Dig for gems, verse toolbar and event wiring |
 | `04-navigation-history.js` | Import dialog, navigation, back stack, sidebar, page turning, event wiring, language-pack input |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
-| `07-jwlibrary.js` | JW Library `.jwlibrary` note import, overlay export onto an official base, ZIP/manifest/`userData.db` validation |
+| `07-jwlibrary.js` | official `.jwlibrary` note import, overlay export onto an official base, ZIP/manifest/`userData.db` validation |
 | `05-backup-startup.js` | Backup/restore, Blob packing, startup, About dialog (startup closure; must run last) |
 
 These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 12, after `06-theme.js` (10) and `07-jwlibrary.js` (11); the filename prefix is only a label and does not decide execution order. The reader split only moves adjacent code into separate files; the concatenation order is identical to the old file, so runtime behaviour is unchanged.

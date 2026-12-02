@@ -43,6 +43,10 @@ Yes. Use a publication card's ⋯ menu to create categories or move books. Custo
 
 Backups are JSON and **not encrypted** by default; they contain book titles and your notes. With the **app lock** on, full and notes backups are written as encrypted `.olvault` files that need your password or recovery code to restore. Without the lock, avoid exporting or storing backups on shared computers. Always back up before upgrading or switching devices.
 
+## Does the automatic theme get my location?
+
+No. It follows the system light/dark setting by default; the **Sunrise/sunset** option only estimates local times from the system time zone. The app never uses an IP address to guess a location, never asks for location permission and never goes online.
+
 ## What is the licence?
 
 [MIT](../../../LICENSE). Bundled dependencies are listed in [third-party notices](../../../THIRD_PARTY_NOTICES.md). JWPUB files remain the property of their rights holders; import only material you are entitled to use.

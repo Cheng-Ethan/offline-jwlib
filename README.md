@@ -15,7 +15,7 @@
 | 文档 | 你会学到 |
 |---|---|
 | [安装到设备](docs/user/INSTALL.md) | 桌面打开、iPhone/iPad 导入、升级前备份 |
-| [使用指南](docs/user/USAGE.md) | 导入、阅读、搜索、笔记、备份恢复、JW Library 笔记交换、主题、语言包 |
+| [使用指南](docs/user/USAGE.md) | 导入、阅读、搜索、笔记、备份恢复、官方笔记交换、主题、语言包 |
 | [移动端说明](docs/user/MOBILE.md) | iPhone 的 Sitecase 步骤；安卓的本地服务/WebView 方案 |
 | [常见问题](docs/user/FAQ.md) | 数据存在哪、升级后书不见了、外链打不开等 |
 

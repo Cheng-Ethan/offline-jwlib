@@ -15,7 +15,7 @@ You need no Node.js, npm or network — just one `offline_library.html` file.
 | Document | What you will learn |
 |---|---|
 | [Install on device](docs/en/user/INSTALL.md) | Desktop, iPhone/iPad import, backup before upgrade |
-| [Usage](docs/en/user/USAGE.md) | Import, reading, search, notes, backup/restore, JW Library note exchange, theme, language packs |
+| [Usage](docs/en/user/USAGE.md) | Import, reading, search, notes, backup/restore, official note exchange, theme, language packs |
 | [Mobile guide](docs/en/user/MOBILE.md) | Sitecase on iPhone; local-server/WebView options on Android |
 | [FAQ](docs/en/user/FAQ.md) | Where data lives, missing books after upgrade, blocked external links |
 

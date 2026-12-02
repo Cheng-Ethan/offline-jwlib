@@ -83,7 +83,7 @@
 5. 历史备份 v1/v2/v3 兼容恢复；
 6. 大备份流式恢复不崩溃。
 
-### JW Library 交换
+### 官方备份交换
 
 1. 导入官方备份后，笔记/划线/标签/研读答案数量与报告一致；
 2. 同一文件重复导入不产生重复 GUID；
@@ -91,7 +91,8 @@
 4. 单条新笔记导出后，`userData.db` 通过 `PRAGMA integrity_check` 和 `foreign_key_check`；
 5. manifest 的 `hash` 等于导出 `userData.db` 的 SHA-256；
 6. 带 `userData.db-wal`、加密成员、ZIP64、schema < 14 的文件明确拒绝；
-7. 官方备份 → JW Library 恢复 → 再导出，笔记与划线仍在原位置（真机验收）。
+7. 媒体笔记、出版物笔记、独立笔记和未匹配笔记在「个人研读」带来源标记显示，修改后保存并写回原位置；
+8. 官方备份 → 官方应用恢复 → 再导出，笔记与划线仍在原位置（真机验收）。
 
 ### 安全
 
@@ -121,7 +122,7 @@
 
 ## 7. 建议的下一步
 
-`tests/` 已有构建、主题和 JW Library 工具函数检查。接下来按优先级补：
+`tests/` 已有构建、主题和官方工具函数检查。接下来按优先级补：
 
 1. `tests/sanitizer.spec.*`：用 jsdom/happy-dom 验证 `cleanHtml()`；
 2. `tests/backup-format.spec.*`：验证打包/解包、ID 重映射、v1/v2 兼容；

@@ -1,14 +1,14 @@
 // Automatic light/dark theme.
 //
-// The default follows the local sunrise and sunset. The solar calculation needs
-// an approximate latitude and longitude; the system time zone only gives an
-// offset, so common zones are mapped to their largest city and unknown zones
-// fall back to the longitude implied by the offset and a mid-latitude. Every
-// part runs locally: no network request and no geolocation permission prompt.
+// The default follows the system light/dark setting. A separate sunrise/sunset
+// mode needs an approximate latitude and longitude; the system time zone only
+// gives an offset, so common zones are mapped to their largest city and unknown
+// zones fall back to the longitude implied by the offset and a mid-latitude.
+// Every part runs locally: no network request and no geolocation permission.
 const THEME_KEY = 'offlineLibraryTheme';
 const THEME_RESOLVED_KEY = 'offlineLibraryThemeResolved';
 const THEME_UNTIL_KEY = 'offlineLibraryThemeUntil';
-const THEME_MODES = ['auto', 'light', 'dark'];
+const THEME_MODES = ['auto', 'solar', 'light', 'dark'];
 const TZ_COORDS = {
   'Asia/Shanghai': [31.23, 121.47],
   'Asia/Chongqing': [29.56, 106.55],
@@ -136,9 +136,17 @@ function solarEvents(date, lat, lon) {
   const hourAngle = Math.acos(cosH) / rad;
   return { sunrise: toDate(solarNoon - hourAngle / 15), sunset: toDate(solarNoon + hourAngle / 15) };
 }
+function systemPrefersDark() {
+  try {
+    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  } catch (e) { return false; }
+}
 function resolvedTheme(now) {
   const mode = themeMode();
   if (mode === 'light' || mode === 'dark') return mode;
+  // Auto follows the system appearance switch, which already includes the
+  // operating system's own sunset-to-sunrise schedule when enabled there.
+  if (mode === 'auto' && window.matchMedia) return systemPrefersDark() ? 'dark' : 'light';
   const t = now || new Date();
   const coords = themeCoordinates(t);
   const events = solarEvents(t, coords.lat, coords.lon);
@@ -171,7 +179,7 @@ function applyTheme() {
     if (meta) meta.setAttribute('content', theme === 'dark' ? '#121619' : '#f7f8f9');
   } catch (e) {}
   try {
-    if (themeMode() === 'auto') {
+    if (themeMode() === 'solar') {
       localStorage.setItem(THEME_RESOLVED_KEY, theme);
       localStorage.setItem(THEME_UNTIL_KEY, String(themeNextChange()));
     } else {
@@ -181,13 +189,13 @@ function applyTheme() {
   } catch (e) {}
   if (!themeTickTimer) {
     themeTickTimer = setInterval(() => {
-      if (themeMode() === 'auto') applyTheme();
+      if (themeMode() === 'solar') applyTheme();
     }, 60000);
   }
   return theme;
 }
 function themeModeLabel(mode) {
-  return mode === 'light' ? t('浅色') : mode === 'dark' ? t('深色') : t('自动（日出日落）');
+  return mode === 'light' ? t('浅色') : mode === 'dark' ? t('深色') : mode === 'solar' ? t('日出日落') : t('跟随系统');
 }
 // Called from the settings panel in 02-publication-catalog.js.
 function addThemeSettings(group) {
@@ -197,11 +205,13 @@ function addThemeSettings(group) {
   const small = document.createElement('small');
   const mode = themeMode();
   small.textContent = mode === 'auto'
-    ? t('自动按本机时区的日出日落切换；也可以固定为浅色或深色。')
-    : t('已固定主题；选择“自动”后按日出日落切换。');
+    ? t('跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。')
+    : mode === 'solar'
+      ? t('按本机时区估算的日出日落切换。')
+      : t('已固定主题；选择“跟随系统”或“日出日落”后自动切换。');
   text.append(title, small);
   const seg = document.createElement('div'); seg.className = 'settings-seg';
-  [['auto', t('自动')], ['light', t('浅色')], ['dark', t('深色')]].forEach(([value, label]) => {
+  [['auto', t('跟随系统')], ['solar', t('日出日落')], ['light', t('浅色')], ['dark', t('深色')]].forEach(([value, label]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = label;
     b.setAttribute('aria-pressed', value === mode ? 'true' : 'false');
@@ -212,31 +222,39 @@ function addThemeSettings(group) {
 }
 Object.assign(I18N.en, {
   '主题': 'Theme',
-  '自动': 'Auto',
+  '跟随系统': 'System',
+  '日出日落': 'Sunrise/sunset',
   '浅色': 'Light',
   '深色': 'Dark',
-  '自动（日出日落）': 'Auto (sunrise/sunset)',
-  '自动按本机时区的日出日落切换；也可以固定为浅色或深色。': 'Follow local sunrise and sunset using this device\'s time zone, or fix the theme to light or dark.',
-  '已固定主题；选择“自动”后按日出日落切换。': 'The theme is fixed. Choose Auto to follow sunrise and sunset.'
+  '跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。': 'Follow the system appearance setting; if the system is set to automatic, it switches at local sunset.',
+  '按本机时区估算的日出日落切换。': 'Switch at sunrise and sunset estimated from this device\'s time zone.',
+  '已固定主题；选择“跟随系统”或“日出日落”后自动切换。': 'The theme is fixed. Choose System or Sunrise/sunset to switch automatically.'
 });
 Object.assign(I18N.ja, {
   '主题': 'テーマ',
-  '自动': '自動',
+  '跟随系统': 'システム',
+  '日出日落': '日の出・日の入り',
   '浅色': 'ライト',
   '深色': 'ダーク',
-  '自动（日出日落）': '自動（日の出・日の入り）',
-  '自动按本机时区的日出日落切换；也可以固定为浅色或深色。': 'この端末のタイムゾーンで日の出・日の入りに合わせて切り替えます。ライト／ダークに固定することもできます。',
-  '已固定主题；选择“自动”后按日出日落切换。': 'テーマは固定されています。「自動」を選ぶと日の出・日の入りで切り替わります。'
+  '跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。': 'システムの外観設定に従います。システムを自動にしている場合は、その地域の日の入りで切り替わります。',
+  '按本机时区估算的日出日落切换。': 'この端末のタイムゾーンから推定した日の出・日の入りで切り替えます。',
+  '已固定主题；选择“跟随系统”或“日出日落”后自动切换。': 'テーマは固定されています。「システム」または「日の出・日の入り」を選ぶと自動で切り替わります。'
 });
 Object.assign(I18N.ko, {
   '主题': '테마',
-  '自动': '자동',
+  '跟随系统': '시스템',
+  '日出日落': '일출/일몰',
   '浅色': '라이트',
   '深色': '다크',
-  '自动（日出日落）': '자동(일출/일몰)',
-  '自动按本机时区的日出日落切换；也可以固定为浅色或深色。': '이 기기의 시간대에서 일출과 일몰에 맞춰 전환하거나 라이트/다크로 고정할 수 있습니다.',
-  '已固定主题；选择“自动”后按日出日落切换。': '테마가 고정되어 있습니다. "자동"을 선택하면 일출과 일몰에 맞춰 전환됩니다.'
+  '跟随系统外观设置；系统若设为自动，会按当地的日落时间切换。': '시스템 화면 모드를 따릅니다. 시스템이 자동이면 해당 지역의 일몰에 맞춰 전환됩니다.',
+  '按本机时区估算的日出日落切换。': '이 기기의 시간대에서 추정한 일출과 일몰에 맞춰 전환합니다.',
+  '已固定主题；选择“跟随系统”或“日出日落”后自动切换。': '테마가 고정되어 있습니다. 시스템 또는 일출/일몰을 선택하면 자동으로 전환됩니다.'
 });
 try { applyTheme(); } catch (e) {}
+try {
+  const scheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (scheme && scheme.addEventListener) scheme.addEventListener('change', () => { if (themeMode() === 'auto') applyTheme(); });
+  else if (scheme && scheme.addListener) scheme.addListener(() => { if (themeMode() === 'auto') applyTheme(); });
+} catch (e) {}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyTheme(); });
 window.addEventListener('pageshow', () => applyTheme());
