@@ -303,10 +303,41 @@ async function openCategoryPicker(book,anchor){
   menu.appendChild(mk);
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
 }
+const bookCoverCache=new Map();
+function coverAssetName(book){
+  try{
+    const imgs=book&&book.manifestRaw&&book.manifestRaw.publication&&book.manifestRaw.publication.images;
+    if(!Array.isArray(imgs))return '';
+    const hit=imgs.find(x=>String(x&&x.type||'').toLowerCase()==='c')||imgs.find(x=>/_cvr|cover/i.test(String(x&&x.fileName||'')));
+    return hit?String(hit.fileName||''):'';
+  }catch(e){return ''}
+}
+async function bookCoverUrl(book){
+  const name=coverAssetName(book);if(!name)return '';
+  const key=String(book.id)+':'+String(name),ck=String(book.id)+':'+String(book.gen||'')+':'+name;
+  if(bookCoverCache.has(ck))return bookCoverCache.get(ck);
+  const pending=(async()=>{
+    let rec=null;
+    try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name}`))}catch(e){}
+    if(!rec){try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name.toLowerCase()}`))}catch(e){}}
+    let blob=rec&&rec.blob;
+    if(!blob&&(sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
+    if(!blob)return '';
+    try{return URL.createObjectURL(blob)}catch(e){return ''}
+  })();
+  bookCoverCache.set(ck,pending);return pending;
+}
+function applyBookCover(book,cover){
+  bookCoverUrl(book).then(url=>{
+    if(!url||!cover||!cover.isConnected)return;
+    const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;img.onerror=()=>{cover.innerHTML=svgIcon('book',20)};
+    cover.innerHTML='';cover.appendChild(img);
+  }).catch(()=>{});
+}
 function makeBookCard(b){
   const el=document.createElement('div');el.className='book book-compact';el.tabIndex=0;
   const main=document.createElement('div');main.className='book-main';
-  const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);
+  const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);applyBookCover(b,cover);
   const block=document.createElement('div');block.className='book-title-block';
   const h=document.createElement('h3');h.textContent=b.displayTitle||b.title||t('未命名出版物');
   const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');

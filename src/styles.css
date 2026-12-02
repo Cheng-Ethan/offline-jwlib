@@ -1171,3 +1171,5 @@ html[data-theme="dark"] .note-source{background:var(--surface-3);color:var(--mut
 .note-card,.playlist-card,.book{contain:layout style}
 .study-pane-body{padding-top:14px}
 .favorite-scroll,.recent-scroll{margin-top:10px}
+
+.cover img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
