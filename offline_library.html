@@ -27,7 +27,7 @@
   }catch(e){}
 })();
 </script>
-<meta name="offline-library-version" content="3.1.0">
+<meta name="offline-library-version" content="3.2.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -1932,7 +1932,7 @@ else if (typeof exports === 'object'){
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.1.0';
+const APP_VERSION='3.2.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -2325,6 +2325,15 @@ const UI_ICONS={
   help:'<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2-2.5 3.7"/><path d="M12 17.2h.01"/>',
   download:'<path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 18.5h15"/>',
   upload:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 18.5h15"/>',
+  // Backup & restore: a single note sheet or a shelf of books plus an arrow
+  // showing whether data leaves this device (backup) or comes back (restore).
+  notesBackup:'<path d="M4 4h7l3.5 3.5V15H4z"/><path d="M11 4v3.5h3.5"/><path d="M6.6 9.5h5.3M6.6 12h3.2"/><path d="M18.5 12.5v8M16 18l2.5 2.5L21 18"/>',
+  notesRestore:'<path d="M4 4h7l3.5 3.5V15H4z"/><path d="M11 4v3.5h3.5"/><path d="M6.6 9.5h5.3M6.6 12h3.2"/><path d="M18.5 20.5v-8M16 15l2.5-2.5L21 15"/>',
+  libraryBackup:'<path d="M3.5 8h3v9.5h-3zM7.4 5h3v12.5h-3zM11.3 9.5h3V17.5h-3z"/><path d="M18.5 10v10M16 17.5l2.5 2.5 2.5-2.5"/>',
+  libraryRestore:'<path d="M3.5 8h3v9.5h-3zM7.4 5h3v12.5h-3zM11.3 9.5h3V17.5h-3z"/><path d="M18.5 20v-10M16 12.5l2.5-2.5L21 12.5"/>',
+  // Official exchange uses the backup archive motif instead of a single sheet.
+  officialImport:'<path d="M4 11h16v9H4z"/><path d="M3 7.5h18v3.5H3z"/><path d="M12 2v4.5M9.5 4 12 6.5 14.5 4"/><path d="M8 14.5h8M8 17h5"/>',
+  officialExport:'<path d="M4 11h16v9H4z"/><path d="M3 7.5h18v3.5H3z"/><path d="M12 6.5V2M9.5 4.5 12 2l2.5 2.5"/><path d="M8 14.5h8M8 17h5"/>',
   share:'<circle cx="18" cy="5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>',
   info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.6"/><path d="M12 7.6h.01"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/>',
@@ -5580,8 +5589,14 @@ function openExportMenu(book,anchor){
   closeBookActions();
   const menu=document.createElement('div');menu.id='bookActionMenu';menu.className='book-action-menu';
   const add=(label,fn,icon)=>{const b=document.createElement('button');b.className='book-action';b.innerHTML=svgIcon(icon||'right',18)+'<span></span>';b.lastChild.textContent=label;b.onclick=e=>{e.stopPropagation();closeBookActions();fn()};menu.appendChild(b)};
-  add(t('分享 / 保存（原文件名）'),()=>exportBookJwpub(book,'original'),'share');
-  add(t('分享 / 保存（易读名称）'),()=>exportBookJwpub(book,'readable'),'share');
+  // The export panel is a child of this menu level: closing or cancelling it
+  // returns here instead of leaving the user with no menu.
+  const exportFrom=(mode)=>()=>{
+    setMenuReturn(()=>{if(document.contains(anchor))openExportMenu(book,anchor)});
+    exportBookJwpub(book,mode);
+  };
+  add(t('分享 / 保存（原文件名）'),exportFrom('original'),'share');
+  add(t('分享 / 保存（易读名称）'),exportFrom('readable'),'share');
   add(t('返回'),()=>openShareMenu(book,anchor),'left');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
 }
@@ -7093,9 +7108,14 @@ function showHelp(){openHelp()}
 // closed, put that same menu level back so the user can pick another item
 // without starting again from the three-dot button.
 let menuReturnState=null;
+// Remember an arbitrary menu level (such as a publication's export menu) to
+// reopen after its child dialog or panel closes.
+function setMenuReturn(restore){menuReturnState={restore:typeof restore==='function'?restore:null}}
 function reopenMenuAfterDialog(){
   const state=menuReturnState;menuReturnState=null;
-  if(!state||primarySection!=='home')return;
+  if(!state)return;
+  if(typeof state.restore==='function'){try{state.restore()}catch(e){}return}
+  if(primarySection!=='home')return;
   if(!state.anchor||!document.contains(state.anchor))return;
   showSystemMenu(state.anchor,state.view);
   if(!state.label)return;
@@ -7111,12 +7131,12 @@ function showSystemMenu(anchor,view){
   // A dialog remembers the menu level it came from; closing it restores that level.
   const fromMenu=(label,fn)=>()=>{menuReturnState={anchor,view:view||'',label};fn()};
   if(view==='backup'){
-    add('备份笔记',()=>backupNotes(),'download');
-    add('恢复笔记',()=>startRestore('notes'),'upload');
-    add('备份整个图书馆',()=>backupLibrary(),'download');
-    add('恢复整个图书馆',()=>startRestore('library'),'upload');
-    add('导入官方笔记',()=>jwlImportFlow(),'upload');
-    add('导出为官方格式',()=>jwlExportDialog(),'download');
+    add('备份笔记',fromMenu('备份笔记',()=>backupNotes()),'notesBackup');
+    add('恢复笔记',fromMenu('恢复笔记',()=>startRestore('notes')),'notesRestore');
+    add('备份整个图书馆',fromMenu('备份整个图书馆',()=>backupLibrary()),'libraryBackup');
+    add('恢复整个图书馆',fromMenu('恢复整个图书馆',()=>startRestore('library')),'libraryRestore');
+    add('导入官方笔记',fromMenu('导入官方笔记',()=>jwlImportFlow()),'officialImport');
+    add('导出为官方格式',fromMenu('导出为官方格式',()=>jwlExportDialog()),'officialExport');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
     add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');
@@ -7124,7 +7144,7 @@ function showSystemMenu(anchor,view){
     add('关于',fromMenu('关于',()=>showAbout()),'info');
     add('返回',()=>reopen(''),'left');
   }else{
-    add('导入 PUB',()=>$('fileInput').click(),'plus');
+    add('导入 PUB',fromMenu('导入 PUB',()=>$('fileInput').click()),'plus');
     add('备份与恢复',()=>reopen('backup'),'download');
     add('使用说明',fromMenu('使用说明',()=>showHelp()),'help');
     add('设置与诊断',()=>reopen('settings'),'settings');
@@ -10917,7 +10937,8 @@ function buildToc(opts={}){
   });
 }
 $('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
-$('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files)};
+$('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files);else reopenMenuAfterDialog()};
+$('fileInput').addEventListener('cancel',()=>{try{$('fileInput').value=''}catch(e){};reopenMenuAfterDialog()});
 let importStagingFiles=[];
 const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
@@ -11049,7 +11070,7 @@ async function openImportDialog(files){
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }
-function closeImportDialog(){const p=$('importDialog');p.style.display='none';importStagingFiles=[];restorePanelFocus(p)}
+function closeImportDialog(restoreMenu){const p=$('importDialog');p.style.display='none';importStagingFiles=[];restorePanelFocus(p);if(restoreMenu!==false)reopenMenuAfterDialog()}
 $('importDialogClose').onclick=closeImportDialog;
 $('importCancel').onclick=closeImportDialog;
 $('importSelectAll').onclick=()=>{document.querySelectorAll('#importFileList input').forEach(cb=>cb.checked=true)};
@@ -11060,8 +11081,14 @@ $('importConfirm').onclick=async()=>{
  const overwrite=chosen.filter(x=>x.overwrite);
  if(overwrite.length&&!(await askConfirm(t('导入 PUB'),`将覆盖重新导入 ${overwrite.length} 本已存在的出版物。正文和图片会被替换；笔记、标签、划线、书签和阅读历史会保留。`)))return;
  const overwriteNames=new Set(overwrite.map(x=>x.file.name));
- closeImportDialog();
- await importFiles(chosen.map(x=>x.file),{overwriteNames});
+ // Keep the menu return pending while the import runs; restore it after the
+ // result notice closes instead of leaving a menu floating underneath.
+ closeImportDialog(false);
+ try{
+  await importFiles(chosen.map(x=>x.file),{overwriteNames});
+  const m=$('modal');
+  if(m&&m.style.display==='flex')modalReturnToMenu=true;else reopenMenuAfterDialog();
+ }catch(e){reopenMenuAfterDialog();throw e}
 };
 function readerUpTab(){return readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||'home'))}
 function readerUpSectionSnapshot(tab,extra={}){
@@ -12726,7 +12753,7 @@ function jwlPickedFile(accept){
 }
 async function jwlImportFlow(){
   const file=await jwlPickedFile();
-  if(!file)return;
+  if(!file){reopenMenuAfterDialog();return}
   try{
     say(t('导入官方笔记'),t('正在读取备份…'),true);
     const preview=await jwlImportFile(file,null,false);
@@ -12741,14 +12768,16 @@ async function jwlImportFlow(){
       preview.emptyInputFields?`空研读答案 ${preview.emptyInputFields} 个（没有文字，保持原样）`:'',
       preview.officialPlaylists||preview.officialBookmarks?`底稿还包含${preview.officialPlaylists?` ${preview.officialPlaylists} 个播放列表（${preview.officialPlaylistItems} 个条目）`:''}${preview.officialPlaylists&&preview.officialBookmarks?'、':''}${preview.officialBookmarks?`${preview.officialBookmarks} 个书签`:''}；关联已保存，暂不展示，导出时原样保留。`:''
     ].filter(Boolean).join('\n');
-    if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入'))))return;
+    if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入')))){reopenMenuAfterDialog();return}
     say(t('导入官方笔记'),t('正在写入笔记…'),true);
     const report=await jwlImportFile(file,null,true);
     invalidateNotesCache();
     try{await renderBooks()}catch(e){}
     try{if(typeof renderStudyNotes==='function')renderStudyNotes()}catch(e){}
+    modalReturnToMenu=true;
     say(t('导入完成'),`笔记新增 ${report.added} 条，更新 ${report.updated} 条，划线 ${report.highlights} 条，标签 ${report.tags} 个。${report.unmatchedNotes?`\n有 ${report.unmatchedNotes} 条笔记未匹配到本机出版物，已作为独立笔记保留。`:''}${report.unmatchedHighlights?`\n有 ${report.unmatchedHighlights} 个划线未匹配到本机出版物，未导入。`:''}${report.emptyInputFields?`\n有 ${report.emptyInputFields} 个研读答案是空的，保持原样。`:''}`);
   }catch(err){
+    modalReturnToMenu=true;
     say(t('导入失败'),err&&err.message||String(err));
     try{logDiag('error','导入官方笔记失败',{message:err&&err.message||String(err)})}catch(e){}
   }
@@ -12756,6 +12785,8 @@ async function jwlImportFlow(){
 function jwlExportDialog(){
   document.querySelectorAll('.jwl-overlay').forEach(el=>el.remove());
   const overlay=document.createElement('div');overlay.className='jwl-overlay vv-overlay';
+  // Closing this panel returns to the menu level that opened it.
+  const closeDialog=()=>{overlay.remove();reopenMenuAfterDialog()};
   const box=document.createElement('div');box.className='jwl-box vv-box';
   const title=document.createElement('div');title.className='jwl-title';title.textContent=t('导出为官方格式');
   const intro=document.createElement('p');intro.className='jwl-text';
@@ -12780,7 +12811,7 @@ function jwlExportDialog(){
   dangerText.append(ds,dsmall);danger.append(dangerCb,dangerText);box.appendChild(danger);
   const hint=document.createElement('p');hint.className='jwl-hint';hint.textContent=t('文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。');box.appendChild(hint);
   const actions=document.createElement('div');actions.className='modal-actions';
-  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t('取消');cancel.onclick=()=>overlay.remove();
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t('取消');cancel.onclick=closeDialog;
   const go=document.createElement('button');go.type='button';go.textContent=t('选择底稿并导出');
   go.onclick=async()=>{
     const file=await jwlPickedFile();
@@ -12790,22 +12821,24 @@ function jwlExportDialog(){
     // Remove this dialog before the confirmation; otherwise its high z-index
     // would cover the confirm modal.
     overlay.remove();
-    if(opts.notesOnly&&!(await askConfirm(t('只保留这次导出的笔记'),t('这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？'),t('继续导出'))))return;
+    if(opts.notesOnly&&!(await askConfirm(t('只保留这次导出的笔记'),t('这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？'),t('继续导出')))){reopenMenuAfterDialog();return}
     try{
       say(t('导出为官方格式'),t('正在写入底稿…'),true);
       const result=await jwlExportToBase(file,opts,null);
       const name=`offline-library-notes-${new Date().toISOString().slice(0,10)}.jwlibrary`;
       download(result.blob,name);
       const r=result.report;
+      modalReturnToMenu=true;
       say(t('导出完成'),`笔记 ${r.notes} 条（更新 ${r.updated} 条）、划线 ${r.highlights} 条、标签 ${r.tags} 个、书签 ${r.bookmarks} 个、研读答案 ${r.inputFields} 条。${r.unanchored?`\n有 ${r.unanchored} 条笔记缺少原文位置，已作为独立笔记保留。`:''}\n请在官方应用中先用测试设备恢复验证，不要直接覆盖唯一备份。`);
     }catch(err){
+      modalReturnToMenu=true;
       say(t('导出失败'),err&&err.message||String(err));
       try{logDiag('error','导出官方格式失败',{message:err&&err.message||String(err)})}catch(e){}
     }
   };
   actions.append(cancel,go);box.appendChild(actions);
   overlay.appendChild(box);document.body.appendChild(overlay);
-  overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});
+  overlay.addEventListener('click',e=>{if(e.target===overlay)closeDialog()});
   setTimeout(()=>{try{cancel.focus()}catch(e){}},0);
 }
 
@@ -13008,7 +13041,8 @@ async function backupNotes(){
     const data={format:'offline-library-notes-v1',appVersion:APP_VERSION,createdAt:new Date().toISOString(),notes:notes||[],tags:tags||[],highlights:highlights||[]};
     await saveBackupBlob(new Blob([JSON.stringify(data)],{type:'application/json'}),'offline-library-notes-v1.json');
     logDiag('info','导出笔记备份',{notes:(notes||[]).length,tags:(tags||[]).length,highlights:(highlights||[]).length});
-  }catch(err){say('备份失败',err.message||String(err));logDiag('error','导出笔记备份失败',{message:err.message||String(err)})}
+    reopenMenuAfterDialog();
+  }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出笔记备份失败',{message:err.message||String(err)})}
 }
 const RESTORE_DERIVED_SYSTEM_IDS=new Set(['canonicalAnchorsV1','migratedV3','migratedStableIds','categoryIdsV1','lockMeta','lockedNamesSealedV1','vaultMigrationFlag']);
 function snapshotLocalStorage(){
@@ -13048,7 +13082,7 @@ async function backupLibrary(){
     const sourceBytes=await bookSourceTotalBytes();
     const est=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0)+sourceBytes;
     const sourceMb=Math.round(sourceBytes/1048576);
-    if(est>150*1048576&&!(await askConfirm(t('备份整个图书馆'),`此设备上的资料约 ${Math.round(est/1048576)} MB${sourceMb?`（其中原始包约 ${sourceMb} MB）`:''}，导出完整备份可能较慢或失败。`,'继续')))return;
+    if(est>150*1048576&&!(await askConfirm(t('备份整个图书馆'),`此设备上的资料约 ${Math.round(est/1048576)} MB${sourceMb?`（其中原始包约 ${sourceMb} MB）`:''}，导出完整备份可能较慢或失败。`,'继续'))){reopenMenuAfterDialog();return}
     let done=0,lastPaint=0,bookCount=0,sourceCount=0;
     const paint=(label,force)=>{
       const now=Date.now();
@@ -13087,7 +13121,8 @@ async function backupLibrary(){
     await saveBackupBlob(new Blob(sink.parts(),{type:'application/json'}),'offline-library-library-v2.json');
     try{$('modal').style.display='none'}catch(e){}
     logDiag('info','导出图书馆备份',{format:'offline-library-library-v2',books:bookCount,sources:sourceCount,notes:(notes||[]).length,tags:(tags||[]).length,highlights:(highlights||[]).length,estimatedBytes:est});
-  }catch(err){say('备份失败',err.message||String(err));logDiag('error','导出图书馆备份失败',{message:err.message||String(err)})}
+    reopenMenuAfterDialog();
+  }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出图书馆备份失败',{message:err.message||String(err)})}
 }
 // Read a v1 library backup one book at a time instead of JSON.parse-ing the
 // whole file. A 300-500 MB backup otherwise needs a full text copy plus the
@@ -13176,11 +13211,11 @@ function startRestore(mode){restoreMode=mode==='notes'?'notes':'library';try{$('
 $('backupInput').onchange=async e=>{
   let restoreFormat='';
   try{
-    let f=e.target.files[0];if(!f)return;
+    let f=e.target.files[0];if(!f){reopenMenuAfterDialog();return}
     pendingVaultInstall=null;
     if(await isVaultBackup(f)){
       const decrypted=await decryptVaultBackupFile(f);
-      if(!decrypted)return;
+      if(!decrypted){reopenMenuAfterDialog();return}
       f=decrypted;
     }
     const libraryFormats=['offline-library-backup-v1','offline-library-backup-v2','offline-library-backup-v3','offline-library-library-v1','offline-library-library-v2'];
@@ -13197,11 +13232,12 @@ $('backupInput').onchange=async e=>{
       for(const h of highlights)await saveOne('highlights',h);
       await refreshCanonicalAnchorsAfterRestore();
       await renderBooks();
+      modalReturnToMenu=true;
       say('恢复完成',`恢复笔记 ${notes.length} 条、标签 ${tags.length} 个、划线 ${highlights.length} 条。`);
       logDiag('info','恢复笔记备份',{format:d.format,notes:notes.length,tags:tags.length,highlights:highlights.length});
       return;
     }
-    if(!(await askConfirm(t('恢复整个图书馆'),'恢复整个图书馆会按出版物 ID 覆盖/合并此设备上的记录，并导入笔记、标签、划线、书签和阅读历史。','继续')))return;
+    if(!(await askConfirm(t('恢复整个图书馆'),'恢复整个图书馆会按出版物 ID 覆盖/合并此设备上的记录，并导入笔记、标签、划线、书签和阅读历史。','继续'))){reopenMenuAfterDialog();return}
     await installPendingVault();
     say('正在恢复图书馆','正在读取备份文件…',true);await tick();
     let idMap=new Map(),bookCount=0,readBytes=0,sourceCount=0;
@@ -13246,10 +13282,12 @@ $('backupInput').onchange=async e=>{
     await loadReaderCache();
     await refreshCanonicalAnchorsAfterRestore();
     await renderBooks();
+    modalReturnToMenu=true;
     say('恢复完成',`恢复/合并出版物 ${bookCount} 本${sourceCount?`（含原始包 ${sourceCount} 个）`:''}、笔记 ${notes.length} 条、标签 ${tags.length} 个、划线 ${highlights.length} 条、书签 ${marks.length} 条、阅读记录 ${history.length} 条；界面设置/语言包/阅读位置已恢复。`);
     logDiag('info','恢复备份',{format:restoreFormat,books:bookCount,sources:sourceCount,notes:notes.length,tags:tags.length,highlights:highlights.length,system:system.length,localStorage:Object.keys(localData||{}).length});
-  }catch(err){say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}finally{e.target.value=''}
+  }catch(err){modalReturnToMenu=true;say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}finally{e.target.value=''}
 };
+$('backupInput').addEventListener('cancel',()=>{try{$('backupInput').value=''}catch(e){};reopenMenuAfterDialog()});
 
 function isMobileWebView(){
   try{
@@ -13259,7 +13297,12 @@ function isMobileWebView(){
     return Number(navigator.maxTouchPoints||0)>1&&!/Windows|Linux/i.test(ua);
   }catch(e){return false}
 }
-function closeExportPanel(){const p=document.getElementById('exportPanel');if(p)p.remove()}
+function closeExportPanel(restoreMenu){
+  const p=document.getElementById('exportPanel');if(p)p.remove();
+  // Replacing an existing panel or tearing down for lockdown must not reopen
+  // the menu underneath; only a user close/cancel does.
+  if(restoreMenu!==false)reopenMenuAfterDialog();
+}
 async function saveBlobAsFile(blob,name){
   if(typeof window.showSaveFilePicker==='function'){
     try{
@@ -13272,7 +13315,7 @@ async function saveBlobAsFile(blob,name){
   download(blob,name);return true;
 }
 function showExportPanel(blob,name,book,exact){
-  closeExportPanel();
+  closeExportPanel(false);
   const mobileShare=isMobileWebView();
   const panel=document.createElement('div');panel.id='exportPanel';
   panel.className='vv-overlay';
@@ -13316,7 +13359,7 @@ function exportBookFileName(book,src,mode){
 async function exportBookJwpub(book,mode='original'){
   try{
     const src=await getBookSource(book.id);
-    if(!src){say(t('导出失败'),t('没有保存原始包。请重新导入原 PUB。'));return}
+    if(!src){modalReturnToMenu=true;say(t('导出失败'),t('没有保存原始包。请重新导入原 PUB。'));return}
     const name=exportBookFileName(book,src,mode);
     if(src.jwpub){
       const exact=src.jwpub instanceof Blob?src.jwpub:new Blob([src.jwpub]);
@@ -13341,10 +13384,11 @@ async function exportBookJwpub(book,mode='original'){
     const blob=await outer.generateAsync({type:'blob',compression:'DEFLATE'});
     try{$('modal').style.display='none'}catch(e){}
     showExportPanel(blob,name,book,false);
-  }catch(err){say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
+  }catch(err){modalReturnToMenu=true;say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.2.0 · 备份与恢复独立图标/关闭子面板回到原菜单',
   '3.1.0 · 高亮颜色更亮更柔和/记住上次颜色',
   '3.0.0 · 官方笔记导入导出/自动日夜主题',
   '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',

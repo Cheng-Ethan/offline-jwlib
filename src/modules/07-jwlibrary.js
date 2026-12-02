@@ -1133,7 +1133,7 @@ function jwlPickedFile(accept){
 }
 async function jwlImportFlow(){
   const file=await jwlPickedFile();
-  if(!file)return;
+  if(!file){reopenMenuAfterDialog();return}
   try{
     say(t('导入官方笔记'),t('正在读取备份…'),true);
     const preview=await jwlImportFile(file,null,false);
@@ -1148,14 +1148,16 @@ async function jwlImportFlow(){
       preview.emptyInputFields?`空研读答案 ${preview.emptyInputFields} 个（没有文字，保持原样）`:'',
       preview.officialPlaylists||preview.officialBookmarks?`底稿还包含${preview.officialPlaylists?` ${preview.officialPlaylists} 个播放列表（${preview.officialPlaylistItems} 个条目）`:''}${preview.officialPlaylists&&preview.officialBookmarks?'、':''}${preview.officialBookmarks?`${preview.officialBookmarks} 个书签`:''}；关联已保存，暂不展示，导出时原样保留。`:''
     ].filter(Boolean).join('\n');
-    if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入'))))return;
+    if(!(await askConfirm(t('导入官方笔记'),lines+'\n\n导入只增不删；同一 GUID 的笔记会保留较新的一份。继续？',t('导入')))){reopenMenuAfterDialog();return}
     say(t('导入官方笔记'),t('正在写入笔记…'),true);
     const report=await jwlImportFile(file,null,true);
     invalidateNotesCache();
     try{await renderBooks()}catch(e){}
     try{if(typeof renderStudyNotes==='function')renderStudyNotes()}catch(e){}
+    modalReturnToMenu=true;
     say(t('导入完成'),`笔记新增 ${report.added} 条，更新 ${report.updated} 条，划线 ${report.highlights} 条，标签 ${report.tags} 个。${report.unmatchedNotes?`\n有 ${report.unmatchedNotes} 条笔记未匹配到本机出版物，已作为独立笔记保留。`:''}${report.unmatchedHighlights?`\n有 ${report.unmatchedHighlights} 个划线未匹配到本机出版物，未导入。`:''}${report.emptyInputFields?`\n有 ${report.emptyInputFields} 个研读答案是空的，保持原样。`:''}`);
   }catch(err){
+    modalReturnToMenu=true;
     say(t('导入失败'),err&&err.message||String(err));
     try{logDiag('error','导入官方笔记失败',{message:err&&err.message||String(err)})}catch(e){}
   }
@@ -1163,6 +1165,8 @@ async function jwlImportFlow(){
 function jwlExportDialog(){
   document.querySelectorAll('.jwl-overlay').forEach(el=>el.remove());
   const overlay=document.createElement('div');overlay.className='jwl-overlay vv-overlay';
+  // Closing this panel returns to the menu level that opened it.
+  const closeDialog=()=>{overlay.remove();reopenMenuAfterDialog()};
   const box=document.createElement('div');box.className='jwl-box vv-box';
   const title=document.createElement('div');title.className='jwl-title';title.textContent=t('导出为官方格式');
   const intro=document.createElement('p');intro.className='jwl-text';
@@ -1187,7 +1191,7 @@ function jwlExportDialog(){
   dangerText.append(ds,dsmall);danger.append(dangerCb,dangerText);box.appendChild(danger);
   const hint=document.createElement('p');hint.className='jwl-hint';hint.textContent=t('文件选择器不再按扩展名过滤；选中后会检查是否为有效的官方备份 ZIP。不支持带 userData.db-wal 的目录压缩包。导出的文件是官方明文格式，不受本应用的应用锁保护。');box.appendChild(hint);
   const actions=document.createElement('div');actions.className='modal-actions';
-  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t('取消');cancel.onclick=()=>overlay.remove();
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=t('取消');cancel.onclick=closeDialog;
   const go=document.createElement('button');go.type='button';go.textContent=t('选择底稿并导出');
   go.onclick=async()=>{
     const file=await jwlPickedFile();
@@ -1197,22 +1201,24 @@ function jwlExportDialog(){
     // Remove this dialog before the confirmation; otherwise its high z-index
     // would cover the confirm modal.
     overlay.remove();
-    if(opts.notesOnly&&!(await askConfirm(t('只保留这次导出的笔记'),t('这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？'),t('继续导出'))))return;
+    if(opts.notesOnly&&!(await askConfirm(t('只保留这次导出的笔记'),t('这会清空底稿中已有的笔记、划线、书签和研读答案。恢复后设备上的其他笔记会消失，无法从这份文件找回。确定继续？'),t('继续导出')))){reopenMenuAfterDialog();return}
     try{
       say(t('导出为官方格式'),t('正在写入底稿…'),true);
       const result=await jwlExportToBase(file,opts,null);
       const name=`offline-library-notes-${new Date().toISOString().slice(0,10)}.jwlibrary`;
       download(result.blob,name);
       const r=result.report;
+      modalReturnToMenu=true;
       say(t('导出完成'),`笔记 ${r.notes} 条（更新 ${r.updated} 条）、划线 ${r.highlights} 条、标签 ${r.tags} 个、书签 ${r.bookmarks} 个、研读答案 ${r.inputFields} 条。${r.unanchored?`\n有 ${r.unanchored} 条笔记缺少原文位置，已作为独立笔记保留。`:''}\n请在官方应用中先用测试设备恢复验证，不要直接覆盖唯一备份。`);
     }catch(err){
+      modalReturnToMenu=true;
       say(t('导出失败'),err&&err.message||String(err));
       try{logDiag('error','导出官方格式失败',{message:err&&err.message||String(err)})}catch(e){}
     }
   };
   actions.append(cancel,go);box.appendChild(actions);
   overlay.appendChild(box);document.body.appendChild(overlay);
-  overlay.addEventListener('click',e=>{if(e.target===overlay)overlay.remove()});
+  overlay.addEventListener('click',e=>{if(e.target===overlay)closeDialog()});
   setTimeout(()=>{try{cancel.focus()}catch(e){}},0);
 }
 

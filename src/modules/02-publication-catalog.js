@@ -227,8 +227,14 @@ function openExportMenu(book,anchor){
   closeBookActions();
   const menu=document.createElement('div');menu.id='bookActionMenu';menu.className='book-action-menu';
   const add=(label,fn,icon)=>{const b=document.createElement('button');b.className='book-action';b.innerHTML=svgIcon(icon||'right',18)+'<span></span>';b.lastChild.textContent=label;b.onclick=e=>{e.stopPropagation();closeBookActions();fn()};menu.appendChild(b)};
-  add(t('分享 / 保存（原文件名）'),()=>exportBookJwpub(book,'original'),'share');
-  add(t('分享 / 保存（易读名称）'),()=>exportBookJwpub(book,'readable'),'share');
+  // The export panel is a child of this menu level: closing or cancelling it
+  // returns here instead of leaving the user with no menu.
+  const exportFrom=(mode)=>()=>{
+    setMenuReturn(()=>{if(document.contains(anchor))openExportMenu(book,anchor)});
+    exportBookJwpub(book,mode);
+  };
+  add(t('分享 / 保存（原文件名）'),exportFrom('original'),'share');
+  add(t('分享 / 保存（易读名称）'),exportFrom('readable'),'share');
   add(t('返回'),()=>openShareMenu(book,anchor),'left');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
 }
@@ -1740,9 +1746,14 @@ function showHelp(){openHelp()}
 // closed, put that same menu level back so the user can pick another item
 // without starting again from the three-dot button.
 let menuReturnState=null;
+// Remember an arbitrary menu level (such as a publication's export menu) to
+// reopen after its child dialog or panel closes.
+function setMenuReturn(restore){menuReturnState={restore:typeof restore==='function'?restore:null}}
 function reopenMenuAfterDialog(){
   const state=menuReturnState;menuReturnState=null;
-  if(!state||primarySection!=='home')return;
+  if(!state)return;
+  if(typeof state.restore==='function'){try{state.restore()}catch(e){}return}
+  if(primarySection!=='home')return;
   if(!state.anchor||!document.contains(state.anchor))return;
   showSystemMenu(state.anchor,state.view);
   if(!state.label)return;
@@ -1758,12 +1769,12 @@ function showSystemMenu(anchor,view){
   // A dialog remembers the menu level it came from; closing it restores that level.
   const fromMenu=(label,fn)=>()=>{menuReturnState={anchor,view:view||'',label};fn()};
   if(view==='backup'){
-    add('备份笔记',()=>backupNotes(),'download');
-    add('恢复笔记',()=>startRestore('notes'),'upload');
-    add('备份整个图书馆',()=>backupLibrary(),'download');
-    add('恢复整个图书馆',()=>startRestore('library'),'upload');
-    add('导入官方笔记',()=>jwlImportFlow(),'upload');
-    add('导出为官方格式',()=>jwlExportDialog(),'download');
+    add('备份笔记',fromMenu('备份笔记',()=>backupNotes()),'notesBackup');
+    add('恢复笔记',fromMenu('恢复笔记',()=>startRestore('notes')),'notesRestore');
+    add('备份整个图书馆',fromMenu('备份整个图书馆',()=>backupLibrary()),'libraryBackup');
+    add('恢复整个图书馆',fromMenu('恢复整个图书馆',()=>startRestore('library')),'libraryRestore');
+    add('导入官方笔记',fromMenu('导入官方笔记',()=>jwlImportFlow()),'officialImport');
+    add('导出为官方格式',fromMenu('导出为官方格式',()=>jwlExportDialog()),'officialExport');
     add('返回',()=>reopen(''),'left');
   }else if(view==='settings'){
     add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');
@@ -1771,7 +1782,7 @@ function showSystemMenu(anchor,view){
     add('关于',fromMenu('关于',()=>showAbout()),'info');
     add('返回',()=>reopen(''),'left');
   }else{
-    add('导入 PUB',()=>$('fileInput').click(),'plus');
+    add('导入 PUB',fromMenu('导入 PUB',()=>$('fileInput').click()),'plus');
     add('备份与恢复',()=>reopen('backup'),'download');
     add('使用说明',fromMenu('使用说明',()=>showHelp()),'help');
     add('设置与诊断',()=>reopen('settings'),'settings');

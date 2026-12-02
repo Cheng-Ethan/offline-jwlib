@@ -150,7 +150,8 @@ async function backupNotes(){
     const data={format:'offline-library-notes-v1',appVersion:APP_VERSION,createdAt:new Date().toISOString(),notes:notes||[],tags:tags||[],highlights:highlights||[]};
     await saveBackupBlob(new Blob([JSON.stringify(data)],{type:'application/json'}),'offline-library-notes-v1.json');
     logDiag('info','导出笔记备份',{notes:(notes||[]).length,tags:(tags||[]).length,highlights:(highlights||[]).length});
-  }catch(err){say('备份失败',err.message||String(err));logDiag('error','导出笔记备份失败',{message:err.message||String(err)})}
+    reopenMenuAfterDialog();
+  }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出笔记备份失败',{message:err.message||String(err)})}
 }
 const RESTORE_DERIVED_SYSTEM_IDS=new Set(['canonicalAnchorsV1','migratedV3','migratedStableIds','categoryIdsV1','lockMeta','lockedNamesSealedV1','vaultMigrationFlag']);
 function snapshotLocalStorage(){
@@ -190,7 +191,7 @@ async function backupLibrary(){
     const sourceBytes=await bookSourceTotalBytes();
     const est=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0)+sourceBytes;
     const sourceMb=Math.round(sourceBytes/1048576);
-    if(est>150*1048576&&!(await askConfirm(t('备份整个图书馆'),`此设备上的资料约 ${Math.round(est/1048576)} MB${sourceMb?`（其中原始包约 ${sourceMb} MB）`:''}，导出完整备份可能较慢或失败。`,'继续')))return;
+    if(est>150*1048576&&!(await askConfirm(t('备份整个图书馆'),`此设备上的资料约 ${Math.round(est/1048576)} MB${sourceMb?`（其中原始包约 ${sourceMb} MB）`:''}，导出完整备份可能较慢或失败。`,'继续'))){reopenMenuAfterDialog();return}
     let done=0,lastPaint=0,bookCount=0,sourceCount=0;
     const paint=(label,force)=>{
       const now=Date.now();
@@ -229,7 +230,8 @@ async function backupLibrary(){
     await saveBackupBlob(new Blob(sink.parts(),{type:'application/json'}),'offline-library-library-v2.json');
     try{$('modal').style.display='none'}catch(e){}
     logDiag('info','导出图书馆备份',{format:'offline-library-library-v2',books:bookCount,sources:sourceCount,notes:(notes||[]).length,tags:(tags||[]).length,highlights:(highlights||[]).length,estimatedBytes:est});
-  }catch(err){say('备份失败',err.message||String(err));logDiag('error','导出图书馆备份失败',{message:err.message||String(err)})}
+    reopenMenuAfterDialog();
+  }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出图书馆备份失败',{message:err.message||String(err)})}
 }
 // Read a v1 library backup one book at a time instead of JSON.parse-ing the
 // whole file. A 300-500 MB backup otherwise needs a full text copy plus the
@@ -318,11 +320,11 @@ function startRestore(mode){restoreMode=mode==='notes'?'notes':'library';try{$('
 $('backupInput').onchange=async e=>{
   let restoreFormat='';
   try{
-    let f=e.target.files[0];if(!f)return;
+    let f=e.target.files[0];if(!f){reopenMenuAfterDialog();return}
     pendingVaultInstall=null;
     if(await isVaultBackup(f)){
       const decrypted=await decryptVaultBackupFile(f);
-      if(!decrypted)return;
+      if(!decrypted){reopenMenuAfterDialog();return}
       f=decrypted;
     }
     const libraryFormats=['offline-library-backup-v1','offline-library-backup-v2','offline-library-backup-v3','offline-library-library-v1','offline-library-library-v2'];
@@ -339,11 +341,12 @@ $('backupInput').onchange=async e=>{
       for(const h of highlights)await saveOne('highlights',h);
       await refreshCanonicalAnchorsAfterRestore();
       await renderBooks();
+      modalReturnToMenu=true;
       say('恢复完成',`恢复笔记 ${notes.length} 条、标签 ${tags.length} 个、划线 ${highlights.length} 条。`);
       logDiag('info','恢复笔记备份',{format:d.format,notes:notes.length,tags:tags.length,highlights:highlights.length});
       return;
     }
-    if(!(await askConfirm(t('恢复整个图书馆'),'恢复整个图书馆会按出版物 ID 覆盖/合并此设备上的记录，并导入笔记、标签、划线、书签和阅读历史。','继续')))return;
+    if(!(await askConfirm(t('恢复整个图书馆'),'恢复整个图书馆会按出版物 ID 覆盖/合并此设备上的记录，并导入笔记、标签、划线、书签和阅读历史。','继续'))){reopenMenuAfterDialog();return}
     await installPendingVault();
     say('正在恢复图书馆','正在读取备份文件…',true);await tick();
     let idMap=new Map(),bookCount=0,readBytes=0,sourceCount=0;
@@ -388,10 +391,12 @@ $('backupInput').onchange=async e=>{
     await loadReaderCache();
     await refreshCanonicalAnchorsAfterRestore();
     await renderBooks();
+    modalReturnToMenu=true;
     say('恢复完成',`恢复/合并出版物 ${bookCount} 本${sourceCount?`（含原始包 ${sourceCount} 个）`:''}、笔记 ${notes.length} 条、标签 ${tags.length} 个、划线 ${highlights.length} 条、书签 ${marks.length} 条、阅读记录 ${history.length} 条；界面设置/语言包/阅读位置已恢复。`);
     logDiag('info','恢复备份',{format:restoreFormat,books:bookCount,sources:sourceCount,notes:notes.length,tags:tags.length,highlights:highlights.length,system:system.length,localStorage:Object.keys(localData||{}).length});
-  }catch(err){say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}finally{e.target.value=''}
+  }catch(err){modalReturnToMenu=true;say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}finally{e.target.value=''}
 };
+$('backupInput').addEventListener('cancel',()=>{try{$('backupInput').value=''}catch(e){};reopenMenuAfterDialog()});
 
 function isMobileWebView(){
   try{
@@ -401,7 +406,12 @@ function isMobileWebView(){
     return Number(navigator.maxTouchPoints||0)>1&&!/Windows|Linux/i.test(ua);
   }catch(e){return false}
 }
-function closeExportPanel(){const p=document.getElementById('exportPanel');if(p)p.remove()}
+function closeExportPanel(restoreMenu){
+  const p=document.getElementById('exportPanel');if(p)p.remove();
+  // Replacing an existing panel or tearing down for lockdown must not reopen
+  // the menu underneath; only a user close/cancel does.
+  if(restoreMenu!==false)reopenMenuAfterDialog();
+}
 async function saveBlobAsFile(blob,name){
   if(typeof window.showSaveFilePicker==='function'){
     try{
@@ -414,7 +424,7 @@ async function saveBlobAsFile(blob,name){
   download(blob,name);return true;
 }
 function showExportPanel(blob,name,book,exact){
-  closeExportPanel();
+  closeExportPanel(false);
   const mobileShare=isMobileWebView();
   const panel=document.createElement('div');panel.id='exportPanel';
   panel.className='vv-overlay';
@@ -458,7 +468,7 @@ function exportBookFileName(book,src,mode){
 async function exportBookJwpub(book,mode='original'){
   try{
     const src=await getBookSource(book.id);
-    if(!src){say(t('导出失败'),t('没有保存原始包。请重新导入原 PUB。'));return}
+    if(!src){modalReturnToMenu=true;say(t('导出失败'),t('没有保存原始包。请重新导入原 PUB。'));return}
     const name=exportBookFileName(book,src,mode);
     if(src.jwpub){
       const exact=src.jwpub instanceof Blob?src.jwpub:new Blob([src.jwpub]);
@@ -483,10 +493,11 @@ async function exportBookJwpub(book,mode='original'){
     const blob=await outer.generateAsync({type:'blob',compression:'DEFLATE'});
     try{$('modal').style.display='none'}catch(e){}
     showExportPanel(blob,name,book,false);
-  }catch(err){say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
+  }catch(err){modalReturnToMenu=true;say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.2.0 · 备份与恢复独立图标/关闭子面板回到原菜单',
   '3.1.0 · 高亮颜色更亮更柔和/记住上次颜色',
   '3.0.0 · 官方笔记导入导出/自动日夜主题',
   '2.9.0 · 设置弹窗统一/关于入口/使用说明分节/隐藏空加密提示',

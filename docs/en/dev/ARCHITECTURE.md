@@ -154,6 +154,7 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 ### 6.1 Reader state and interface
 
 - The header is now back button, a two-line title (publication + current chapter/article) and a three-dot menu; TOC, search, paging, bookmark, notes, language version, pronunciation and font size live in that menu, and the old bottom action bar is gone.
+- Child flows remember the menu level that opened them: `menuReturnState` and `reopenMenuAfterDialog()` restore that level after a confirmation, cancelled file picker, result notice, import dialog, export panel or official-notes panel closes. `showSystemMenu()` / `openExportMenu()` clear the old menu first, so levels never stack. Settings, diagnostics, about, help and backup/restore share this mechanism.
 - `sectionViews` and `sectionPageHistory` are stored in the `readerPanelCache` record of the IndexedDB `system` store, isolated per tab. Startup calls `loadReaderCache()` before rendering and resumes the last tab and paragraph.
 - A link popover title is clickable and calls `openPublicationDocument()` to open the target paragraph; `openDocInBook()` pushes the current article into the current tab's back history.
 - Offline warnings inside a popover use `#modal`, layered above the link popover; dismissing a warning does not trigger the popover's outside-click close.

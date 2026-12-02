@@ -106,7 +106,8 @@ function buildToc(opts={}){
   });
 }
 $('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
-$('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files)};
+$('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files);else reopenMenuAfterDialog()};
+$('fileInput').addEventListener('cancel',()=>{try{$('fileInput').value=''}catch(e){};reopenMenuAfterDialog()});
 let importStagingFiles=[];
 const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
@@ -238,7 +239,7 @@ async function openImportDialog(files){
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }
-function closeImportDialog(){const p=$('importDialog');p.style.display='none';importStagingFiles=[];restorePanelFocus(p)}
+function closeImportDialog(restoreMenu){const p=$('importDialog');p.style.display='none';importStagingFiles=[];restorePanelFocus(p);if(restoreMenu!==false)reopenMenuAfterDialog()}
 $('importDialogClose').onclick=closeImportDialog;
 $('importCancel').onclick=closeImportDialog;
 $('importSelectAll').onclick=()=>{document.querySelectorAll('#importFileList input').forEach(cb=>cb.checked=true)};
@@ -249,8 +250,14 @@ $('importConfirm').onclick=async()=>{
  const overwrite=chosen.filter(x=>x.overwrite);
  if(overwrite.length&&!(await askConfirm(t('导入 PUB'),`将覆盖重新导入 ${overwrite.length} 本已存在的出版物。正文和图片会被替换；笔记、标签、划线、书签和阅读历史会保留。`)))return;
  const overwriteNames=new Set(overwrite.map(x=>x.file.name));
- closeImportDialog();
- await importFiles(chosen.map(x=>x.file),{overwriteNames});
+ // Keep the menu return pending while the import runs; restore it after the
+ // result notice closes instead of leaving a menu floating underneath.
+ closeImportDialog(false);
+ try{
+  await importFiles(chosen.map(x=>x.file),{overwriteNames});
+  const m=$('modal');
+  if(m&&m.style.display==='flex')modalReturnToMenu=true;else reopenMenuAfterDialog();
+ }catch(e){reopenMenuAfterDialog();throw e}
 };
 function readerUpTab(){return readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||'home'))}
 function readerUpSectionSnapshot(tab,extra={}){

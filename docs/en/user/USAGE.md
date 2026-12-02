@@ -10,6 +10,8 @@
 4. In the confirmation dialog you can tick files individually, use Select all, or Select all new; ticking an already imported file overwrites and re-parses it.
 5. Open material from the Bible / Publications / Daily Text / Meetings sections.
 
+After opening the selection dialog from **More → Import PUB**, cancelling or closing it returns to the More menu instead of dismissing the menu too.
+
 Import happens entirely locally: ZIP read (with repair for a missing central directory) → manifest → SQLite → decryption → document/asset extraction → saved on device. Large imports show per-book progress; a single failing document is isolated and only a high failure rate aborts the run.
 
 ## 2. The five sections
@@ -89,6 +91,8 @@ Enable it in **More → Settings & diagnostics → Reading & storage settings �
 
 In **More → Backup & restore**:
 
+After opening any item, closing a confirmation, cancelling the file picker or dismissing a result returns to the same Backup & restore menu so you can pick another action; only **Back** goes up to the More menu.
+
 - **Backup library** → `offline-library-library-v2.json`: all publications, assets, notes, tags, highlights, bookmarks, history, categories, UI settings, language packs and reading positions. Books with an original package include the original JWPUB too, so the backup can approach twice the library size.
 - **Backup notes** → `offline-library-notes-v1.json`: notes, tags and highlights only.
 - **Export as official format** → writes this app's notes, tags, highlights and bookmarks into a `.jwlibrary` backup exported by the official app, ready to restore there. See below.
@@ -133,7 +137,7 @@ On a publication card or in the reader top-right menu choose **Re-import**, then
 2. New imports then keep a complete copy of the original file inside the app; the external `.jwpub` file can be deleted after import.
 3. On a publication card or in the reader top-right menu choose **Share → Export / share original JWPUB…** and pick **original filename** or **readable name**. The exported file is byte-for-byte identical to the imported JWPUB.
 
-On mobile the system share sheet opens first. If the official app is not listed, choose **Save to Files**, then share/open it to the official app from the Files app. Desktop browsers save to Downloads.
+On mobile the system share sheet opens first. If the official app is not listed, choose **Save to Files**, then share/open it to the official app from the Files app. Desktop browsers save to Downloads. Closing the share/save panel or cancelling the system share sheet returns to the share menu instead of dismissing it.
 
 Books imported before this feature lack the package; the share menu asks for one re-import. The original file can be deleted again afterwards. The package uses extra space and is included in full backups, so a backup can approach twice the library size.
 

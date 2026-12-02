@@ -2,7 +2,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.1.0';
+const APP_VERSION='3.2.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -395,6 +395,15 @@ const UI_ICONS={
   help:'<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2-2.5 3.7"/><path d="M12 17.2h.01"/>',
   download:'<path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 18.5h15"/>',
   upload:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 18.5h15"/>',
+  // Backup & restore: a single note sheet or a shelf of books plus an arrow
+  // showing whether data leaves this device (backup) or comes back (restore).
+  notesBackup:'<path d="M4 4h7l3.5 3.5V15H4z"/><path d="M11 4v3.5h3.5"/><path d="M6.6 9.5h5.3M6.6 12h3.2"/><path d="M18.5 12.5v8M16 18l2.5 2.5L21 18"/>',
+  notesRestore:'<path d="M4 4h7l3.5 3.5V15H4z"/><path d="M11 4v3.5h3.5"/><path d="M6.6 9.5h5.3M6.6 12h3.2"/><path d="M18.5 20.5v-8M16 15l2.5-2.5L21 15"/>',
+  libraryBackup:'<path d="M3.5 8h3v9.5h-3zM7.4 5h3v12.5h-3zM11.3 9.5h3V17.5h-3z"/><path d="M18.5 10v10M16 17.5l2.5 2.5 2.5-2.5"/>',
+  libraryRestore:'<path d="M3.5 8h3v9.5h-3zM7.4 5h3v12.5h-3zM11.3 9.5h3V17.5h-3z"/><path d="M18.5 20v-10M16 12.5l2.5-2.5L21 12.5"/>',
+  // Official exchange uses the backup archive motif instead of a single sheet.
+  officialImport:'<path d="M4 11h16v9H4z"/><path d="M3 7.5h18v3.5H3z"/><path d="M12 2v4.5M9.5 4 12 6.5 14.5 4"/><path d="M8 14.5h8M8 17h5"/>',
+  officialExport:'<path d="M4 11h16v9H4z"/><path d="M3 7.5h18v3.5H3z"/><path d="M12 6.5V2M9.5 4.5 12 2l2.5 2.5"/><path d="M8 14.5h8M8 17h5"/>',
   share:'<circle cx="18" cy="5" r="2.4"/><circle cx="6" cy="12" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>',
   info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.6"/><path d="M12 7.6h.01"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M18 6l-1.4 1.4M7.4 16.6 6 18"/>',
