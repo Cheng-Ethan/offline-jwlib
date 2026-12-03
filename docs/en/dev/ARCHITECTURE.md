@@ -23,7 +23,10 @@ src/index.template.html
 
 | File | Responsibility |
 |---|---|
-| `00-core-db.js` | Global state, version constants, UI basics (focus/modals/scroll lock/pinyin), IndexedDB open and user-data access, book persistence/migration |
+| `00-core-db.js` | Global state, version constants, modal/scroll-lock basics, book persistence and migration |
+| `00-pinyin.js` | Pinyin display capability detection and DOM rewriting |
+| `00-db.js` | IndexedDB open/reconnect, transactions, user-data access and book-ID normalisation |
+| `00-ui.js` | Focus handling, viewport fitting, confirm/choice dialogs and reading scroll restore |
 | `00-i18n.js` | Interface language tables, UI icons, `t()`/label localisation and language-pack registration |
 | `00-crypto.js` | Pure crypto layer: base64, XOR, AES-CBC, SHA-256, zlib inflate, `decryptContent*` |
 | `00-html.js` | HTML sanitising (`cleanHtml`), asset lookup and CSS URL rewriting, `safeText`, byte/ID helpers |
@@ -67,7 +70,7 @@ src/index.template.html
 | `05-backup-restore.js` | Backup/restore, streaming JSON and Base64 writers, ID remapping, encrypted backup path |
 | `05-backup-startup.js` | Startup, About dialog, app-lock screens (startup closure; must run last) |
 
-These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 42 (the last one), after `06-theme.js` (35) and `07-jwlibrary.js` (40); the filename prefix is only a label and does not decide execution order. The `00-*`, `01-*`, `02-*`, `03-*`, `04-*`, `05-*` and `07-*` splits only move adjacent code or same-purpose functions into separate files, preserving the old order or keeping calls safe (`00-*` runs core → language → crypto → sanitising → lock → Bible → source → diagnostics → daily; `01-*` runs archive → parse; `03-*` runs core → panels → layout → image → document → highlights → search → toolbar → links → previews → selection → references; `04-*` runs Bible TOC → import dialog → reader up → navigation; `07-*` runs archive → mapping → import → export → flow); runtime behaviour is unchanged.
+These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 45 (the last one), after `06-theme.js` (38) and `07-jwlibrary.js` (43); the filename prefix is only a label and does not decide execution order. The `00-*`, `01-*`, `02-*`, `03-*`, `04-*`, `05-*` and `07-*` splits only move adjacent code or same-purpose functions into separate files, preserving the old order or keeping calls safe (`00-*` runs core → pinyin → database → UI → language → crypto → sanitising → lock → Bible → source → diagnostics → daily; `01-*` runs archive → parse; `03-*` runs core → panels → layout → image → document → highlights → search → toolbar → links → previews → selection → references; `04-*` runs Bible TOC → import dialog → reader up → navigation; `07-*` runs archive → mapping → import → export → flow); runtime behaviour is unchanged.
 
 Split conventions:
 
