@@ -12632,21 +12632,7 @@ function jwlEnsureLocation(db,loc,columns,cache){
   return id||null;
 }
 
-// Official .jwlibrary notes compatibility.
-//
-// Two directions:
-//   import: read manifest.json + userData.db from an official backup, map
-//           Location/Note/UserMark/BlockRange/Tag onto our notes/highlights,
-//           and only add or update rows whose GUID we already know.
-//   export: open a complete backup supplied by the user as the base, overlay
-//           our notes/tags/highlights/bookmarks, and write every unchanged ZIP
-//           member back byte-for-byte. The base is never rebuilt from DDL and
-//           no official row is deleted in the normal export path.
-//
-// The database is handled by the already-vendored sql.js. ZIP members are
-// copied from the central directory in compressed form so a base with media
-// does not have to be decompressed and recompressed in memory.
-// ---- app <-> official mapping --------------------------------------------
+// Mapping between app books/notes and official Location/Note/UserMark rows.
 // The official database stores a language-independent key symbol: periodicals use the
 // root letters (w, g, mwb), everything else uses the unique English symbol
 // (nwtsty, lfb, es25). The app's own `symbol` is localised, so never send it
@@ -12752,6 +12738,8 @@ async function jwlRangeQuote(match,range){
   return {quote:tokens.quote,startOffset:tokens.startOffset,endOffset:tokens.endOffset};
 }
 
+// Reading an official .jwlibrary package and importing its notes, tags and
+// highlights without touching unrelated rows.
 // Read the whole archive into plain rows. No app data is touched here.
 async function jwlReadPackage(file,onProgress){
   if(onProgress)onProgress('正在读取官方备份…');
@@ -13062,6 +13050,9 @@ async function jwlImportFile(file,onProgress,commit){
   try{logDiag('info',commit?'导入官方笔记':'预览官方笔记',report)}catch(e){}
   return report;
 }
+
+// Export onto an official backup base: resolve locations, ensure note rows and
+// write the updated userData.db back into the archive.
 function firstRangeBlockType(ranges){return ranges&&ranges[0]?ranges[0].BlockType:0}
 
 // ---- export ---------------------------------------------------------------
@@ -13329,6 +13320,22 @@ async function jwlExportToBase(file,opts,onProgress){
     return {blob,report,manifest};
   }finally{try{db.close()}catch(e){}}
 }
+
+// Official .jwlibrary notes compatibility.
+//
+// Two directions:
+//   import: read manifest.json + userData.db from an official backup, map
+//           Location/Note/UserMark/BlockRange/Tag onto our notes/highlights,
+//           and only add or update rows whose GUID we already know.
+//   export: open a complete backup supplied by the user as the base, overlay
+//           our notes/tags/highlights/bookmarks, and write every unchanged ZIP
+//           member back byte-for-byte. The base is never rebuilt from DDL and
+//           no official row is deleted in the normal export path.
+//
+// The database is handled by the already-vendored sql.js. ZIP members are
+// copied from the central directory in compressed form so a base with media
+// does not have to be decompressed and recompressed in memory.
+// ---- app <-> official mapping --------------------------------------------
 
 // ---- UI -------------------------------------------------------------------
 function jwlPickedFile(accept){

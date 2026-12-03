@@ -37,7 +37,13 @@ const context = vm.createContext({
   loadBook: async () => null,
 });
 vm.runInContext(
-  read('src/modules/07-jwlibrary-archive.js') + '\n' + read('src/modules/07-jwlibrary.js'),
+  [
+    '07-jwlibrary-archive.js',
+    '07-jwlibrary-mapping.js',
+    '07-jwlibrary-import.js',
+    '07-jwlibrary-export.js',
+    '07-jwlibrary.js',
+  ].map(file => read(`src/modules/${file}`)).join('\n'),
   context,
   { filename: '07-jwlibrary.js' },
 );

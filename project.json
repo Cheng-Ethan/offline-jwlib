@@ -192,18 +192,33 @@
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary.js",
+      "file": "07-jwlibrary-mapping.js",
       "order": 37,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-restore.js",
+      "file": "07-jwlibrary-import.js",
       "order": 38,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "07-jwlibrary-export.js",
       "order": 39,
+      "requiresApi": 1
+    },
+    {
+      "file": "07-jwlibrary.js",
+      "order": 40,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-restore.js",
+      "order": 41,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 42,
       "requiresApi": 1
     }
   ],
