@@ -9855,8 +9855,7 @@ function versesFromChapterHtml(html){
   return out;
 }
 
-// Selection toolbar, highlight outline, context action bars and the note
-// editor used by the reader.
+// Selection toolbar, highlight outline and context action bars.
 function highlightLineRects(id){
   const spans=[...document.querySelectorAll('.hl[data-hl-id="'+CSS.escape(String(id))+'"]')];
   const rects=[];
@@ -10072,6 +10071,8 @@ async function createHighlightFromRange(range,color){
   try{window.getSelection().removeAllRanges()}catch(e){}
   return h;
 }
+
+// Annotation editor: open/save/delete, dirty tracking and the notes panel.
 async function openAnnotationEditor(highlight,note,draft,extra){
   studyState.tags=await allTags();
   if(!note)note={id:noteIdForNew(),title:String(highlight.quote||'').slice(0,40)||'笔记',text:'',tagIds:[],bookId:highlight.bookId,docId:highlight.docId,seriesKey:highlight.seriesKey||'',mepsDocId:highlight.mepsDocId||'',pid:highlight.pid||'',highlightId:highlight.id,createdAt:Date.now(),updatedAt:Date.now()};
