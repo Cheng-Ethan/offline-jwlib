@@ -242,63 +242,73 @@
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-archive.js",
+      "file": "07-jwlibrary-text.js",
       "order": 47,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-mapping.js",
+      "file": "07-jwlibrary-zip.js",
       "order": 48,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-import.js",
+      "file": "07-jwlibrary-sqlite.js",
       "order": 49,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-export.js",
+      "file": "07-jwlibrary-mapping.js",
       "order": 50,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary.js",
+      "file": "07-jwlibrary-import.js",
       "order": 51,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-io.js",
+      "file": "07-jwlibrary-export.js",
       "order": 52,
       "requiresApi": 1
     },
     {
-      "file": "05-backup.js",
+      "file": "07-jwlibrary.js",
       "order": 53,
       "requiresApi": 1
     },
     {
-      "file": "05-restore.js",
+      "file": "05-backup-io.js",
       "order": 54,
       "requiresApi": 1
     },
     {
-      "file": "05-export.js",
+      "file": "05-backup.js",
       "order": 55,
       "requiresApi": 1
     },
     {
-      "file": "05-about.js",
+      "file": "05-restore.js",
       "order": 56,
       "requiresApi": 1
     },
     {
-      "file": "05-lock-ui.js",
+      "file": "05-export.js",
       "order": 57,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "05-about.js",
       "order": 58,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-lock-ui.js",
+      "order": 59,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 60,
       "requiresApi": 1
     }
   ],

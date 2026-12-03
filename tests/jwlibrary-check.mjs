@@ -36,14 +36,13 @@ const context = vm.createContext({
   findDocsByMeps: async () => [],
   loadBook: async () => null,
 });
+const manifest = JSON.parse(read('project.json'));
+const officialModules = [...manifest.modules]
+  .sort((a, b) => Number(a.order) - Number(b.order))
+  .map(m => m.file)
+  .filter(file => file.startsWith('07-jwlibrary'));
 vm.runInContext(
-  [
-    '07-jwlibrary-archive.js',
-    '07-jwlibrary-mapping.js',
-    '07-jwlibrary-import.js',
-    '07-jwlibrary-export.js',
-    '07-jwlibrary.js',
-  ].map(file => read(`src/modules/${file}`)).join('\n'),
+  officialModules.map(file => read(`src/modules/${file}`)).join('\n'),
   context,
   { filename: '07-jwlibrary.js' },
 );
@@ -109,7 +108,6 @@ const bibleCtx = { books: [bible], docByMeps: new Map(), bookFull: new Map() };
 const verseLoc = await sync.jwlResolveLocation({ KeySymbol: 'nwtsty', MepsLanguage: 279, BookNumber: 20, ChapterNumber: 27, Type: 0 }, bibleCtx);
 check('Bible chapter resolves to the synthetic chapter doc', verseLoc.doc && verseLoc.doc.id === 'bible-20-27', JSON.stringify(verseLoc.doc));
 
-const manifest = JSON.parse(read('project.json'));
 const modules = [...manifest.modules].sort((a, b) => Number(a.order) - Number(b.order)).map(m => m.file);
 check('official module is before boot module', modules.indexOf('07-jwlibrary.js') >= 0 && modules.indexOf('07-jwlibrary.js') < modules.indexOf('05-backup-startup.js'));
 check('theme module is inside boot closure', modules.indexOf('06-theme.js') >= 0 && modules.indexOf('06-theme.js') < modules.indexOf('05-backup-startup.js'));

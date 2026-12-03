@@ -12242,6 +12242,8 @@ try {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyTheme(); });
 window.addEventListener('pageshow', () => applyTheme());
 
+// Text, date, locale and location-key helpers for official backups, plus the
+// shared size/colour constants.
 // ZIP central-directory copying and the small sql.js helpers used by official
 // .jwlibrary import/export.
 
@@ -12382,6 +12384,7 @@ function jwlLocationKey(loc){
   return [l.KeySymbol,l.IssueTagNumber,l.MepsLanguage??'',l.DocumentId??'',l.Track??'',l.BookNumber??'',l.ChapterNumber??'',l.Type,l.Specialty,l.Edition].join('\u001f');
 }
 
+// ZIP container helpers: central-directory copy, CRC table and member reads.
 // ---- ZIP container --------------------------------------------------------
 const JWL_CRC_TABLE=(()=>{
   const table=new Uint32Array(256);
@@ -12543,6 +12546,7 @@ function jwlBuildArchive(archive,manifest,dbBytes){
   return new Blob(parts,{type:'application/zip'});
 }
 
+// Small sql.js helpers: open a database, run statements and upsert locations.
 // ---- SQLite helpers -------------------------------------------------------
 async function jwlOpenDb(dbBytes,writable){
   if(!window.initSqlJs)throw new Error('SQLite 组件未能加载，请重新打开完整的单文件 HTML。');
