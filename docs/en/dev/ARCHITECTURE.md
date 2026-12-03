@@ -32,7 +32,8 @@ src/index.template.html
 | `00-source.js` | Original JWPUB storage, on-demand source SQLite reads, `strip*` cleanup and source state |
 | `00-diagnostics.js` | Event log, timings, long-task observer and `buildDiagnostics()` |
 | `00-daily.js` | Daily-text date keys, labels and series detection |
-| `01-importer-security.js` | ZIP magic checks, damaged-ZIP repair, JWPUB/SQLite parsing, document decoding and import tolerance |
+| `01-importer-archive.js` | JWPUB size limits, ZIP magic checks, damaged-ZIP repair and archive identity reads |
+| `01-importer-security.js` | JWPUB/SQLite parsing, document decoding and import tolerance |
 | `02-publication-catalog.js` | Category rules, cards/covers, custom categories, per-book actions and export/share menus |
 | `02-navigation.js` | Section switching, return positions, UI/content language menus, Bible book/chapter helpers |
 | `02-settings.js` | Reading & storage settings, diagnostics panel, Escape handling for settings dialogs |
@@ -41,7 +42,8 @@ src/index.template.html
 | `02-study.js` | Personal study: notes, tags, playlists, reading history, note editor |
 | `02-shell.js` | Small shell bindings shared by reader and personal study |
 | `02-help-menu.js` | Help, the top-right More menu, publication delete and reading history |
-| `03-reader-core.js` | Opening publications, reading positions and back stack, media mapping, link popovers, footnote/concordance markers, reader heading |
+| `03-reader-core.js` | Opening publications, reading positions and back stack, language switching, section view restore |
+| `03-reader-panels.js` | Link popovers, footnote/concordance markers, media mapping and reader heading |
 | `03-publication-layout.js` | Publication `du-*` layout classes and scoped `<style>` |
 | `03-image-viewer.js` | Full-screen image viewer (zoom/pan/rotate) |
 | `03-reader-doc.js` | `showDoc()` article rendering, Bible chapter reading and `jwpub://b/` link parsing |
@@ -52,14 +54,17 @@ src/index.template.html
 | `03-reader-previews.js` | Link previews: local Bible ranges, publication extracts and language hint |
 | `03-reader-selection.js` | Tap-to-verse/paragraph hit testing, region geometry and small action bars |
 | `03-reader-references.js` | Block info, Bible reference lists, verse/paragraph actions and index extracts |
-| `04-navigation-history.js` | Import dialog, navigation, back stack, sidebar, page turning, event wiring, language-pack input |
+| `04-bible-toc.js` | Bible table of contents: book/chapter numbers, names and TOC rendering |
+| `04-import-dialog.js` | Import dialog: file staging, overwrite selection and import button |
+| `04-reader-up.js` | Reader up stack: section snapshots, TOC levels and exit-to-section |
+| `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
 | `07-jwlibrary-archive.js` | ZIP central-directory copying for official backups, streaming member access and small sql.js helpers |
 | `07-jwlibrary.js` | official `.jwlibrary` note import, overlay export onto an official base, ZIP/manifest/`userData.db` validation |
 | `05-backup-restore.js` | Backup/restore, streaming JSON and Base64 writers, ID remapping, encrypted backup path |
 | `05-backup-startup.js` | Startup, About dialog, app-lock screens (startup closure; must run last) |
 
-These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 34 (the last one), after `06-theme.js` (30) and `07-jwlibrary.js` (32); the filename prefix is only a label and does not decide execution order. The `00-*`, `02-*`, `03-*`, `05-*` and `07-*` splits only move adjacent code or same-purpose functions into separate files, preserving the old order or keeping calls safe (`00-*` runs core → language → crypto → sanitising → lock → Bible → source → diagnostics → daily; `03-*` runs core → layout → image → document → highlights → search → toolbar → links → previews → selection → references); runtime behaviour is unchanged.
+These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 39 (the last one), after `06-theme.js` (35) and `07-jwlibrary.js` (37); the filename prefix is only a label and does not decide execution order. The `00-*`, `01-*`, `02-*`, `03-*`, `04-*`, `05-*` and `07-*` splits only move adjacent code or same-purpose functions into separate files, preserving the old order or keeping calls safe (`00-*` runs core → language → crypto → sanitising → lock → Bible → source → diagnostics → daily; `01-*` runs archive → parse; `03-*` runs core → panels → layout → image → document → highlights → search → toolbar → links → previews → selection → references; `04-*` runs Bible TOC → import dialog → reader up → navigation); runtime behaviour is unchanged.
 
 Split conventions:
 

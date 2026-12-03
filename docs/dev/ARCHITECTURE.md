@@ -32,7 +32,8 @@ src/index.template.html
 | `00-source.js` | 原始 JWPUB 存储、按需源数据库读取、`strip*` 清理与原始包状态 |
 | `00-diagnostics.js` | 事件日志、计时、长任务观察与 `buildDiagnostics()` |
 | `00-daily.js` | 每日经文的日期键、日期标签与系列识别 |
-| `01-importer-security.js` | ZIP 魔数校验、损坏 ZIP 重建、JWPUB/SQLite 解析、文档解码与导入容错 |
+| `01-importer-archive.js` | JWPUB 体积上限、ZIP 魔数校验、损坏 ZIP 重建、归档身份读取 |
+| `01-importer-security.js` | JWPUB/SQLite 解析、文档解码与导入容错 |
 | `02-publication-catalog.js` | 分类规则、卡片/封面、自定义分类、书动作与导出/分享菜单 |
 | `02-navigation.js` | 栏目切换、返回位置、界面语言与内容语言菜单、圣经书卷/章节辅助 |
 | `02-settings.js` | 阅读与存储设置、系统诊断面板、设置类弹窗的 Escape 处理 |
@@ -41,7 +42,8 @@ src/index.template.html
 | `02-study.js` | 个人研读：笔记、标签、播放列表、阅读历史、笔记编辑器 |
 | `02-shell.js` | 阅读器/个人研读共用的小型外壳事件绑定 |
 | `02-help-menu.js` | 使用说明、右上角“更多”菜单、删除出版物与阅读历史 |
-| `03-reader-core.js` | 打开出版物、阅读位置与返回栈、媒体映射、链接浮窗、脚注/串珠标记、阅读器题头 |
+| `03-reader-core.js` | 打开出版物、阅读位置与返回栈、语言切换、章节视图恢复 |
+| `03-reader-panels.js` | 链接浮窗、脚注/串珠标记、媒体映射与阅读器题头 |
 | `03-publication-layout.js` | 出版物 `du-*` 版式类与作用域化 `<style>` |
 | `03-image-viewer.js` | 全屏图片查看器（缩放/拖动/旋转） |
 | `03-reader-doc.js` | `showDoc()` 正文渲染、圣经章节读取与 `jwpub://b/` 链接解析 |
@@ -52,14 +54,17 @@ src/index.template.html
 | `03-reader-previews.js` | 链接预览：本地经文范围、出版物摘录与语言提示 |
 | `03-reader-selection.js` | 点击命中经文/段落、区域几何与小型操作栏 |
 | `03-reader-references.js` | 块信息、经文引用列表、经文/段落动作与索引摘录 |
-| `04-navigation-history.js` | 导入对话框、导航、返回栈、侧栏、翻页、事件绑定、语言包输入 |
+| `04-bible-toc.js` | 圣经目录：书卷/章节编号、名称与目录渲染 |
+| `04-import-dialog.js` | 导入对话框：文件暂存、覆盖勾选与导入按钮 |
+| `04-reader-up.js` | 阅读器返回栈：栏目快照、目录层级与退出到栏目 |
+| `04-navigation-history.js` | 侧栏、翻页/滑动、字号、书签与阅读器工具菜单 |
 | `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
 | `07-jwlibrary-archive.js` | 官方备份的 ZIP 中央目录复制、流式成员读写与 sql.js 小工具 |
 | `07-jwlibrary.js` |官方`.jwlibrary` 笔记导入、以官方备份为底稿的叠加导出、ZIP/manifest/`userData.db` 校验 |
 | `05-backup-restore.js` | 备份/恢复、流式 JSON 与 Base64 写入、ID 重映射、加密备份路径 |
 | `05-backup-startup.js` | 启动流程、关于信息、应用锁界面（启动闭包，必须最后执行） |
 
-这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。`05-backup-startup.js` 的结尾关闭外层 IIFE，所以它的 `order` 是 34（最后一个），排在 `06-theme.js`（30）和 `07-jwlibrary.js`（32）之后；文件名前缀只用于辨认，不决定执行顺序。`00-*`、`02-*`、`03-*`、`05-*`、`07-*` 的拆分只是把相邻代码段或同一职责的函数移到独立文件，`project.json` 中的先后顺序与原文件一致或保持调用安全（`00-*` 按“核心 → 语言 → 加密 → 清洗 → 锁 → 圣经 → 原始包 → 诊断 → 每日经文”，`03-*` 按“核心 → 版式 → 图片 → 文档 → 高亮 → 搜索 → 工具条 → 链接 → 预览 → 选区 → 引用”排列），运行时行为不变。
+这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。`05-backup-startup.js` 的结尾关闭外层 IIFE，所以它的 `order` 是 39（最后一个），排在 `06-theme.js`（35）和 `07-jwlibrary.js`（37）之后；文件名前缀只用于辨认，不决定执行顺序。`00-*`、`01-*`、`02-*`、`03-*`、`04-*`、`05-*`、`07-*` 的拆分只是把相邻代码段或同一职责的函数移到独立文件，`project.json` 中的先后顺序与原文件一致或保持调用安全（`00-*` 按“核心 → 语言 → 加密 → 清洗 → 锁 → 圣经 → 原始包 → 诊断 → 每日经文”，`01-*` 按“归档 → 解析”，`03-*` 按“核心 → 面板 → 版式 → 图片 → 文档 → 高亮 → 搜索 → 工具条 → 链接 → 预览 → 选区 → 引用”，`04-*` 按“圣经目录 → 导入对话框 → 返回栈 → 导航”排列），运行时行为不变。
 
 拆分约定：
 

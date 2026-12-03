@@ -1,5 +1,14 @@
 // Publication classification, library cards, covers and per-book actions.
 
+const CATEGORY_META={
+  bible:{icon:'book',desc:'圣经译本和参考圣经'},books:{icon:'books',desc:'完整书籍和学习书籍'},
+  magazines:{icon:'magazine',desc:'守望台、警醒！及其他期刊'},
+  'magazines.watchtower':{icon:'magazine',desc:'守望台'},'magazines.watchtower.study':{icon:'magazine',desc:'守望台研读版'},'magazines.watchtower.public':{icon:'magazine',desc:'守望台公众版'},'magazines.awake':{icon:'magazine',desc:'警醒！'},'magazines.other':{icon:'magazine',desc:'其他杂志'},
+  brochures:{icon:'file',desc:'册子、小册子和单张'},'brochures.tracts':{icon:'file',desc:'单张和邀请函'},'brochures.booklets':{icon:'file',desc:'册子'},
+  meetings:{icon:'calendar',desc:'聚会工作手册和节目'},reference:{icon:'search',desc:'研究指南、索引及工具书'},daily:{icon:'sun',desc:'每日经文出版物'},songs:{icon:'music',desc:'诗歌和歌曲资料'},
+  other:{icon:'folder',desc:'其他出版物'},uncategorized:{icon:'help',desc:'尚未归类的出版物'}
+};
+
 function flattenMeta(v){if(v==null)return '';if(Array.isArray(v))return v.map(flattenMeta).join(' ');if(typeof v==='object')return Object.values(v).map(flattenMeta).join(' ');return String(v)}
 function categoryPathFromLeaf(leaf){
   const id=String(leaf||'uncategorized');

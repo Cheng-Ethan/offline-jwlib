@@ -5147,6 +5147,8 @@ function normalizeDailyBook(book){
   return book;
 }
 
+// JWPUB size limits, ZIP magic checks, damaged-archive rebuild and identity
+// reads shared by the importer.
 const JWPUB_MAX_BYTES=380*1024*1024;
 const JWPUB_MAX_INNER_FILES=8000;
 const JWPUB_MAX_DOC_BYTES=48*1024*1024;
@@ -5293,6 +5295,7 @@ async function readJwpubManifestIdentity(file){
     };
   }catch(e){return null}
 }
+
 async function parseJwpub(file,onProgress,opts){
   const captureSource=!!(opts&&opts.captureSource);
   if(!window.JSZip)throw new Error('内置 PUB 压缩包组件未能加载，请重新打开完整的单文件 HTML。');
@@ -5825,6 +5828,9 @@ async function parseJwpub(file,onProgress,opts){
   }
   return result;
 }
+
+// Publication classification, library cards, covers and per-book actions.
+
 const CATEGORY_META={
   bible:{icon:'book',desc:'圣经译本和参考圣经'},books:{icon:'books',desc:'完整书籍和学习书籍'},
   magazines:{icon:'magazine',desc:'守望台、警醒！及其他期刊'},
@@ -5833,8 +5839,6 @@ const CATEGORY_META={
   meetings:{icon:'calendar',desc:'聚会工作手册和节目'},reference:{icon:'search',desc:'研究指南、索引及工具书'},daily:{icon:'sun',desc:'每日经文出版物'},songs:{icon:'music',desc:'诗歌和歌曲资料'},
   other:{icon:'folder',desc:'其他出版物'},uncategorized:{icon:'help',desc:'尚未归类的出版物'}
 };
-
-// Publication classification, library cards, covers and per-book actions.
 
 function flattenMeta(v){if(v==null)return '';if(Array.isArray(v))return v.map(flattenMeta).join(' ');if(typeof v==='object')return Object.values(v).map(flattenMeta).join(' ');return String(v)}
 function categoryPathFromLeaf(leaf){
@@ -7979,6 +7983,9 @@ async function switchReaderLanguage(sibling){
   closeReaderLangMenu();
   readerUpRestoring=true;try{await openDocInBook(full,target.id,pid||'',readerReturnSection)}finally{readerUpRestoring=false}
 }
+
+// Reader panels: section view restore, link popovers, footnote/concordance
+// markers and the reader heading.
 async function restoreSectionViewCore(tab){
   const epoch=tabEpoch;
   const saved=sectionViews[tab];if(!saved||!saved.bookId||!saved.docId)return false;
@@ -11411,6 +11418,7 @@ async function doVerseAction(act){
   }
 }
 
+// Bible table of contents: book/chapter numbers, labels and TOC rendering.
 let bibleTocBook=0;
 function bibleTocBookNumbers(){
   if(!currentBook)return [];
@@ -11518,6 +11526,8 @@ function buildToc(opts={}){
     if(desktop){const copy=el.cloneNode(true);copy.onclick=el.onclick;desktop.appendChild(copy)}
   });
 }
+
+// Import dialog: file staging, overwrite selection and the import button.
 $('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
 $('fileInput').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';if(files.length)await openImportDialog(files);else reopenMenuAfterDialog()};
 $('fileInput').addEventListener('cancel',()=>{try{$('fileInput').value=''}catch(e){};reopenMenuAfterDialog()});
@@ -11672,6 +11682,8 @@ $('importConfirm').onclick=async()=>{
   if(m&&m.style.display==='flex')modalReturnToMenu=true;else reopenMenuAfterDialog();
  }catch(e){reopenMenuAfterDialog();throw e}
 };
+
+// Reader up-button stack: section snapshots, TOC levels and exit-to-section.
 function readerUpTab(){return readerSessionTab||readerOriginSection||primarySection||(bibleMode?'bible':(readerNavSection||'home'))}
 function readerUpSectionSnapshot(tab,extra={}){
   const target=tab||'home';
@@ -11796,6 +11808,7 @@ $('backBtn').onclick=async()=>{
    setPrimaryNav(ret,{skipRestore:true,forceRender:true});return;
  }
  renderBooks();
+
 };
 let sidebarCollapsed=false,tocHidden=false;
 try{sidebarCollapsed=localStorage.getItem('offlineLibrarySidebarCollapsed')==='1'}catch(e){}
