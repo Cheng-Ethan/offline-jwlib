@@ -11,7 +11,7 @@ src/index.template.html
   ├── src/styles.css
   ├── src/categories.json  → window.__CATEGORY_CONFIG__
   ├── src/vendor/{jszip,pako,sql-wasm}.js
-  └── src/modules/00..05  ──拼接──▶ 单个 <script> IIFE
+  └── src/modules/00..07  ──拼接──▶ 单个 <script> IIFE
                                       │
                                       ▼
                       offline_library.html（单文件产物）
@@ -23,21 +23,50 @@ src/index.template.html
 
 | 文件 | 主要职责 |
 |---|---|
-| `00-core-db.js` | 全局状态、版本常量、i18n、诊断 API、加密解密、HTML 清洗、IndexedDB 打开与书籍持久化/迁移 |
+| `00-core-db.js` | 全局状态、版本常量、UI 基础（焦点/弹窗/滚动锁/拼音）、IndexedDB 打开与用户数据读写、书籍持久化/迁移 |
+| `00-i18n.js` | 界面语言表、UI 图标、`t()`/标签本地化与语言包注册 |
+| `00-crypto.js` | 纯函数加密层：base64、XOR、AES-CBC、SHA-256、zlib 解压、`decryptContent*` |
+| `00-html.js` | HTML 清洗（`cleanHtml`）、资源查找与 CSS URL 重写、`safeText`、字节/ID 小工具 |
+| `00-vault.js` | 应用锁：PBKDF2、DEK 包裹/解包、用户记录封存、明文到加密的一次性迁移、明文审计 |
+| `00-bible.js` | 圣经按章缓存：章节资产、8 章内存缓存、拆分/自动重建、原始包章节回退 |
+| `00-source.js` | 原始 JWPUB 存储、按需源数据库读取、`strip*` 清理与原始包状态 |
+| `00-diagnostics.js` | 事件日志、计时、长任务观察与 `buildDiagnostics()` |
+| `00-daily.js` | 每日经文的日期键、日期标签与系列识别 |
 | `01-importer-security.js` | ZIP 魔数校验、损坏 ZIP 重建、JWPUB/SQLite 解析、文档解码与导入容错 |
-| `02-publication-catalog.js` | 分类规则、卡片渲染、栏目首页、自定义分类、笔记编辑器 |
+| `02-publication-catalog.js` | 分类规则、卡片/封面、自定义分类、书动作与导出/分享菜单 |
+| `02-navigation.js` | 栏目切换、返回位置、界面语言与内容语言菜单、圣经书卷/章节辅助 |
+| `02-settings.js` | 阅读与存储设置、系统诊断面板、设置类弹窗的 Escape 处理 |
+| `02-home.js` | 首页、多媒体图书馆、圣经首页、书卷/章节列表与栏目渲染 |
+| `02-meetings.js` | 聚会工作手册周次、守望台研读文章 |
+| `02-study.js` | 个人研读：笔记、标签、播放列表、阅读历史、笔记编辑器 |
+| `02-shell.js` | 阅读器/个人研读共用的小型外壳事件绑定 |
+| `02-help-menu.js` | 使用说明、右上角“更多”菜单、删除出版物与阅读历史 |
 | `03-reader-core.js` | 打开出版物、阅读位置与返回栈、媒体映射、链接浮窗、脚注/串珠标记、阅读器题头 |
 | `03-publication-layout.js` | 出版物 `du-*` 版式类与作用域化 `<style>` |
 | `03-image-viewer.js` | 全屏图片查看器（缩放/拖动/旋转） |
 | `03-reader-doc.js` | `showDoc()` 正文渲染、圣经章节读取与 `jwpub://b/` 链接解析 |
-| `03-reader-annotations.js` | 高亮、笔记、回答框、阅读器搜索、选中工具栏 |
-| `03-reader-links.js` | 出版物/经文/研究注释链接路由、预览、挖掘宝石、经文工具栏与事件绑定 |
+| `03-reader-annotations.js` | 高亮与笔记的渲染/应用、跨语言笔记、页边标记 |
+| `03-reader-search.js` | 阅读器搜索：最近搜索、范围/筛选、出版物与圣经检索、结果列表 |
+| `03-reader-toolbar.js` | 选区工具条、上下文操作栏、高亮轮廓、笔记编辑器与回答框 |
+| `03-reader-links.js` | 出版物/经文/研究注释链接路由与事件绑定 |
+| `03-reader-previews.js` | 链接预览：本地经文范围、出版物摘录与语言提示 |
+| `03-reader-selection.js` | 点击命中经文/段落、区域几何与小型操作栏 |
+| `03-reader-references.js` | 块信息、经文引用列表、经文/段落动作与索引摘录 |
 | `04-navigation-history.js` | 导入对话框、导航、返回栈、侧栏、翻页、事件绑定、语言包输入 |
 | `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
+| `07-jwlibrary-archive.js` | 官方备份的 ZIP 中央目录复制、流式成员读写与 sql.js 小工具 |
 | `07-jwlibrary.js` |官方`.jwlibrary` 笔记导入、以官方备份为底稿的叠加导出、ZIP/manifest/`userData.db` 校验 |
-| `05-backup-startup.js` | 备份/恢复、Blob 打包、启动流程、关于信息（启动闭包，必须最后执行） |
+| `05-backup-restore.js` | 备份/恢复、流式 JSON 与 Base64 写入、ID 重映射、加密备份路径 |
+| `05-backup-startup.js` | 启动流程、关于信息、应用锁界面（启动闭包，必须最后执行） |
 
-这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。`05-backup-startup.js` 的结尾关闭外层 IIFE，所以它的 `order` 是 12，排在 `06-theme.js`（10）和 `07-jwlibrary.js`（11）之后；文件名前缀只用于辨认，不决定执行顺序。阅读器的拆分只是把相邻代码段移到独立文件，**拼接顺序与原文件完全一致**，运行时行为不变。
+这些文件**不是 ES Module**。它们被顺序拼进同一个 `<script>`，共享顶层变量与函数（见 `00-core-db.js` 开头的全局状态与结尾处 `05-backup-startup.js` 的启动 IIFE）。因此模块顺序由 `project.json` 的 `modules.order` 决定，不能随意调整。`05-backup-startup.js` 的结尾关闭外层 IIFE，所以它的 `order` 是 34（最后一个），排在 `06-theme.js`（30）和 `07-jwlibrary.js`（32）之后；文件名前缀只用于辨认，不决定执行顺序。`00-*`、`02-*`、`03-*`、`05-*`、`07-*` 的拆分只是把相邻代码段或同一职责的函数移到独立文件，`project.json` 中的先后顺序与原文件一致或保持调用安全（`00-*` 按“核心 → 语言 → 加密 → 清洗 → 锁 → 圣经 → 原始包 → 诊断 → 每日经文”，`03-*` 按“核心 → 版式 → 图片 → 文档 → 高亮 → 搜索 → 工具条 → 链接 → 预览 → 选区 → 引用”排列），运行时行为不变。
+
+拆分约定：
+
+- 新文件只放函数声明；共享状态仍留在 `00-core-db.js`，避免出现第二份 `currentBook`、`idb`、`vaultKey` 或缓存实例。
+- 纯函数模块（`00-crypto.js`、`00-html.js`）不得读写 DOM 或 IndexedDB。
+- 依赖数据库的模块通过 `tx`/`reqP` 访问存储，不自行打开数据库。
+- 新增模块后必须同步 `project.json` 的 `modules.order`，并跑 `node build.mjs`、`npm test` 和经文链接/导入/锁定手工验证。
 
 ### 缓存
 
@@ -47,6 +76,7 @@ src/index.template.html
 | `sourceDocCache`（`ContentCache`） | 已解密的章节/文章 HTML | 2Q：首次进试用区，第二次进保护区；按字节淘汰，手机 32MB / 桌面 64MB |
 | `bookLoadCache` | 整本出版物（含圣经的辅助索引） | 按字节预算；非圣经大书在 source-first 下只保留元数据壳，正文按篇从原始包取；精简后的圣经辅助数据只读一次 |
 | `sourceDbCache` | 原始 SQLite | 最多 1 个；打开新包前先关闭旧包 |
+| `bibleChapterMemCache` / `bibleTextCache` | 已解密的圣经章节 HTML 和单节经文 | 各最多 8 章/项；点击同一章或同一节不会重复解密；锁定或重新加载时清空 |
 
 正文缓存只存已解密 HTML，不写 IndexedDB；锁定或页面关闭时清空。诊断的 `cache` 字段给出命中、未命中、淘汰和占用。
 
@@ -165,7 +195,7 @@ applyI18n()
 - 阅读器搜索范围由 `readerSearchScope` 控制：`publication` / `selected` / `all`。多媒体图书馆的类别、语言和收藏是独立的搜索过滤条件（`readerSearchFilterCategory` / `readerSearchFilterLang` / `readerSearchFilterFavorite`），由 `searchScopeMetas()` 统一应用并排序；`renderReaderSearchHits()` 按 `groupKey` 分组，每组默认显示 5 条，其余折叠。没有关键词时，`renderReaderSearchFilteredBooks()` 直接列出过滤后的出版物。所选出版物 ID 保存在 `localStorage` 的 `offlineLibrarySearchSelectedBooks`。
 - 正文版式：官方JWPUB 只带类名、不带样式表，`applyPublicationDesignClasses()` 在渲染时按实际出现的 `du-*` 类生成一次间距/字号/颜色/边框/宽度/浮动规则并缓存；`src/styles.css` 再补充附栏、末尾问答、研读问题、缩进、诗歌、脚注组和折叠条目；答案输入框统一为全宽、一行高，并由 `setupAnswerFields()` 在输入时按内容增高；`sortBibleRefItems()` 和 `xrefNumberHtml()` 为经文信息面板中的参考经文排序并编号。出版物自带的 `<style>` 由 `applyPublicationStyles()` 用 `@scope` 限制在所属文章/面板内；不支持 `@scope` 的旧内核会放弃这段自定义样式，而不是让它影响整个应用。
 
-`cleanHtml()`（`00-core-db.js`）是正文进入 DOM 前的主要清洗器：
+`cleanHtml()`（`00-html.js`）是正文进入 DOM 前的主要清洗器：
 
 - 移除 `script`、`iframe`、`object`、`embed`、`base`、`meta[http-equiv]`、远程 `<link>` 与远程图片；
 - 把 `video` / `audio` 换成离线提示；

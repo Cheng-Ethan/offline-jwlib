@@ -36,7 +36,11 @@ const context = vm.createContext({
   findDocsByMeps: async () => [],
   loadBook: async () => null,
 });
-vm.runInContext(read('src/modules/07-jwlibrary.js'), context, { filename: '07-jwlibrary.js' });
+vm.runInContext(
+  read('src/modules/07-jwlibrary-archive.js') + '\n' + read('src/modules/07-jwlibrary.js'),
+  context,
+  { filename: '07-jwlibrary.js' },
+);
 const sync = window.__offlineLibrarySync;
 check('sync helpers exposed', !!sync);
 check('uuid format', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(sync.jwlUuidBytes(new Uint8Array(16))));

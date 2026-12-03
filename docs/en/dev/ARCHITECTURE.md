@@ -11,7 +11,7 @@ src/index.template.html
   ├── src/styles.css
   ├── src/categories.json  → window.__CATEGORY_CONFIG__
   ├── src/vendor/{jszip,pako,sql-wasm}.js
-  └── src/modules/00..05  ──concat──▶ one <script> IIFE
+  └── src/modules/00..07  ──concat──▶ one <script> IIFE
                                       │
                                       ▼
                       offline_library.html (single-file artifact)
@@ -23,21 +23,50 @@ src/index.template.html
 
 | File | Responsibility |
 |---|---|
-| `00-core-db.js` | Global state, version constants, i18n, diagnostics, crypto, HTML sanitising, IndexedDB open, book persistence/migration |
+| `00-core-db.js` | Global state, version constants, UI basics (focus/modals/scroll lock/pinyin), IndexedDB open and user-data access, book persistence/migration |
+| `00-i18n.js` | Interface language tables, UI icons, `t()`/label localisation and language-pack registration |
+| `00-crypto.js` | Pure crypto layer: base64, XOR, AES-CBC, SHA-256, zlib inflate, `decryptContent*` |
+| `00-html.js` | HTML sanitising (`cleanHtml`), asset lookup and CSS URL rewriting, `safeText`, byte/ID helpers |
+| `00-vault.js` | App lock: PBKDF2, DEK wrapping/unwrapping, user-record sealing, one-time plaintext migration, plaintext audit |
+| `00-bible.js` | Per-chapter Bible cache: chapter assets, 8-chapter memory cache, split/repair migration, source fallback |
+| `00-source.js` | Original JWPUB storage, on-demand source SQLite reads, `strip*` cleanup and source state |
+| `00-diagnostics.js` | Event log, timings, long-task observer and `buildDiagnostics()` |
+| `00-daily.js` | Daily-text date keys, labels and series detection |
 | `01-importer-security.js` | ZIP magic checks, damaged-ZIP repair, JWPUB/SQLite parsing, document decoding and import tolerance |
-| `02-publication-catalog.js` | Category rules, cards, section home pages, custom categories, note editor |
+| `02-publication-catalog.js` | Category rules, cards/covers, custom categories, per-book actions and export/share menus |
+| `02-navigation.js` | Section switching, return positions, UI/content language menus, Bible book/chapter helpers |
+| `02-settings.js` | Reading & storage settings, diagnostics panel, Escape handling for settings dialogs |
+| `02-home.js` | Home, media library, Bible home, book/chapter lists and section rendering |
+| `02-meetings.js` | Meeting workbook weeks and Watchtower study articles |
+| `02-study.js` | Personal study: notes, tags, playlists, reading history, note editor |
+| `02-shell.js` | Small shell bindings shared by reader and personal study |
+| `02-help-menu.js` | Help, the top-right More menu, publication delete and reading history |
 | `03-reader-core.js` | Opening publications, reading positions and back stack, media mapping, link popovers, footnote/concordance markers, reader heading |
 | `03-publication-layout.js` | Publication `du-*` layout classes and scoped `<style>` |
 | `03-image-viewer.js` | Full-screen image viewer (zoom/pan/rotate) |
 | `03-reader-doc.js` | `showDoc()` article rendering, Bible chapter reading and `jwpub://b/` link parsing |
-| `03-reader-annotations.js` | Highlights, notes, answer fields, reader search, selection toolbar |
-| `03-reader-links.js` | Publication/verse/commentary link routing, previews, Dig for gems, verse toolbar and event wiring |
+| `03-reader-annotations.js` | Highlight and note rendering/application, cross-language notes, gutter markers |
+| `03-reader-search.js` | Reader search: recent queries, scope/filters, publication and Bible search, result list |
+| `03-reader-toolbar.js` | Selection toolbar, context action bars, highlight outline, note editor and answer fields |
+| `03-reader-links.js` | Publication/verse/commentary link routing and event wiring |
+| `03-reader-previews.js` | Link previews: local Bible ranges, publication extracts and language hint |
+| `03-reader-selection.js` | Tap-to-verse/paragraph hit testing, region geometry and small action bars |
+| `03-reader-references.js` | Block info, Bible reference lists, verse/paragraph actions and index extracts |
 | `04-navigation-history.js` | Import dialog, navigation, back stack, sidebar, page turning, event wiring, language-pack input |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
+| `07-jwlibrary-archive.js` | ZIP central-directory copying for official backups, streaming member access and small sql.js helpers |
 | `07-jwlibrary.js` | official `.jwlibrary` note import, overlay export onto an official base, ZIP/manifest/`userData.db` validation |
-| `05-backup-startup.js` | Backup/restore, Blob packing, startup, About dialog (startup closure; must run last) |
+| `05-backup-restore.js` | Backup/restore, streaming JSON and Base64 writers, ID remapping, encrypted backup path |
+| `05-backup-startup.js` | Startup, About dialog, app-lock screens (startup closure; must run last) |
 
-These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 12, after `06-theme.js` (10) and `07-jwlibrary.js` (11); the filename prefix is only a label and does not decide execution order. The reader split only moves adjacent code into separate files; the concatenation order is identical to the old file, so runtime behaviour is unchanged.
+These files are **not ES modules**. They are concatenated into one `<script>` and share top-level variables and functions (global state at the start of `00-core-db.js`; startup IIFE at the end of `05-backup-startup.js`). The order comes from `project.json` → `modules.order` and must not be changed casually. `05-backup-startup.js` closes the outer IIFE, so its `order` is 34 (the last one), after `06-theme.js` (30) and `07-jwlibrary.js` (32); the filename prefix is only a label and does not decide execution order. The `00-*`, `02-*`, `03-*`, `05-*` and `07-*` splits only move adjacent code or same-purpose functions into separate files, preserving the old order or keeping calls safe (`00-*` runs core → language → crypto → sanitising → lock → Bible → source → diagnostics → daily; `03-*` runs core → layout → image → document → highlights → search → toolbar → links → previews → selection → references); runtime behaviour is unchanged.
+
+Split conventions:
+
+- New files contain function declarations only; shared state stays in `00-core-db.js` so there is never a second `currentBook`, `idb`, `vaultKey` or cache instance.
+- Pure modules (`00-crypto.js`, `00-html.js`) must not touch the DOM or IndexedDB.
+- Modules that need storage go through `tx`/`reqP` and never open their own database.
+- After adding a module, update `project.json` → `modules.order` and run `node build.mjs`, `npm test`, plus manual checks for scripture links, import and app lock.
 
 ### Caches
 
@@ -47,6 +76,7 @@ These files are **not ES modules**. They are concatenated into one `<script>` an
 | `sourceDocCache` (`ContentCache`) | Decoded chapter/article HTML | 2Q: first read goes to probation, second to protected; byte-budgeted, 32MB on phones / 64MB on desktop |
 | `bookLoadCache` | Whole publications (including a Bible's aux index) | Byte-budgeted; under source-first a large non-Bible book keeps only its metadata shell and reads one body at a time; a stripped Bible aux is read once |
 | `sourceDbCache` | Original SQLite | At most one; the old package is closed before a new one opens |
+| `bibleChapterMemCache` / `bibleTextCache` | Decrypted chapter HTML and single verses | Up to 8 chapters/items each; the same chapter or verse is not decrypted twice; cleared on lock or reload |
 
 The body cache holds decoded HTML only, never writes to IndexedDB, and is cleared on lock or page close. Diagnostics exposes hits, misses, evictions and bytes under `cache`.
 
@@ -162,7 +192,7 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 - Reader search scope is controlled by `readerSearchScope`: `publication` / `selected` / `all`. In the Media Library, category, language and favourites are separate search filters (`readerSearchFilterCategory` / `readerSearchFilterLang` / `readerSearchFilterFavorite`) applied and sorted by `searchScopeMetas()`. `renderReaderSearchHits()` groups by `groupKey`, shows five hits per group and collapses the rest; with no keyword, `renderReaderSearchFilteredBooks()` lists the filtered publications directly. Selected publication IDs live in `localStorage` under `offlineLibrarySearchSelectedBooks`.
 - Publication layout: official JWPUBs carry class names but no stylesheet. `applyPublicationDesignClasses()` generates one spacing/font/colour/border/width/float rule per `du-*` class actually used and caches it for the session, while `src/styles.css` supplies boxes, the end-of-article review box, study questions, indents, songs, footnote groups and collapsible entries. Answer fields share one full-width, one-line-high box and `setupAnswerFields()` grows them to fit the text; `sortBibleRefItems()` and `xrefNumberHtml()` order and number the references in the verse-information panel. A publication's own `<style>` is passed through `applyPublicationStyles()` and wrapped in `@scope`, so it reaches only its own article/panel; older engines without `@scope` drop that custom CSS instead of letting it restyle the whole app.
 
-`cleanHtml()` (`00-core-db.js`) sanitises article HTML before insertion:
+`cleanHtml()` (`00-html.js`) sanitises article HTML before insertion:
 
 - removes `script`, `iframe`, `object`, `embed`, `base`, `meta[http-equiv]`, remote `<link>` and remote images;
 - replaces `video` / `audio` with an offline notice;
