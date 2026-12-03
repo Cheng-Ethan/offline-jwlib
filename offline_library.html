@@ -7203,8 +7203,7 @@ async function renderMeetings(books){
   if(others.length){const rest=sectionPanel(t('其他聚会资料'),`${t('共')} ${others.length} ${t('份')}`);appendBookGrid(rest,others)}
 }
 
-// Personal study: notes, tags, playlists, history and the note editor.
-
+// Personal study: note list, tags and reading history.
 const HISTORY_PANEL_LIMIT=100;
 async function showHistoryPanel(){
   const all=await allBooks();const ids=new Set(all.map(b=>b.id));
@@ -7376,6 +7375,8 @@ function editorTagPicker(container,selectedIds,onChange){
   form.onsubmit=async e=>{e.preventDefault();const tag=await createStudyTag(input.value);input.value='';if(tag){selectedIds.add(tag.id);editorTagPicker(container,selectedIds,onChange);onChange([...selectedIds])}};
   form.append(input,add,dl);container.appendChild(form);
 }
+
+// Note editor: dock, snapshot/undo, draft persistence and open/close.
 function noteEditorTitle(note){return String((note&&note.title)||'').trim()||t('无标题笔记')}
 function noteEditorSnapshot(state){return {title:state.titleEl?state.titleEl.value:'',text:state.textEl?state.textEl.value:'',tags:[...(state.selected||[])]}}
 function showNoteDock(note){
@@ -7470,6 +7471,8 @@ function openNoteEditor(note){
   // position would push the tag footer underneath the fixed bottom navigation.
   try{window.scrollTo(0,0)}catch(e){}
 }
+
+// Personal study: playlists and the study pane.
 function renderStudyPlaylists(playlists){
   if(!playlists||!playlists.length)return null;
   const wrap=document.createElement('div');wrap.className='playlist-list';
