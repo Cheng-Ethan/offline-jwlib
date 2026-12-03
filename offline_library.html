@@ -5853,8 +5853,7 @@ async function parseJwpub(file,onProgress,opts){
   return result;
 }
 
-// Publication classification, library cards, covers and per-book actions.
-
+// Publication classification, category paths and the category manager.
 const CATEGORY_META={
   bible:{icon:'book',desc:'圣经译本和参考圣经'},books:{icon:'books',desc:'完整书籍和学习书籍'},
   magazines:{icon:'magazine',desc:'守望台、警醒！及其他期刊'},
@@ -6024,6 +6023,8 @@ async function showCategoryManager(anchor){
   const rect=anchor.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(rect.right-240,window.innerWidth-260))+'px';menu.style.top=Math.max(8,Math.min(rect.bottom+6,window.innerHeight-320))+'px';
   document.body.appendChild(menu);clampToViewport(menu);
 }
+
+// Library cards, covers and per-book action/share/export menus.
 let bookMenuOpenedAt=0,langMenuOpenedAt=0;
 function closeBookActions(){const m=document.getElementById('bookActionMenu');if(m)m.remove()}
 function positionBookMenu(menu,anchor){

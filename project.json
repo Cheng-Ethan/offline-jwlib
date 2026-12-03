@@ -112,213 +112,218 @@
       "requiresApi": 1
     },
     {
-      "file": "02-navigation.js",
+      "file": "02-book-actions.js",
       "order": 21,
       "requiresApi": 1
     },
     {
-      "file": "02-settings.js",
+      "file": "02-navigation.js",
       "order": 22,
       "requiresApi": 1
     },
     {
-      "file": "02-home.js",
+      "file": "02-settings.js",
       "order": 23,
       "requiresApi": 1
     },
     {
-      "file": "02-meetings.js",
+      "file": "02-home.js",
       "order": 24,
       "requiresApi": 1
     },
     {
-      "file": "02-study.js",
+      "file": "02-meetings.js",
       "order": 25,
       "requiresApi": 1
     },
     {
-      "file": "02-shell.js",
+      "file": "02-study.js",
       "order": 26,
       "requiresApi": 1
     },
     {
-      "file": "02-help-menu.js",
+      "file": "02-shell.js",
       "order": 27,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-core.js",
+      "file": "02-help-menu.js",
       "order": 28,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-panels.js",
+      "file": "03-reader-core.js",
       "order": 29,
       "requiresApi": 1
     },
     {
-      "file": "03-publication-layout.js",
+      "file": "03-reader-panels.js",
       "order": 30,
       "requiresApi": 1
     },
     {
-      "file": "03-image-viewer.js",
+      "file": "03-publication-layout.js",
       "order": 31,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-doc.js",
+      "file": "03-image-viewer.js",
       "order": 32,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-annotations.js",
+      "file": "03-reader-doc.js",
       "order": 33,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-search.js",
+      "file": "03-reader-annotations.js",
       "order": 34,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-search-index.js",
+      "file": "03-reader-search.js",
       "order": 35,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-toolbar.js",
+      "file": "03-reader-search-index.js",
       "order": 36,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-link-target.js",
+      "file": "03-reader-toolbar.js",
       "order": 37,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-link-route.js",
+      "file": "03-reader-link-target.js",
       "order": 38,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-links.js",
+      "file": "03-reader-link-route.js",
       "order": 39,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-previews.js",
+      "file": "03-reader-links.js",
       "order": 40,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-selection.js",
+      "file": "03-reader-previews.js",
       "order": 41,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-references.js",
+      "file": "03-reader-selection.js",
       "order": 42,
       "requiresApi": 1
     },
     {
-      "file": "03-reader-dig.js",
+      "file": "03-reader-references.js",
       "order": 43,
       "requiresApi": 1
     },
     {
-      "file": "04-bible-toc.js",
+      "file": "03-reader-dig.js",
       "order": 44,
       "requiresApi": 1
     },
     {
-      "file": "04-import-dialog.js",
+      "file": "04-bible-toc.js",
       "order": 45,
       "requiresApi": 1
     },
     {
-      "file": "04-reader-up.js",
+      "file": "04-import-dialog.js",
       "order": 46,
       "requiresApi": 1
     },
     {
-      "file": "04-navigation-history.js",
+      "file": "04-reader-up.js",
       "order": 47,
       "requiresApi": 1
     },
     {
-      "file": "06-theme.js",
+      "file": "04-navigation-history.js",
       "order": 48,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-text.js",
+      "file": "06-theme.js",
       "order": 49,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-zip.js",
+      "file": "07-jwlibrary-text.js",
       "order": 50,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-sqlite.js",
+      "file": "07-jwlibrary-zip.js",
       "order": 51,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-mapping.js",
+      "file": "07-jwlibrary-sqlite.js",
       "order": 52,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-import.js",
+      "file": "07-jwlibrary-mapping.js",
       "order": 53,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary-export.js",
+      "file": "07-jwlibrary-import.js",
       "order": 54,
       "requiresApi": 1
     },
     {
-      "file": "07-jwlibrary.js",
+      "file": "07-jwlibrary-export.js",
       "order": 55,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-io.js",
+      "file": "07-jwlibrary.js",
       "order": 56,
       "requiresApi": 1
     },
     {
-      "file": "05-backup.js",
+      "file": "05-backup-io.js",
       "order": 57,
       "requiresApi": 1
     },
     {
-      "file": "05-restore.js",
+      "file": "05-backup.js",
       "order": 58,
       "requiresApi": 1
     },
     {
-      "file": "05-export.js",
+      "file": "05-restore.js",
       "order": 59,
       "requiresApi": 1
     },
     {
-      "file": "05-about.js",
+      "file": "05-export.js",
       "order": 60,
       "requiresApi": 1
     },
     {
-      "file": "05-lock-ui.js",
+      "file": "05-about.js",
       "order": 61,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "05-lock-ui.js",
       "order": 62,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 63,
       "requiresApi": 1
     }
   ],
