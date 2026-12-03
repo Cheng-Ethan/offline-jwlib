@@ -11071,8 +11071,7 @@ function plainTextFromHtml(html){
   }catch(e){return stripHtmlText(html)}
 }
 
-// Cross-reference panels: block info, Bible reference lists, verse/paragraph
-// actions and the index ("挖掘宝石") extract viewer.
+// Cross-reference panels: block info, Bible reference lists and verse actions.
 function bibleBookNumForNode(el){
   try{
     const v=el&&el.closest?el.closest('.v'):null;
@@ -11304,6 +11303,8 @@ async function showBibleVerseRefs(el){
     const box=body.querySelector('[data-verse-ref="'+fill.idx+'"]');if(box){box.innerHTML=out||`<p class="xref-empty">${t('没有找到相关经文。')}</p>`;applyPinyinDom(box)}
   }
 }
+
+// Index ("挖掘宝石") extract lookup and the verse/paragraph dig viewer.
 function digRefFromLabel(label){
   const m=/jwpub:\/\/b\/[^/]+\/(\d+):(\d+):(\d+)/i.exec(String(label||''));
   return m?`${Number(m[1])}:${Number(m[2])}:${Number(m[3])}`:'';
