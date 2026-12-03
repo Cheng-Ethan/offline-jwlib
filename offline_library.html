@@ -4393,6 +4393,7 @@ function scheduleBibleSplit(){
   return bibleSplitPromise;
 }
 
+// Read Bible chapter/range HTML directly from a stored original package.
 async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);
   let verses=[],stmt=null;
