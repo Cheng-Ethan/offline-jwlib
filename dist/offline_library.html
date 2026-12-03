@@ -8016,7 +8016,7 @@ async function switchReaderLanguage(sibling){
   readerUpRestoring=true;try{await openDocInBook(full,target.id,pid||'',readerReturnSection)}finally{readerUpRestoring=false}
 }
 
-// Reader panels: section view restore, link popovers, footnote/concordance
+// Restore the per-section view state and per-document asset URLs.
 // markers and the reader heading.
 async function restoreSectionViewCore(tab){
   const epoch=tabEpoch;
@@ -8084,6 +8084,8 @@ async function docAssetMap(book,html){
   for(const base of Object.keys(counts))if(counts[base]>1)delete map['$base:'+base];
   return map;
 }
+
+// Link popovers/side panel: open, close, title, position and snapshots.
 function linkPanelDocked(){return window.innerWidth>=1100}
 let linkPopovers=[];
 function topLinkPopover(){return linkPopovers[linkPopovers.length-1]||null}
@@ -8251,6 +8253,8 @@ function findAnchorTarget(anchor){
   }
   return el;
 }
+
+// Footnote/concordance markers, footnote bodies and the reader heading.
 function readerKind(book){const p=categoryPath(book);if(book?.bibleData||book?.hasBible||p[0]==='bible')return 'bible';if(p[0]==='magazines')return 'magazine';if(p[0]==='meetings')return 'meeting';if(p[0]==='daily')return 'daily';if(p[0]==='brochures')return 'brochure';if(p[0]==='books')return 'book';return 'general'}
 function markerTextNode(el){
   const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
