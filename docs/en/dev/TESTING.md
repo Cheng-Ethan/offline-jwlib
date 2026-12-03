@@ -4,9 +4,10 @@
 
 ## 1. Current state
 
-`npm test` runs three Node checks:
+`npm test` runs four Node checks:
 
 - `tests/build-check.mjs`: version, module concatenation, template placeholders and main/`dist` hash equality;
+- `tests/module-check.mjs`: sequential module order, opening/closing IIFE, duplicate top-level names and empty modules;
 - `tests/theme-check.mjs`: theme defaults, solar approximation, polar day/night, automatic-mode cache;
 - `tests/jwlibrary-check.mjs`: stable GUIDs, word-index/character-offset conversion, location keys, colour mapping and module order.
 

@@ -1,7 +1,5 @@
-// Startup, About, app lock screens and the final boot sequence. This file
-// closes the shared IIFE, so it must stay last in project.json.
-function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
-
+// Startup and final boot. This file closes the shared IIFE, so it must stay
+// last in project.json.
 let appBooted=false;
 
 function bootNavigationInfo(){

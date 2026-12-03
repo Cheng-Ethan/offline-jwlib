@@ -4,9 +4,10 @@
 
 ## 1. 当前状态
 
-`npm test` 依次运行三个 Node 检查：
+`npm test` 依次运行四个 Node 检查：
 
 - `tests/build-check.mjs`：版本号、模块拼接、模板占位符、主产物与 `dist/` 哈希一致；
+- `tests/module-check.mjs`：模块顺序连续、首尾 IIFE、跨模块顶层重名与空文件检查；
 - `tests/theme-check.mjs`：主题默认值、日出日落近似、极昼/极夜、自动模式缓存；
 - `tests/jwlibrary-check.mjs`：稳定 GUID、词序号/字符偏移换算、位置自然键、颜色映射、模块顺序。
 

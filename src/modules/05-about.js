@@ -1,6 +1,4 @@
 // Shared download helper, update notes and the About dialog.
-// Startup, About, app lock screens and the final boot sequence. This file
-// closes the shared IIFE, so it must stay last in project.json.
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
   '3.2.0 · 备份与恢复独立图标/关闭子面板回到原菜单',
