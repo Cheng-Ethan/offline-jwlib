@@ -2126,7 +2126,7 @@ async function deleteTagCascade(id){
   });
 }
 
-// Book metadata, split document/asset storage, loading and deletion.
+// Book metadata, split document/asset storage and persistence.
 // ---- split storage (v3) ----------------------------------------------------
 // The v2 design kept every decrypted document, every media Blob, the raw
 // SQLite file and the Bible verse blobs in a single `books` record. That made
@@ -2312,6 +2312,8 @@ async function persistBook(book){
   return meta;
 }
 async function saveBook(b){if(Array.isArray(b.docs)||Array.isArray(b.assets))return persistBook(b);return saveBookMeta({...b})}
+
+// Load a publication, its Bible index, aux data and documents.
 async function loadBook(id,opts={}){
   const cacheKey=String(id);
   if(!opts.assets){
@@ -2444,6 +2446,7 @@ async function getBookDoc(bookId,docId){
   return null;
 }
 
+// Book metadata touch, orphan cleanup, deletion and generation purge.
 async function touchedBookMeta(book,patch){
   if(!book||book.id===undefined)return;
   const meta=await getBookMeta(book.id);
