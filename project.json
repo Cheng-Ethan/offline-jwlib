@@ -287,8 +287,18 @@
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "05-about.js",
       "order": 56,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-lock-ui.js",
+      "order": 57,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 58,
       "requiresApi": 1
     }
   ],

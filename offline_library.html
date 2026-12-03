@@ -14030,6 +14030,7 @@ async function exportBookJwpub(book,mode='original'){
   }catch(err){modalReturnToMenu=true;say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
 }
 
+// Shared download helper, update notes and the About dialog.
 // Startup, About, app lock screens and the final boot sequence. This file
 // closes the shared IIFE, so it must stay last in project.json.
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
@@ -14075,7 +14076,9 @@ async function showAbout(){
     modalReturnToMenu=true;say(t('关于'),lines.join('\n'));
   }catch(e){modalReturnToMenu=true;say(t('关于'),e.message||String(e))}
 }
-let appBooted=false;
+
+// App-lock screens and settings: keypad, unlock, plaintext audit, enable and
+// change password panels.
 function focusLockPassword(){
   const pw=$('lockPassword');
   if(!pw||pw.hidden)return;
@@ -14401,6 +14404,13 @@ async function showLockSettings(){
     };
   });
 }
+
+// Startup, About, app lock screens and the final boot sequence. This file
+// closes the shared IIFE, so it must stay last in project.json.
+function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
+
+let appBooted=false;
+
 function bootNavigationInfo(){
   try{
     const nav=(typeof performance!=='undefined'&&performance.getEntriesByType)?performance.getEntriesByType('navigation')[0]:null;
