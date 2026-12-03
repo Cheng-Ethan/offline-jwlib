@@ -4446,6 +4446,8 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   return html;
 }
 
+// Original JWPUB storage: open the source database, save/count/delete
+// packages and remember per-book source flags.
 // Original JWPUB storage and the on-demand source read path.
 // Also owns the "strip bodies after import" helpers used by the lock mode.
 function keepSourceEnabled(){try{if(lockEnabled())return true;const v=localStorage.getItem('offlineLibraryKeepSource');return v===null?true:v==='1'}catch(e){return true}}
@@ -4601,6 +4603,8 @@ async function bookSourceTotalBytes(){
   try{const metas=await allBooks();return metas.reduce((n,m)=>n+(m.hasSource?Number(m.sourceSize||0):0),0)}catch(e){return 0}
 }
 
+// On-demand reads from a stored JWPUB: document HTML, extracts, dated text,
+// commentary and assets, with the chapter/asset caches.
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
 const sourceDbCache=new Map(),sourceAssetCache=new Map();
@@ -4663,22 +4667,6 @@ async function ensureDocHtml(book,doc){
   }
   try{const html=await sourceDocHtml(book.id,doc.id);if(html){doc.html=html;return html}}catch(e){}
   return '';
-}
-
-async function stripBookDocHtml(bookId){
-  const meta=await getBookMeta(bookId);if(!meta)return 0;
-  let recs=[];try{recs=await reqP(tx('bookDocs').index('byBook').getAll(bookId))}catch(e){return 0}
-  const t=idb.transaction('bookDocs','readwrite'),store=t.objectStore('bookDocs');
-  let changed=0;
-  for(const rec of recs){
-    if(rec.bibleChapter||!rec.html)continue;
-    const {key,bookId:_b,gen,...doc}=rec;
-    store.put({key,bookId:_b,gen,...doc,html:''});
-    changed++;
-  }
-  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理正文事务被中止'))});
-  bookLoadCache.delete(String(bookId));
-  return changed;
 }
 
 function sourcePubMeta(db){
@@ -4847,6 +4835,74 @@ async function sourceCommentaryHtml(bookId,commentary){
   return html;
 }
 
+function closeSourceDbs(){
+  for(const e of sourceDbCache.values()){try{e.db.close()}catch(err){}}
+  sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
+}
+
+async function extractsFromDb(db,ki){
+  const extractRows=rows(db,'Extract'),deRows=rows(db,'DocumentExtract');
+  const join=new Map();
+  for(const de of deRows){const id=String(pick(de,['ExtractId','Id'],''));if(!join.has(id))join.set(id,[]);join.get(id).push(de)}
+  const out=[];
+  for(const er of extractRows){
+    const id=String(pick(er,['ExtractId','Id'],''));
+    const blob=bytes(pick(er,['Content','Html','HTML','Data'],null));
+    let html='';
+    if(blob){try{html=(await decryptContentAny(blob,ki)).html}catch(e){continue}}
+    if(!html)continue;
+    const related=join.get(id)||[null];
+    for(const de of related){
+      const meta={...(er||{}),...(de||{})};
+      const rawLink=String(pick(meta,['Link','Href','URL'],pick(er,['Link','Href','URL'],''))||'').trim();
+      const refDocId=Number(pick(meta,['RefMepsDocumentId','RefDocID','ReferencedDocumentId'],pick(er,['RefMepsDocumentId','RefDocID'],0))||0);
+      const refSymbol=String(pick(meta,['RefSymbol','PublicationSymbol'],pick(er,['RefSymbol'],''))||'').trim();
+      const refBegin=Number(pick(meta,['RefBeginParagraphOrdinal','RefBegin','BeginParagraph','FirstParagraph'],pick(er,['RefBeginParagraphOrdinal','RefBegin'],0))||0);
+      const refEnd=Number(pick(meta,['RefEndParagraphOrdinal','RefEnd','EndParagraph','LastParagraph'],pick(er,['RefEndParagraphOrdinal','RefEnd'],refBegin))||refBegin);
+      const refPublicationId=Number(pick(meta,['RefPublicationId'],pick(er,['RefPublicationId'],0))||0);
+      let link=rawLink;
+      if(/^p\//i.test(link))link='jwpub://'+link; else if(/^\/p\//i.test(link))link='jwpub:/'+link;
+      const caption=String(pick(meta,['Caption','CaptionRich','Title','Label'],pick(er,['Caption','CaptionRich','Title','Label'],''))||'');
+      const captionText=caption.replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim();
+      out.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,html,caption,captionText,refDocId,refSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated:String(pick(meta,['RefUndated'],pick(er,['RefUndated'],''))||''),refIssue:Number(pick(meta,['RefIssue'],pick(er,['RefIssue'],0))||0),beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','ParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});
+    }
+  }
+  return out;
+}
+
+async function enrichLegacyExtracts(book){
+  if(!book||!book.rawDatabase)return book;
+  try{
+    const ki=await keyIv(book);
+    SQL=SQL||await initSqlJs();
+    const raw=bytes(book.rawDatabase)||book.rawDatabase;
+    const db=new SQL.Database(raw);
+    try{
+      const extracts=await extractsFromDb(db,ki);
+      if(extracts.length)return {...book,extracts};
+    }finally{try{db.close()}catch(e){}}
+  }catch(e){logDiag('warn','补全旧版相关文章失败',{id:book.id,message:e&&e.message||String(e)})}
+  return book;
+}
+
+// Strip helpers: remove parsed bodies and assets once the original package is
+// the source of truth (used by app lock and storage cleanup).
+async function stripBookDocHtml(bookId){
+  const meta=await getBookMeta(bookId);if(!meta)return 0;
+  let recs=[];try{recs=await reqP(tx('bookDocs').index('byBook').getAll(bookId))}catch(e){return 0}
+  const t=idb.transaction('bookDocs','readwrite'),store=t.objectStore('bookDocs');
+  let changed=0;
+  for(const rec of recs){
+    if(rec.bibleChapter||!rec.html)continue;
+    const {key,bookId:_b,gen,...doc}=rec;
+    store.put({key,bookId:_b,gen,...doc,html:''});
+    changed++;
+  }
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理正文事务被中止'))});
+  bookLoadCache.delete(String(bookId));
+  return changed;
+}
+
 async function stripBookAuxHtml(bookId){
   const aux=await reqP(tx('bookAux').get(bookId));if(!aux)return 0;
   let changed=0;
@@ -4916,56 +4972,6 @@ async function stripAllSourceBooks(){
   }
   closeSourceDbs();
   return {books,docs,aux,bible,assets};
-}
-
-function closeSourceDbs(){
-  for(const e of sourceDbCache.values()){try{e.db.close()}catch(err){}}
-  sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
-}
-
-async function extractsFromDb(db,ki){
-  const extractRows=rows(db,'Extract'),deRows=rows(db,'DocumentExtract');
-  const join=new Map();
-  for(const de of deRows){const id=String(pick(de,['ExtractId','Id'],''));if(!join.has(id))join.set(id,[]);join.get(id).push(de)}
-  const out=[];
-  for(const er of extractRows){
-    const id=String(pick(er,['ExtractId','Id'],''));
-    const blob=bytes(pick(er,['Content','Html','HTML','Data'],null));
-    let html='';
-    if(blob){try{html=(await decryptContentAny(blob,ki)).html}catch(e){continue}}
-    if(!html)continue;
-    const related=join.get(id)||[null];
-    for(const de of related){
-      const meta={...(er||{}),...(de||{})};
-      const rawLink=String(pick(meta,['Link','Href','URL'],pick(er,['Link','Href','URL'],''))||'').trim();
-      const refDocId=Number(pick(meta,['RefMepsDocumentId','RefDocID','ReferencedDocumentId'],pick(er,['RefMepsDocumentId','RefDocID'],0))||0);
-      const refSymbol=String(pick(meta,['RefSymbol','PublicationSymbol'],pick(er,['RefSymbol'],''))||'').trim();
-      const refBegin=Number(pick(meta,['RefBeginParagraphOrdinal','RefBegin','BeginParagraph','FirstParagraph'],pick(er,['RefBeginParagraphOrdinal','RefBegin'],0))||0);
-      const refEnd=Number(pick(meta,['RefEndParagraphOrdinal','RefEnd','EndParagraph','LastParagraph'],pick(er,['RefEndParagraphOrdinal','RefEnd'],refBegin))||refBegin);
-      const refPublicationId=Number(pick(meta,['RefPublicationId'],pick(er,['RefPublicationId'],0))||0);
-      let link=rawLink;
-      if(/^p\//i.test(link))link='jwpub://'+link; else if(/^\/p\//i.test(link))link='jwpub:/'+link;
-      const caption=String(pick(meta,['Caption','CaptionRich','Title','Label'],pick(er,['Caption','CaptionRich','Title','Label'],''))||'');
-      const captionText=caption.replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim();
-      out.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,html,caption,captionText,refDocId,refSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated:String(pick(meta,['RefUndated'],pick(er,['RefUndated'],''))||''),refIssue:Number(pick(meta,['RefIssue'],pick(er,['RefIssue'],0))||0),beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','ParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});
-    }
-  }
-  return out;
-}
-
-async function enrichLegacyExtracts(book){
-  if(!book||!book.rawDatabase)return book;
-  try{
-    const ki=await keyIv(book);
-    SQL=SQL||await initSqlJs();
-    const raw=bytes(book.rawDatabase)||book.rawDatabase;
-    const db=new SQL.Database(raw);
-    try{
-      const extracts=await extractsFromDb(db,ki);
-      if(extracts.length)return {...book,extracts};
-    }finally{try{db.close()}catch(e){}}
-  }catch(e){logDiag('warn','补全旧版相关文章失败',{id:book.id,message:e&&e.message||String(e)})}
-  return book;
 }
 
 // Visible diagnostics: event log, timings and the JSON snapshot used by the
@@ -9664,6 +9670,9 @@ async function runReaderSearch(raw,remember){
     if(run===readerSearchRunId){box.innerHTML='';readerSearchStatus(box,e&&e.message||String(e))}
   }
 }
+
+// Search index side: publication records, publication/Bible search and the
+// chapter verse index used by reader search.
 function publicationSearchKey(meta){return String(meta.id)+':'+String(meta.gen||'')}
 async function publicationSearchRecord(meta){
   const key=publicationSearchKey(meta);
@@ -10177,7 +10186,8 @@ async function setupAnswerFields(bookId,docId){
   });
 }
 
-// Publication/verse/commentary link routing from the reader and link panels.
+// Resolve a publication/verse link to a document, extract or Bible chapter
+// before anything is opened.
 async function openBibleVersions(versions,range,anchorEl){
   let html='',first=null,titleData=null;
   for(const v of versions){
@@ -10324,6 +10334,9 @@ async function findPublicationDocumentTarget(pub){
   }
   return null;
 }
+
+// Open resolved links in the reader or a popover, including Bible chapters,
+// commentary and study-note references.
 async function openPublicationDocument(pub){
   const target=await findPublicationDocumentTarget(pub);if(!target)return false;
   if(target.bibleTarget){
@@ -10543,6 +10556,8 @@ async function handleLinkedContentClick(e,opts={}){
   if(a.dataset.jwlink){e.preventDefault();e.stopPropagation();await routeJwpubLink(a.dataset.jwlink,a,opts);return;}
   if(a.dataset.externalLink){e.preventDefault();say('离线链接不可用','这是一个外部网页链接，当前离线阅读器不会尝试联网打开。');return;}
 }
+
+// Publication/verse/commentary link routing from the reader and link panels.
 $('article').addEventListener('click',async e=>{
   const fn=e.target.closest&&e.target.closest('.fn[data-fnid]');
   const marker=e.target.closest&&e.target.closest('.m[data-mid]');
@@ -13503,6 +13518,7 @@ Object.assign(I18N.ko,{
 });
 try{window.__offlineLibrarySync={jwlWordSpans,jwlTokenRange,jwlTokensToRange,jwlParseTime,jwlIsoDate,jwlStableGuid,jwlNaturalLocation,jwlLocationKey,jwlColorFromIndex,jwlColorIndex,jwlUuidBytes,jwlBuildArchive,jwlZipDirectory,jwlLocationForNote,jwlNoteBlock,jwlOfficialKeySymbol,jwlBookSymbols,jwlResolveLocation,jwlImportFile,jwlExportToBase,jwlReadArchive,jwlDebugState:async()=>({notes:(await getAllUser('notes')).length,tags:(await getAllUser('tags')).length,highlights:(await getAllUser('highlights')).length,books:(await allBooks()).length})};}catch(e){}
 
+// Streaming JSON/Base64 sinks, packed-value writers and restore ID remapping.
 // Library backup and restore: streaming JSON, Base64 sinks, ID remapping and
 // the encrypted-vault backup path.
 
@@ -13591,6 +13607,8 @@ async function unpackValue(v){
   }
   return v;
 }
+
+// Backup creation: notes, library and encrypted-vault backups.
 let restoreMode='library';
 // Old backups contain the previous lang_symbol_year_issue book ids. Rewrite
 // them to the stable id before saving so notes/highlights still line up.
@@ -13741,6 +13759,9 @@ async function backupLibrary(){
     reopenMenuAfterDialog();
   }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出图书馆备份失败',{message:err.message||String(err)})}
 }
+
+// Restore/merge: stream a backup, remap IDs, apply settings and refresh
+// canonical anchors.
 // Read a v1 library backup one book at a time instead of JSON.parse-ing the
 // whole file. A 300-500 MB backup otherwise needs a full text copy plus the
 // parsed object tree at once, which crashes mobile/Sitecase tabs.
@@ -13906,6 +13927,7 @@ $('backupInput').onchange=async e=>{
 };
 $('backupInput').addEventListener('cancel',()=>{try{$('backupInput').value=''}catch(e){};reopenMenuAfterDialog()});
 
+// Export panels and original JWPUB download helpers.
 function isMobileWebView(){
   try{
     const ua=navigator.userAgent||'';

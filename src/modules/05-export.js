@@ -1,0 +1,98 @@
+// Export panels and original JWPUB download helpers.
+function isMobileWebView(){
+  try{
+    const ua=navigator.userAgent||'';
+    if(/iPad|iPhone|iPod|Android/i.test(ua))return true;
+    if(Number(navigator.maxTouchPoints||0)>1&&/Macintosh|Mac OS X/i.test(ua))return true;
+    return Number(navigator.maxTouchPoints||0)>1&&!/Windows|Linux/i.test(ua);
+  }catch(e){return false}
+}
+function closeExportPanel(restoreMenu){
+  const p=document.getElementById('exportPanel');if(p)p.remove();
+  // Replacing an existing panel or tearing down for lockdown must not reopen
+  // the menu underneath; only a user close/cancel does.
+  if(restoreMenu!==false)reopenMenuAfterDialog();
+}
+async function saveBlobAsFile(blob,name){
+  if(typeof window.showSaveFilePicker==='function'){
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:name,types:[{description:'JWPUB',accept:{'application/octet-stream':['.jwpub']}}]});
+      const writable=await handle.createWritable();
+      await writable.write(blob);await writable.close();return true;
+    }catch(e){if(e&&e.name==='AbortError')return true}
+  }
+  if(isMobileWebView())return false;
+  download(blob,name);return true;
+}
+function showExportPanel(blob,name,book,exact){
+  closeExportPanel(false);
+  const mobileShare=isMobileWebView();
+  const panel=document.createElement('div');panel.id='exportPanel';
+  panel.className='vv-overlay';
+  panel.style.cssText='z-index:100001;background:rgba(0,0,0,.35)';
+  panel.onclick=e=>{if(e.target===panel)closeExportPanel()};
+  const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:440px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
+  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('分享 / 保存');
+  const fileLabel=document.createElement('div');fileLabel.style.cssText='font-size:12px;color:#5d7079;word-break:break-all;margin-bottom:12px';fileLabel.textContent=name;
+  const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';hint.textContent=mobileShare?t('在分享面板选择“存储到文件”，再从“文件”App 分享给官方应用。'):'';
+  const actions=document.createElement('div');actions.style.cssText='display:flex;flex-direction:column;gap:8px';
+  const mk=(label,fn,secondary)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:11px 14px;border-radius:10px;border:1px solid '+(secondary?'#d8dee4':'#172026')+';background:'+(secondary?'#fff':'#172026')+';color:'+(secondary?'#172026':'#fff')+';font:inherit;font-weight:650';b.onclick=fn;actions.appendChild(b);return b};
+  if(mobileShare){
+    mk(t('分享 / 保存…'),async()=>{
+      if(typeof File!=='function'){closeExportPanel();say(t('无法直接分享'),t('当前容器无法分享文件，请改用桌面浏览器保存，或从文件 App 分享。'));return}
+      const fileObj=new File([blob],name,{type:'application/octet-stream'});
+      let can=false;try{can=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[fileObj]}))}catch(e){}
+      if(can){
+        const p=navigator.share({files:[fileObj]});
+        closeExportPanel();
+        try{await p;logDiag('info','分享原始 JWPUB',{id:book.id,size:blob.size,name,exact:!!exact})}
+        catch(e){if(e&&e.name!=='AbortError')say(t('无法直接分享'),t('当前容器无法分享文件，请改用桌面浏览器保存，或从文件 App 分享。'))}
+        return;
+      }
+      closeExportPanel();
+      const ok=await saveBlobAsFile(blob,name);
+      if(!ok)say(t('无法直接分享'),t('当前容器无法分享文件，请改用桌面浏览器保存，或从文件 App 分享。'));
+    });
+  }else{
+    mk(t('保存到文件…'),async()=>{closeExportPanel();await saveBlobAsFile(blob,name);logDiag('info','保存原始 JWPUB',{id:book.id,size:blob.size,name,exact:!!exact})});
+  }
+  mk(t('取消'),closeExportPanel,true);
+  box.append(title,fileLabel,hint,actions);panel.appendChild(box);document.body.appendChild(panel);
+}
+function exportBookFileName(book,src,mode){
+  const original=String((src&&src.name)||book.originalFilename||book.manifestName||'').trim();
+  const readable=String(book.displayTitle||book.title||'').trim();
+  let base=mode==='readable'?(readable||original):(original||readable);
+  base=base.replace(/\.(jwpub|pub)$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]+/g,'_').trim()||'publication';
+  return base+'.jwpub';
+}
+async function exportBookJwpub(book,mode='original'){
+  try{
+    const src=await getBookSource(book.id);
+    if(!src){modalReturnToMenu=true;say(t('导出失败'),t('没有保存原始包。请重新导入原 PUB。'));return}
+    const name=exportBookFileName(book,src,mode);
+    if(src.jwpub){
+      const exact=src.jwpub instanceof Blob?src.jwpub:new Blob([src.jwpub]);
+      showExportPanel(exact,name,book,true);
+      return;
+    }
+    say(t('正在生成 JWPUB'),t('正在打包…'),true);await tick();
+    let contentsBlob=src.innerZip||null;
+    if(contentsBlob&&!(contentsBlob instanceof Blob))contentsBlob=new Blob([contentsBlob]);
+    if(!contentsBlob){
+      if(!src.db)throw new Error('原始包缺少 SQLite 和内层文件。');
+      const dbBytes=new Uint8Array(await src.db.arrayBuffer());
+      const inner=new JSZip();
+      inner.file(src.dbName||'publication.db',dbBytes);
+      for(const f of src.files||[])inner.file(f.name,f.blob);
+      contentsBlob=await inner.generateAsync({type:'blob',compression:'DEFLATE'});
+    }
+    const outer=new JSZip();
+    outer.file('manifest.json',src.manifestBytes);
+    outer.file('contents',contentsBlob);
+    for(const f of src.outerFiles||[])outer.file(f.name,f.blob);
+    const blob=await outer.generateAsync({type:'blob',compression:'DEFLATE'});
+    try{$('modal').style.display='none'}catch(e){}
+    showExportPanel(blob,name,book,false);
+  }catch(err){modalReturnToMenu=true;say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
+}
