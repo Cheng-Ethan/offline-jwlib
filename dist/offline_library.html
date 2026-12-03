@@ -1928,8 +1928,7 @@ else if (typeof exports === 'object'){
 }
 
 </script>
-<script>
-(() => {
+<script>(() => {
 'use strict';
 const $ = id => document.getElementById(id);
 const APP_VERSION='3.2.0';
@@ -2087,6 +2086,7 @@ try{
 
 let dbReopening=null,dbReopenFailures=0;
 
+// Highlight palette, colour normalisation and the tag/highlight accessors.
 const HL_PALETTE=['#ffea8f','#bdf6ad','#b4d9ff','#edbdff','#ffadc6','#ffcba3'];
 const HL_DEFAULT_KEY='offlineLibraryHighlightColor';
 const HL_LEGACY_TO_PALETTE={'#ffe066':'#ffea8f','#ffe58a':'#ffea8f','#ffe892':'#ffea8f','#ffe66f':'#ffea8f','#a8e6a3':'#bdf6ad','#b7e4c7':'#bdf6ad','#bff2b3':'#bdf6ad','#a6f29a':'#bdf6ad','#9cc9f5':'#b4d9ff','#bcd9f2':'#b4d9ff','#b5d8ff':'#b4d9ff','#94cbff':'#b4d9ff','#d7a6ff':'#edbdff','#e8bcff':'#edbdff','#dfa6ff':'#edbdff','#ff9c9c':'#ffadc6','#f4b6b6':'#ffadc6','#ffb1c6':'#ffadc6','#ff9fba':'#ffadc6','#ffc17a':'#ffcba3','#ffcfa8':'#ffcba3','#ffc08c':'#ffcba3'};
@@ -2125,6 +2125,8 @@ async function deleteTagCascade(id){
     t.oncomplete=()=>{invalidateNotesCache();res()};t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('删除标签事务被中止'));
   });
 }
+
+// Book metadata, split document/asset storage, loading and deletion.
 // ---- split storage (v3) ----------------------------------------------------
 // The v2 design kept every decrypted document, every media Blob, the raw
 // SQLite file and the Bible verse blobs in a single `books` record. That made
@@ -2525,6 +2527,8 @@ function purgeOldGenerations(bookId,keepGen){
     t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理旧版本事务被中止'));
   });
 }
+
+// Lazy v2→v3 book migration, stable IDs and canonical note anchors.
 // Migrate v2 records lazily and once. Each book is moved in its own transaction;
 // the legacy `books` record is replaced by a lightweight metadata mirror, so a
 // failure leaves the original record intact.
@@ -2706,7 +2710,7 @@ function registerLanguagePack(code,meta,messages,persist=true){
   I18N[code]=Object.assign({},I18N[code]||{},messages);
   if(persist){try{const saved=JSON.parse(localStorage.getItem('offlineLibraryLanguagePacks')||'{}');saved[code]={meta:{name:UI_LANGS[code].name,locale:UI_LANGS[code].locale,button:UI_LANGS[code].button},messages};localStorage.setItem('offlineLibraryLanguagePacks',JSON.stringify(saved))}catch(e){}}
   return true;
-}undefined
+}
 
 // Pinyin display detection and DOM rewriting for pronunciation mode.
 const PinyinDisplay=(()=>{
