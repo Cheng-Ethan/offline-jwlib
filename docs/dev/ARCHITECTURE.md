@@ -42,7 +42,7 @@ src/index.template.html
 | `00-source-store.js` | 原始 JWPUB 存储：源数据库打开、保存/计数/删除与原始包开关 |
 | `00-source-read.js` | 按需读取原始包：正文、摘录、日期文本、注释与图片，含章节/资源缓存 |
 | `00-source-strip.js` | `strip*` 清理：原始包成为唯一来源后移除已解析正文与资源 |
-| `00-diagnostics.js` | 事件日志、计时、长任务观察与 `buildDiagnostics()` |
+| `00-diagnostics.js` | 事件日志、计时、长任务观察、导入内存采样与 `buildDiagnostics()` |
 | `00-daily.js` | 每日经文的日期键、日期标签与系列识别 |
 | `01-importer-archive.js` | JWPUB 体积上限、ZIP 魔数校验、损坏 ZIP 重建、流式 ZIP 成员读取与归档身份读取 |
 | `01-sqlite-stream.js` | 大体积 SQLite 按页读取：Blob/IndexedDB 分块、记录解码、简化 SQL 查询，避免整库进入内存 |
@@ -50,7 +50,7 @@ src/index.template.html
 | `02-publication-catalog.js` | 分类规则、分类路径、自定义分类与分类管理 |
 | `02-book-actions.js` | 书架卡片、封面、单本动作与导出/分享菜单 |
 | `02-navigation.js` | 栏目切换、返回位置、界面语言与内容语言菜单、圣经书卷/章节辅助 |
-| `02-settings.js` | 阅读与存储设置、系统诊断面板、设置类弹窗的 Escape 处理 |
+| `02-settings.js` | 阅读与存储设置、分区卡片式系统诊断面板、设置类弹窗的 Escape 处理 |
 | `02-home.js` | 首页、多媒体图书馆、圣经首页、书卷/章节列表与栏目渲染 |
 | `02-meetings.js` | 聚会工作手册周次、守望台研读文章 |
 | `02-study-notes.js` | 个人研读：笔记列表、标签与阅读历史 |

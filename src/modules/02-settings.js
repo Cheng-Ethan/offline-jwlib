@@ -17,6 +17,12 @@ function formatDiagnostics(d){
   }
   if(d.vault)lines.push(`应用锁：${d.vault.enabled?'已启用':'未启用'} · ${d.vault.unlocked?'已解锁':'未解锁'} · ${d.vault.migrationDone?'加密迁移已完成':'加密迁移未完成'}`);
   if(d.cryptoMode)lines.push(`加密运算：${d.cryptoMode==='webcrypto'?'WebCrypto（快）':'JS 回退（慢）'}`);
+  if(d.runtime){
+    const rt=d.runtime;
+    if(rt.heap)lines.push(`运行内存：JS 堆 ${fmtMb(rt.heap.used)} / 上限 ${fmtMb(rt.heap.limit)}${rt.deviceMemory?` · 设备 ${rt.deviceMemory}GB`:''}${rt.hardwareConcurrency?` · ${rt.hardwareConcurrency} 核`:''}`);
+    const f=rt.features||{};
+    lines.push(`运行能力：流式解压 ${f.decompressionStream?'原生':'pako 回退'} · 文件流 ${f.fileStream?'支持':'不支持'} · 持久化 ${f.storagePersist?'可用':'不可用'} · 保存对话框 ${f.savePicker?'支持':'回退下载'}`);
+  }
   const srcs=(d.books||[]).map(b=>b.source).filter(Boolean);
   if(srcs.length)lines.push(`原始包：已加密 ${srcs.filter(s=>s.encrypted).length} · 明文 ${srcs.filter(s=>!s.encrypted).length}`);
   lines.push(`记录：元数据 ${d.counts.bookMeta} · 正文 ${d.counts.bookDocs} · 媒体 ${d.counts.bookAssets} · 辅助 ${d.counts.bookAux} · ${t('原始包')} ${d.counts.bookSources||0}`);
@@ -25,6 +31,18 @@ function formatDiagnostics(d){
   if(d.cache){
     const c=d.cache.content||{},b=d.cache.books||{};
     lines.push(`缓存：正文 ${c.entries||0} 条 / ${fmtMb(c.bytes)}（命中 ${c.hits||0} · 未命中 ${c.misses||0} · 淘汰 ${c.evictions||0}） · 整本 ${b.entries||0} 本 / ${fmtMb(b.bytes)}${d.cache.bible?` · 圣经命中 ${d.cache.bible.hits||0} / 重读 ${d.cache.bible.reads||0}`:''}`);
+  }
+  const memBooks=(d.books||[]).filter(b=>b.importReport&&(b.importReport.memory||b.importReport.dbBytes));
+  if(memBooks.length){
+    lines.push('导入内存：');
+    for(const b of memBooks.slice(0,12)){
+      const r=b.importReport||{},m=r.memory||{};
+      const parts=[r.streamDb?'按页读取':'整库读取',`数据库 ${fmtMb(r.dbBytes)}`,r.streamDb?'整库分配 0B':`整库分配 ${fmtMb(r.dbAllocatedBytes)}`];
+      if(m.available)parts.push(`JS 堆峰值 ${fmtMb(m.peak)} / ${fmtMb(m.limit)}`);
+      if(r.ms!=null)parts.push(`${Math.round(r.ms)}ms`);
+      lines.push(`  ${b.title}：${parts.join(' · ')}`);
+    }
+    if(memBooks.length>12)lines.push(`  …另有 ${memBooks.length-12} 份`);
   }
   lines.push('出版物：');
   if(!d.books.length)lines.push('  （无）');
@@ -245,16 +263,153 @@ document.addEventListener('keydown',e=>{
   const m=$('settingsModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeSettingsModal()}
 },true);
 let diagReturnFocus=null;
+function renderDiagnostics(box,d){
+  const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+  const grid=make('div','diag-grid');
+  const card=(title,wide)=>{const c=make('section','diag-card'+(wide?' wide':''));c.appendChild(make('h4','',title));grid.appendChild(c);return c};
+  const kv=(parent,label,value)=>{const row=make('div','diag-kv');row.append(make('span','',label),make('strong','',value));parent.appendChild(row);return row};
+  const bar=(parent,ratio)=>{const b=make('div','diag-bar');const i=make('i','');i.style.width=Math.max(0,Math.min(100,(Number(ratio)||0)*100))+'%';b.appendChild(i);parent.appendChild(b)};
+  const chips=(parent,list)=>{const box=make('div','diag-chips');for(const x of list){box.appendChild(make('span','diag-badge '+(x.ok?'ok':'warn'),x.text))}parent.appendChild(box)};
+  const listRow=(parent,name,meta,badges)=>{const row=make('div','diag-row');row.appendChild(make('span','name',name));const right=make('span','meta');for(const b of badges||[]){if(b)right.appendChild(make('span','diag-badge '+(b.kind||''),b.text))}right.appendChild(document.createTextNode(meta||''));row.appendChild(right);parent.appendChild(row);return row};
+
+  const overview=card('概况');
+  kv(overview,'应用版本',d.appVersion);
+  kv(overview,'数据库',`${d.dbName} v${d.dbVersion}`);
+  kv(overview,'加密运算',d.cryptoMode==='webcrypto'?'WebCrypto（快）':'JS 回退（慢）');
+  kv(overview,'应用锁',d.vault?(d.vault.enabled?(d.vault.unlocked?'已启用 · 已解锁':'已启用 · 未解锁'):'未启用'):'—');
+  kv(overview,'生成时间',String(d.generatedAt||'').replace('T',' ').slice(0,19));
+
+  const storage=card('存储');
+  if(d.storage){
+    kv(storage,'浏览器统计',`${fmtMb(d.storage.usage)} / ${fmtMb(d.storage.quota)}`);
+    if(d.storage.quota)bar(storage,Number(d.storage.usage||0)/Number(d.storage.quota||1));
+    kv(storage,'持久化',d.storage.persisted?'已持久化':'未持久化');
+  }
+  if(d.appStorage){
+    const a=d.appStorage;
+    kv(storage,'应用内容合计',`约 ${fmtMb(a.total)}`);
+    kv(storage,'解析正文/媒体',fmtMb(a.parsed));
+    kv(storage,'原始包',fmtMb(a.source));
+    kv(storage,'笔记等',fmtMb(a.personal));
+    if(a.temp&&a.temp.count)kv(storage,'临时导入缓存',`${fmtMb(a.temp.bytes)} · ${a.temp.count} 块`);
+  }
+
+  const runtime=card('运行环境');
+  if(d.runtime&&d.runtime.heap){
+    kv(runtime,'JS 堆',`${fmtMb(d.runtime.heap.used)} / ${fmtMb(d.runtime.heap.limit)}`);
+    if(d.runtime.heap.limit)bar(runtime,Number(d.runtime.heap.used||0)/Number(d.runtime.heap.limit||1));
+  }
+  if(d.runtime){
+    kv(runtime,'设备内存',d.runtime.deviceMemory?`${d.runtime.deviceMemory} GB`:'—');
+    kv(runtime,'CPU 核心',d.runtime.hardwareConcurrency?String(d.runtime.hardwareConcurrency):'—');
+    const f=d.runtime.features||{};
+    chips(runtime,[
+      {text:`流式解压 ${f.decompressionStream?'原生':'pako'}`,ok:!!f.decompressionStream},
+      {text:`文件流 ${f.fileStream?'支持':'不支持'}`,ok:!!f.fileStream},
+      {text:`持久化 ${f.storagePersist?'可用':'不可用'}`,ok:!!f.storagePersist},
+      {text:`保存对话框 ${f.savePicker?'支持':'回退'}`,ok:!!f.savePicker}
+    ]);
+  }
+
+  const memBooks=(d.books||[]).filter(b=>b.importReport&&(b.importReport.memory||b.importReport.dbBytes));
+  if(memBooks.length){
+    const mem=card('导入内存（按页读取验证）',true);
+    for(const b of memBooks){
+      const r=b.importReport||{},m=r.memory||{};
+      const mode=r.streamDb?{text:'按页读取',kind:'ok'}:{text:'整库读取',kind:'warn'};
+      const meta=[];
+      meta.push(`数据库 ${fmtMb(r.dbBytes)}`);
+      meta.push(r.streamDb?'整库分配 0B':(Number(r.dbAllocatedBytes||0)?`整库分配 ${fmtMb(r.dbAllocatedBytes)}`:'整库分配 未记录'));
+      if(m.available)meta.push(`JS 堆峰值 ${fmtMb(m.peak)} / ${fmtMb(m.limit)}`);
+      if(r.ms!=null)meta.push(`${Math.round(r.ms)}ms`);
+      listRow(mem,b.title||b.id||'—',meta.join(' · '),[mode]);
+    }
+    mem.appendChild(make('p','diag-note','“整库分配”是导入器一次性申请的数据库缓冲区；按页读取应为 0B。JS 堆峰值来自浏览器统计，仅供参考。'));
+  }
+
+  const cache=card('缓存');
+  if(d.cache){
+    const c=d.cache.content||{},b=d.cache.books||{};
+    kv(cache,'正文缓存',`${c.entries||0} 条 · ${fmtMb(c.bytes)}`);
+    kv(cache,'命中/未命中',`${c.hits||0} / ${c.misses||0}`);
+    kv(cache,'整本缓存',`${b.entries||0} 本 · ${fmtMb(b.bytes)}`);
+    if(d.cache.bible)kv(cache,'圣经命中/重读',`${d.cache.bible.hits||0} / ${d.cache.bible.reads||0}`);
+  }
+
+  const books=card('出版物',true);
+  if(!d.books||!d.books.length)books.appendChild(make('div','diag-note','（无）'));
+  else{
+    const scroll=make('div','diag-scroll');
+    for(const b of d.books.slice(0,60)){
+      const badges=[];
+      if(b.legacy)badges.push({text:'旧格式',kind:'warn'});
+      if(b.hasBible)badges.push({text:'圣经',kind:''});
+      if(b.hasDatedText)badges.push({text:'每日经文',kind:''});
+      if(b.source)badges.push({text:b.source.encrypted?'原始包已加密':b.source.kind==='legacy'?'旧版原始包':'原始包明文',kind:b.source.encrypted?'ok':'warn'});
+      if(b.importReport&&Number(b.importReport.failedDocs||0))badges.push({text:`解码失败 ${b.importReport.failedDocs}`,kind:'bad'});
+      const meta=[`${b.docCount||0} 篇`,fmtMb(b.estimatedSize),b.source&&b.source.size?`原始 ${fmtMb(b.source.size)}`:''].filter(Boolean).join(' · ');
+      listRow(scroll,b.title||b.id||'—',meta,badges);
+    }
+    if(d.books.length>60)scroll.appendChild(make('div','diag-note',`…另有 ${d.books.length-60} 份`));
+    books.appendChild(scroll);
+  }
+
+  const bible=card('圣经章节缓存');
+  const bibles=(d.books||[]).filter(b=>b.hasBible&&b.bibleCache);
+  if(!bibles.length)bible.appendChild(make('div','diag-note','（无）'));
+  else for(const b of bibles){
+    const c=b.bibleCache;
+    const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
+      :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
+      :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
+      :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
+      :c.state==='stripped'?'正文已清理，需从原始包重建'
+      :c.state==='error'?'检查失败：'+(c.error||''):'无经文数据';
+    listRow(bible,b.title||b.id,label,[]);
+  }
+
+  const events=card('最近事件',true);
+  const ev=(d.events||[]).slice(-14).reverse();
+  if(!ev.length)events.appendChild(make('div','diag-note','（无）'));
+  else{
+    const scroll=make('div','diag-scroll');
+    for(const e of ev){
+      const row=make('div','diag-event');
+      row.append(make('time','',String(e.at||'').slice(11,19)));
+      row.appendChild(make('span','diag-badge '+(e.level==='error'?'bad':e.level==='warn'?'warn':'ok'),String(e.level||'info')));
+      row.appendChild(make('span','msg',String(e.message||'')));
+      scroll.appendChild(row);
+    }
+    events.appendChild(scroll);
+  }
+
+  const perf=card('性能记录',true);
+  const rows=d.perf&&Array.isArray(d.perf.rows)?d.perf.rows.slice(0,10):[];
+  if(!rows.length)perf.appendChild(make('div','diag-note','（无）'));
+  else{
+    const scroll=make('div','diag-scroll');
+    for(const r of rows)listRow(scroll,r.name,`均 ${r.avg}ms · 最高 ${r.max}ms · ${r.count} 次`,[]);
+    perf.appendChild(scroll);
+  }
+
+  box.appendChild(grid);
+  box.appendChild(make('p','diag-note','排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。'));
+}
 function createSystemDiagnosticsPanel(){
   const wrap=document.createElement('div');
-  const diagBox=document.createElement('div');diagBox.className='status';diagBox.style.cssText='white-space:pre-wrap;font-size:12px;max-height:320px;overflow:auto;background:#f6f8f9;border:1px solid #e3e8ea;border-radius:8px;padding:10px;margin:8px 0';
+  const diagBox=document.createElement('div');diagBox.className='diag-body';
   wrap.appendChild(diagBox);
-  const diagHint=document.createElement('p');diagHint.className='sub';diagHint.textContent='排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。';
-  wrap.appendChild(diagHint);
   const diagActions=document.createElement('div');diagActions.className='manage-actions';
   const mkDiagBtn=(label,fn)=>{const b=document.createElement('button');b.className='mini-action';b.textContent=label;b.onclick=fn;return b};
   let lastDiag=null;
-  const renderDiag=async()=>{diagBox.textContent=t('正在读取诊断信息…');try{lastDiag=await buildDiagnostics();diagBox.textContent=formatDiagnostics(lastDiag)}catch(e){diagBox.textContent=t('读取诊断信息失败：')+(e.message||e)}};
+  const renderDiag=async()=>{
+    diagBox.textContent=t('正在读取诊断信息…');
+    try{
+      lastDiag=await buildDiagnostics();
+      diagBox.innerHTML='';
+      renderDiagnostics(diagBox,lastDiag);
+    }catch(e){diagBox.textContent=t('读取诊断信息失败：')+(e.message||e)}
+  };
   diagActions.append(
     mkDiagBtn(t('刷新'),()=>renderDiag()),
     mkDiagBtn('重置计时',()=>{perfReset();renderDiag()}),

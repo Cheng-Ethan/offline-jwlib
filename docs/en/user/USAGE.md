@@ -26,7 +26,7 @@ Import happens entirely locally: ZIP read (with repair for a missing central dir
 
 The Bible home three-dot menu can re-import or share the currently selected translation and adjust text size and pinyin. Text size changes the book/chapter text immediately; pinyin applies to the article text. Switching and reordering translations is under the arrow in the translation bar and never pushes the page content down.
 
-Reading & storage settings and system diagnostics open as dialogs; closing them returns you to the page you were on and reopens the same menu level. About shows the version and update notes, and Help is split into short sections by topic.
+Reading & storage settings and system diagnostics open as dialogs; closing them returns you to the page you were on and reopens the same menu level. About shows the version and update notes, and Help is split into short sections by topic. System diagnostics uses cards for overview, storage, runtime memory, browser capabilities, import memory (page reader vs whole database, whole-DB allocation and JS heap peak), caches, publications, events and performance records.
 
 Categories are derived from `src/categories.json` rules matching publication symbols, types and titles. Source-code fallbacks apply when no rule matches. Users can also set custom categories from a card menu.
 

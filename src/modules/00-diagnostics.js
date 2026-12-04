@@ -19,6 +19,29 @@ const PERF_MARKS_MAX=600,PERF_SLOW_MAX=80,PERF_SLOW_MS=600;
 let perfLongTaskObserver=null;
 
 function perfNow(){try{return performance.now()}catch(e){return Date.now()}}
+// Sample Chromium's JS heap while an import runs. `usedJSHeapSize` does not
+// include every external ArrayBuffer, so the report also stores how many bytes
+// of the database the importer explicitly allocated (0 for the page reader).
+function startMemoryProbe(){
+  let m0=null;
+  try{m0=performance.memory||null}catch(e){}
+  if(!m0)return {stop:()=>({available:false})};
+  const started=Date.now();
+  const read=()=>{try{const m=performance.memory||m0;return {used:Number(m.usedJSHeapSize||0),total:Number(m.totalJSHeapSize||0),limit:Number(m.jsHeapSizeLimit||0)}}catch(e){return {used:0,total:0,limit:0}}};
+  const first=read();
+  let peak=first.used,samples=1,timer=null,stopped=false;
+  const sample=()=>{const m=read();if(m.used>peak)peak=m.used;samples++};
+  try{timer=setInterval(sample,200)}catch(e){}
+  return {
+    stop(){
+      if(stopped)return {available:true,start:first.used,end:first.used,peak,limit:first.limit,samples,ms:0};
+      stopped=true;try{clearInterval(timer)}catch(e){}
+      sample();
+      const last=read();
+      return {available:true,start:first.used,end:last.used,peak:Math.max(peak,last.used),limit:last.limit||first.limit,total:last.total,samples,ms:Date.now()-started};
+    }
+  };
+}
 
 function perfDetail(detail){
   const out={};
@@ -120,6 +143,26 @@ async function diagAppStorage(metas){
   const sourceBytes=Number(sources.bytes||0)||reportedSource;
   return {parsed,source:sourceBytes,reportedSource,meta:metaBytes,personal,sources,temp,stores,total:parsed+sourceBytes+metaBytes+personal+Number(temp.bytes||0)};
 }
+function diagRuntime(){
+  const out={
+    deviceMemory:Number(navigator.deviceMemory||0)||null,
+    hardwareConcurrency:Number(navigator.hardwareConcurrency||0)||null,
+    crossOriginIsolated:!!window.crossOriginIsolated,
+    features:{
+      indexedDB:!!window.indexedDB,
+      fileStream:typeof Blob!=='undefined'&&typeof Blob.prototype.stream==='function',
+      decompressionStream:typeof DecompressionStream==='function',
+      storagePersist:!!(navigator.storage&&navigator.storage.persist),
+      savePicker:typeof window.showSaveFilePicker==='function',
+      shareFiles:!!(navigator.canShare&&navigator.share)
+    }
+  };
+  try{
+    const m=performance.memory;
+    if(m)out.heap={used:Number(m.usedJSHeapSize||0),total:Number(m.totalJSHeapSize||0),limit:Number(m.jsHeapSizeLimit||0)};
+  }catch(e){}
+  return out;
+}
 
 async function buildDiagnostics(){
   const endPerf=perfStart('读取诊断信息');
@@ -156,6 +199,7 @@ async function buildDiagnostics(){
       cryptoMode:hasWebCrypto()?'webcrypto':'js-fallback',
       generatedAt:new Date().toISOString(),
       userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
+      runtime:diagRuntime(),
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       appStorage,
       counts,

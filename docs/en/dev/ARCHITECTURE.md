@@ -42,7 +42,7 @@ src/index.template.html
 | `00-source-store.js` | Original JWPUB storage: open the source database, save/count/delete packages and source flags |
 | `00-source-read.js` | On-demand source reads: documents, extracts, dated text, commentary and assets, with chapter/asset caches |
 | `00-source-strip.js` | `strip*` cleanup: remove parsed bodies and assets once the original package is the source of truth |
-| `00-diagnostics.js` | Event log, timings, long-task observer and `buildDiagnostics()` |
+| `00-diagnostics.js` | Event log, timings, long-task observer, import memory sampling and `buildDiagnostics()` |
 | `00-daily.js` | Daily-text date keys, labels and series detection |
 | `01-importer-archive.js` | JWPUB size limits, ZIP magic checks, damaged-ZIP repair, streaming ZIP member reads and archive identity |
 | `01-sqlite-stream.js` | Page-by-page reads for large SQLite databases: Blob/IndexedDB chunks, record decoding and a small SQL subset, so the whole DB never enters memory |
@@ -50,7 +50,7 @@ src/index.template.html
 | `02-publication-catalog.js` | Category rules, paths, custom categories and category management |
 | `02-book-actions.js` | Library cards, covers and per-book action/export/share menus |
 | `02-navigation.js` | Section switching, return positions, UI/content language menus, Bible book/chapter helpers |
-| `02-settings.js` | Reading & storage settings, diagnostics panel, Escape handling for settings dialogs |
+| `02-settings.js` | Reading & storage settings, card-based diagnostics panel, Escape handling for settings dialogs |
 | `02-home.js` | Home, media library, Bible home, book/chapter lists and section rendering |
 | `02-meetings.js` | Meeting workbook weeks and Watchtower study articles |
 | `02-study-notes.js` | Personal study: note list, tags and reading history |

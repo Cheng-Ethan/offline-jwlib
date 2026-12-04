@@ -1,16 +1,21 @@
 async function parseJwpub(file,onProgress,opts){
+  const memProbe=startMemoryProbe();
+  const sessionOpts=Object.assign({},opts||{},{_memProbe:memProbe});
   let cleanup=null,stage='准备读取';
   const report=msg=>{stage=String(msg||stage);try{onProgress(msg)}catch(e){}};
   try{
-    return await parseJwpubSession(file,report,opts,s=>{cleanup=s});
+    return await parseJwpubSession(file,report,sessionOpts,s=>{cleanup=s});
   }catch(e){
+    try{const mem=memProbe.stop();logDiag('warn','导入阶段中止',{stage,peak:mem&&mem.peak||0,ms:mem&&mem.ms||0})}catch(_e){}
     if(e&&!e.importStage){try{e.importStage=stage;e.message=String(e.message||e)+`（阶段：${stage}）`}catch(_e){}}
     throw e;
   }finally{
+    try{memProbe.stop()}catch(e){}
     if(cleanup){try{await cleanup()}catch(e){}}
   }
 }
 async function parseJwpubSession(file,onProgress,opts,setCleanup){
+  const memProbe=opts&&opts._memProbe||null;
   const captureSource=!!(opts&&opts.captureSource);
   onProgress('正在读取 PUB 压缩包…');
   if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
@@ -26,7 +31,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const dbEntryBytes=pubEntryBytes(dbEntry);
   if(dbEntryBytes>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(dbEntryBytes)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   const useStreamDb=manifestIndex||dbEntryBytes>48*1024*1024;
-  let db=null,dbBytes=null;
+  let db=null,dbBytes=null,allocatedDbBytes=0;
   // Large databases are read in place. The streamed reader keeps a few pages
   // in memory and stores the decompressed file in temporary IndexedDB chunks
   // instead of one 190MB ArrayBuffer.
@@ -58,6 +63,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       SQL=SQL||await initSqlJs();
       db=new SQL.Database(dbBytes);
     }catch(e){throw pubMemoryError(e,dbBytes.length)}
+    allocatedDbBytes=dbBytes.length;
     dbBytes=null;
   }
   const pubRows=await dbRowsAsync(db,'Publication');
@@ -549,6 +555,16 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   importReport.totalDocs=totalDocRows;
   importReport.totalAssets=assets.length;
   importReport.ms=Date.now()-importReport.startedAt;
+  importReport.dbBytes=dbEntryBytes;
+  importReport.dbAllocatedBytes=allocatedDbBytes;
+  if(memProbe){try{importReport.memory=memProbe.stop()}catch(e){}}
+  logDiag('info','导入内存',{
+    id:idFor(pub),mode:importReport.streamDb?'stream':'sqljs',
+    dbBytes:dbEntryBytes,allocated:allocatedDbBytes,
+    peak:importReport.memory&&importReport.memory.peak||0,
+    heapLimit:importReport.memory&&importReport.memory.limit||0,
+    ms:importReport.memory&&importReport.memory.ms||0
+  });
   if(importReport.failedDocs||importReport.failedExtracts||importReport.failedDated||importReport.failedCommentary){
     logDiag('warn','PUB 部分内容解码失败',{id:idFor(pub),failedDocs:importReport.failedDocs,failedExtracts:importReport.failedExtracts,failedDated:importReport.failedDated,failedCommentary:importReport.failedCommentary,modes:importReport.decodeModes,warnings:importReport.warnings});
   }else{
