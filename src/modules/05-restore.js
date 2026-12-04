@@ -98,11 +98,115 @@ async function saveBookDocsMetadata(bookId,gen,docs){
   });
   return docs.length;
 }
+async function restorePutDocs(bookId,gen,docs){
+  if(!Array.isArray(docs)||!docs.length)return;
+  const t=idb.transaction('bookDocs','readwrite');
+  const s=t.objectStore('bookDocs');
+  for(const d of docs){
+    if(!d)continue;
+    const docId=String(d.docId!==undefined?d.docId:d.id);
+    const {key:_k,bookId:_b,gen:_g,...rest}=d;
+    s.put({key:`${bookId}:${gen}:${docId}`,bookId,gen,docId,mepsId:Number(d.mepsId||0),ord:d.ord,...rest});
+  }
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('恢复正文事务被中止'))});
+}
+async function restorePutAsset(bookId,gen,name,blob){
+  if(!name)return 0;
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookAssets','readwrite');
+    t.objectStore('bookAssets').put({key:`${bookId}:${gen}:${name}`,bookId,gen,name,blob});
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('恢复图片事务被中止'));
+  });
+  return Number(blob&&blob.size||0);
+}
+async function restoreDeleteGen(bookId,gen){
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction(['bookDocs','bookAssets'],'readwrite');
+      for(const name of ['bookDocs','bookAssets']){
+        const idx=t.objectStore(name).index('byBook');
+        const r=idx.openCursor(IDBKeyRange.only(bookId));
+        r.onsuccess=e=>{const c=e.target.result;if(!c)return;if(c.value&&c.value.gen===gen)t.objectStore(name).delete(c.primaryKey);c.continue()};
+      }
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理恢复残留事务被中止'));
+    });
+  }catch(e){}
+}
+async function restoreSaveBookWithAux(meta,aux){
+  const sealed=await sealUserRecord('bookMeta',meta);
+  const stores=aux?['bookMeta','books','bookAux']:['bookMeta','books'];
+  const t=idb.transaction(stores,'readwrite');
+  t.objectStore('bookMeta').put(sealed);t.objectStore('books').put(sealed);
+  if(aux)t.objectStore('bookAux').put({...aux,id:meta.id,gen:meta.gen});
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('恢复书目事务被中止'))});
+  if(allBooksCache){
+    const i=allBooksCache.findIndex(b=>String(b&&b.id)===String(meta.id));
+    if(i>=0)allBooksCache[i]={...allBooksCache[i],...meta};
+    else allBooksCache.push({...meta});
+  }
+}
+async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
+  const text=await readBackupEntryText(file,pkg,e);
+  let meta=null;
+  try{meta=await unpackValue(JSON.parse(text))}catch(err){meta=null}
+  if(!meta||typeof meta!=='object')meta=Object.assign({},e.meta||{});
+  if(!meta.id)meta.id=e.bookId;
+  const oldId=String(meta.id||e.bookId||'');
+  const map=buildRestoreIdMap([meta]);
+  map.forEach((v,k)=>idMap.set(k,v));
+  const newId=String(meta.id);
+  if(oldId&&oldId!==newId){idMap.set(oldId,newId);try{await deleteBookRecord(oldId);await deleteBookSource(oldId)}catch(err){}}
+  const gen=meta.gen||e.gen||Date.now();
+  meta.gen=gen;
+  if(!meta.categoryPath)meta.categoryPath=classifyPublication(meta);
+  let bytes=Number(meta.estimatedSize||0);
+  try{
+    const docs=children.filter(c=>c.kind==='bookDoc').sort((a,b)=>Number(a.chunk||0)-Number(b.chunk||0));
+    for(let i=0;i<docs.length;i++){
+      paint(`正在写回正文… ${i+1} / ${docs.length}`,true);
+      const list=await unpackValue(JSON.parse(await readBackupEntryText(file,pkg,docs[i])));
+      if(Array.isArray(list)){
+        if(!bytes)for(const d of list)bytes+=String(d&&d.html||'').length*2;
+        await restorePutDocs(newId,gen,list);
+      }
+    }
+    const assets=children.filter(c=>c.kind==='bookAsset');
+    for(let i=0;i<assets.length;i++){
+      paint(`正在写回图片和摘录… ${i+1} / ${assets.length}`,true);
+      const blob=await readBackupEntryBlob(file,pkg,assets[i]);
+      bytes+=await restorePutAsset(newId,gen,assets[i].name,blob);
+    }
+    let aux=null;
+    const auxEntry=children.find(c=>c.kind==='bookAux');
+    if(auxEntry){
+      paint('正在写回索引…',true);
+      aux=await unpackValue(JSON.parse(await readBackupEntryText(file,pkg,auxEntry)));
+      if(!aux||typeof aux!=='object')aux=null;
+    }
+    if(bytes&&!Number(meta.estimatedSize||0))meta.estimatedSize=bytes;
+    paint('正在写入书目…',true);
+    await restoreSaveBookWithAux(meta,aux);
+  }catch(err){
+    await restoreDeleteGen(newId,gen);
+    throw err;
+  }
+  bookLoadCache.delete(newId);
+  try{await purgeOldGenerations(newId,gen)}catch(err){}
+  return newId;
+}
 async function restoreBackupPackage(file,password,selection,onProgress){
   const sel=Object.assign({personal:true,books:true},selection||{});
   const pkg=await readBackupPackageIndex(file,password);
   const entries=pkg.index.entries||[];
   const bookEntries=entries.filter(e=>e.kind==='book');
+  const childrenByBook=new Map();
+  for(const ce of entries){
+    if(ce.kind!=='bookDoc'&&ce.kind!=='bookAsset'&&ce.kind!=='bookAux')continue;
+    const key=String(ce.bookId||'');
+    if(!key)continue;
+    if(!childrenByBook.has(key))childrenByBook.set(key,[]);
+    childrenByBook.get(key).push(ce);
+  }
   const metaByBook=new Map(entries.filter(e=>e.kind==='bookMeta').map(e=>[String(e.bookId),e]));
   const personalEntry=entries.find(e=>e.kind==='userdata');
   const idMap=new Map();
@@ -121,7 +225,11 @@ async function restoreBackupPackage(file,password,selection,onProgress){
       };
       paint('正在读取…',true);
       try{
-        if(e.mode==='source'){
+        if(e.mode==='parsed-v2'){
+          const children=childrenByBook.get(String(e.bookId))||[];
+          await restoreParsedBookV2(file,pkg,e,children,idMap,paint);
+          parsedCount++;
+        }else if(e.mode==='source'){
           const metaEntry=metaByBook.get(String(e.bookId));
           let restoredLazy=false;
           if(metaEntry){
@@ -239,7 +347,7 @@ async function restoreBackupPackageSummary(file,password,header,headBytes){
     header:pkg.header,index:pkg.index,
     books:books.length,
     sources:books.filter(e=>e.mode==='source').length,
-    parsed:books.filter(e=>e.mode==='parsed').length,
+    parsed:books.filter(e=>e.mode==='parsed'||e.mode==='parsed-v2').length,
     personal:entries.some(e=>e.kind==='userdata'),
     bytes:Number(file.size||0),
     entries

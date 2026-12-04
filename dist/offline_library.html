@@ -15167,6 +15167,52 @@ async function backupEstimate(opts){
   const bookBytes=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0);
   return {metas,sourceBytes,bookBytes,est:bookBytes+sourceBytes,count:metas.length};
 }
+// Parsed books are written as small independent entries instead of one giant
+// JSON object. Restore can then write documents and assets as they arrive and
+// never holds a 100MB+ book in memory. Extract packs are included here, which
+// the old loadBook({skipExtractAssets}) path deliberately skipped.
+async function writeParsedBookV2(writer,m,state,paint){
+  const id=String(m.id),oldGen=m.gen,gen=oldGen||Date.now();
+  paint('正在读取正文和图片…',true);
+  let docsRaw=[];
+  try{docsRaw=await reqP(tx('bookDocs').index('byBook').getAll(id))}catch(e){}
+  const docs=docsRaw.filter(d=>oldGen===undefined||d.gen===undefined||d.gen===oldGen).map(({key:_k,bookId:_b,gen:_g,...d})=>d);
+  let assetKeys=[];
+  try{assetKeys=await reqP(tx('bookAssets').index('byBook').getAllKeys(id))}catch(e){}
+  const meta={...m,id,gen};
+  paint('正在打包书目…',true);
+  await writer.beginEntry(2,{
+    kind:'book',mode:'parsed-v2',bookId:id,title:m.displayTitle||m.title||id,
+    docCount:docs.length,assetCount:Number(m.assetCount||assetKeys.length),gen,
+    meta:backupPkgPickMeta(m)
+  },'gzip');
+  await writePackedValue(meta,writer,()=>{},state);
+  await writer.endEntry();
+  const DOC_CHUNK=32;
+  for(let i=0,chunk=0;i<docs.length;i+=DOC_CHUNK,chunk++){
+    paint(`正在打包正文… ${Math.min(i+DOC_CHUNK,docs.length)} / ${docs.length}`,true);
+    await writer.beginEntry(5,{kind:'bookDoc',bookId:id,gen,chunk},'gzip');
+    await writePackedValue(docs.slice(i,i+DOC_CHUNK),writer,()=>{},state);
+    await writer.endEntry();
+  }
+  let written=0;
+  for(const key of assetKeys){
+    const rec=await reqP(tx('bookAssets').get(key));
+    if(!rec||(oldGen!==undefined&&rec.gen!==undefined&&rec.gen!==oldGen))continue;
+    paint(`正在打包图片和摘录… ${++written} / ${assetKeys.length}`,true);
+    await writer.beginEntry(6,{kind:'bookAsset',bookId:id,gen,name:String(rec.name||'')},'store');
+    await writer.writeStoredBlob(rec.blob);
+    await writer.endEntry();
+  }
+  let aux=null;
+  try{aux=await getBookAux(id,oldGen)}catch(e){}
+  if(aux){
+    paint('正在打包索引和摘录位置…',true);
+    await writer.beginEntry(7,{kind:'bookAux',bookId:id,gen},'gzip');
+    await writePackedValue(aux,writer,()=>{},state);
+    await writer.endEntry();
+  }
+}
 async function exportBackup(opts={}){
   const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||'')};
   const endPerf=perfStart('导出备份',{personal:options.personal?1:0,books:options.books?1:0,sources:options.sources?1:0});
@@ -15226,17 +15272,7 @@ async function exportBackup(opts={}){
           await writer.endEntry();
           sourceCount++;bookCount++;
         }else{
-          currentStep='正在读取正文和图片…';paint(currentStep,true);
-          const full=await loadBook(m.id,{assets:true,skipExtractAssets:true});
-          if(!full){logDiag('warn','备份跳过无法读取的出版物',{id:m.id});continue}
-          currentStep='正在打包正文和图片…';paint(currentStep,true);
-          await writer.beginEntry(2,{
-            kind:'book',mode:'parsed',bookId:String(m.id),title,
-            docCount:(full.docs||[]).length,assetCount:(full.assets||[]).length,
-            meta:backupPkgPickMeta(m)
-          },'gzip');
-          await writePackedValue(full,writer,()=>{},state);
-          await writer.endEntry();
+          await writeParsedBookV2(writer,m,state,paint);
           parsedCount++;bookCount++;
         }
         await tick();
@@ -15393,11 +15429,115 @@ async function saveBookDocsMetadata(bookId,gen,docs){
   });
   return docs.length;
 }
+async function restorePutDocs(bookId,gen,docs){
+  if(!Array.isArray(docs)||!docs.length)return;
+  const t=idb.transaction('bookDocs','readwrite');
+  const s=t.objectStore('bookDocs');
+  for(const d of docs){
+    if(!d)continue;
+    const docId=String(d.docId!==undefined?d.docId:d.id);
+    const {key:_k,bookId:_b,gen:_g,...rest}=d;
+    s.put({key:`${bookId}:${gen}:${docId}`,bookId,gen,docId,mepsId:Number(d.mepsId||0),ord:d.ord,...rest});
+  }
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('恢复正文事务被中止'))});
+}
+async function restorePutAsset(bookId,gen,name,blob){
+  if(!name)return 0;
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookAssets','readwrite');
+    t.objectStore('bookAssets').put({key:`${bookId}:${gen}:${name}`,bookId,gen,name,blob});
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('恢复图片事务被中止'));
+  });
+  return Number(blob&&blob.size||0);
+}
+async function restoreDeleteGen(bookId,gen){
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction(['bookDocs','bookAssets'],'readwrite');
+      for(const name of ['bookDocs','bookAssets']){
+        const idx=t.objectStore(name).index('byBook');
+        const r=idx.openCursor(IDBKeyRange.only(bookId));
+        r.onsuccess=e=>{const c=e.target.result;if(!c)return;if(c.value&&c.value.gen===gen)t.objectStore(name).delete(c.primaryKey);c.continue()};
+      }
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理恢复残留事务被中止'));
+    });
+  }catch(e){}
+}
+async function restoreSaveBookWithAux(meta,aux){
+  const sealed=await sealUserRecord('bookMeta',meta);
+  const stores=aux?['bookMeta','books','bookAux']:['bookMeta','books'];
+  const t=idb.transaction(stores,'readwrite');
+  t.objectStore('bookMeta').put(sealed);t.objectStore('books').put(sealed);
+  if(aux)t.objectStore('bookAux').put({...aux,id:meta.id,gen:meta.gen});
+  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('恢复书目事务被中止'))});
+  if(allBooksCache){
+    const i=allBooksCache.findIndex(b=>String(b&&b.id)===String(meta.id));
+    if(i>=0)allBooksCache[i]={...allBooksCache[i],...meta};
+    else allBooksCache.push({...meta});
+  }
+}
+async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
+  const text=await readBackupEntryText(file,pkg,e);
+  let meta=null;
+  try{meta=await unpackValue(JSON.parse(text))}catch(err){meta=null}
+  if(!meta||typeof meta!=='object')meta=Object.assign({},e.meta||{});
+  if(!meta.id)meta.id=e.bookId;
+  const oldId=String(meta.id||e.bookId||'');
+  const map=buildRestoreIdMap([meta]);
+  map.forEach((v,k)=>idMap.set(k,v));
+  const newId=String(meta.id);
+  if(oldId&&oldId!==newId){idMap.set(oldId,newId);try{await deleteBookRecord(oldId);await deleteBookSource(oldId)}catch(err){}}
+  const gen=meta.gen||e.gen||Date.now();
+  meta.gen=gen;
+  if(!meta.categoryPath)meta.categoryPath=classifyPublication(meta);
+  let bytes=Number(meta.estimatedSize||0);
+  try{
+    const docs=children.filter(c=>c.kind==='bookDoc').sort((a,b)=>Number(a.chunk||0)-Number(b.chunk||0));
+    for(let i=0;i<docs.length;i++){
+      paint(`正在写回正文… ${i+1} / ${docs.length}`,true);
+      const list=await unpackValue(JSON.parse(await readBackupEntryText(file,pkg,docs[i])));
+      if(Array.isArray(list)){
+        if(!bytes)for(const d of list)bytes+=String(d&&d.html||'').length*2;
+        await restorePutDocs(newId,gen,list);
+      }
+    }
+    const assets=children.filter(c=>c.kind==='bookAsset');
+    for(let i=0;i<assets.length;i++){
+      paint(`正在写回图片和摘录… ${i+1} / ${assets.length}`,true);
+      const blob=await readBackupEntryBlob(file,pkg,assets[i]);
+      bytes+=await restorePutAsset(newId,gen,assets[i].name,blob);
+    }
+    let aux=null;
+    const auxEntry=children.find(c=>c.kind==='bookAux');
+    if(auxEntry){
+      paint('正在写回索引…',true);
+      aux=await unpackValue(JSON.parse(await readBackupEntryText(file,pkg,auxEntry)));
+      if(!aux||typeof aux!=='object')aux=null;
+    }
+    if(bytes&&!Number(meta.estimatedSize||0))meta.estimatedSize=bytes;
+    paint('正在写入书目…',true);
+    await restoreSaveBookWithAux(meta,aux);
+  }catch(err){
+    await restoreDeleteGen(newId,gen);
+    throw err;
+  }
+  bookLoadCache.delete(newId);
+  try{await purgeOldGenerations(newId,gen)}catch(err){}
+  return newId;
+}
 async function restoreBackupPackage(file,password,selection,onProgress){
   const sel=Object.assign({personal:true,books:true},selection||{});
   const pkg=await readBackupPackageIndex(file,password);
   const entries=pkg.index.entries||[];
   const bookEntries=entries.filter(e=>e.kind==='book');
+  const childrenByBook=new Map();
+  for(const ce of entries){
+    if(ce.kind!=='bookDoc'&&ce.kind!=='bookAsset'&&ce.kind!=='bookAux')continue;
+    const key=String(ce.bookId||'');
+    if(!key)continue;
+    if(!childrenByBook.has(key))childrenByBook.set(key,[]);
+    childrenByBook.get(key).push(ce);
+  }
   const metaByBook=new Map(entries.filter(e=>e.kind==='bookMeta').map(e=>[String(e.bookId),e]));
   const personalEntry=entries.find(e=>e.kind==='userdata');
   const idMap=new Map();
@@ -15416,7 +15556,11 @@ async function restoreBackupPackage(file,password,selection,onProgress){
       };
       paint('正在读取…',true);
       try{
-        if(e.mode==='source'){
+        if(e.mode==='parsed-v2'){
+          const children=childrenByBook.get(String(e.bookId))||[];
+          await restoreParsedBookV2(file,pkg,e,children,idMap,paint);
+          parsedCount++;
+        }else if(e.mode==='source'){
           const metaEntry=metaByBook.get(String(e.bookId));
           let restoredLazy=false;
           if(metaEntry){
@@ -15534,7 +15678,7 @@ async function restoreBackupPackageSummary(file,password,header,headBytes){
     header:pkg.header,index:pkg.index,
     books:books.length,
     sources:books.filter(e=>e.mode==='source').length,
-    parsed:books.filter(e=>e.mode==='parsed').length,
+    parsed:books.filter(e=>e.mode==='parsed'||e.mode==='parsed-v2').length,
     personal:entries.some(e=>e.kind==='userdata'),
     bytes:Number(file.size||0),
     entries

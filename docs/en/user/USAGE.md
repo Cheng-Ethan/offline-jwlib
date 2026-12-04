@@ -209,7 +209,7 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 | Storage numbers in diagnostics look different | "Browser total" is what the browser reports for the whole site; "App content" breaks out parsed text/media, original packages and notes. The difference is mostly database indexes, old-generation leftovers and compression overhead; run "Clean old versions and leftovers" and check again |
 | A dialog is half hidden, or its buttons sit under the keyboard or screen edge | Update to 2.7.0 or later: import, confirm, app-lock and share dialogs are positioned inside the visible area, move up when the keyboard opens and keep their buttons tappable |
 | External links do not open | By design: the offline app never goes online |
-| Large restore fails | Use a browser with `file.stream()`, or split backups |
+| Large restore fails | Backups made with 3.5.0 restore entry by entry with low memory; older backups may still read a whole book, so use desktop Chrome or split backups |
 
 See [FAQ.md](FAQ.md) and [../dev/TESTING.md](../dev/TESTING.md).
 

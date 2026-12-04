@@ -106,6 +106,7 @@ Current backups use a custom package beginning with `OLBAK3\n`, deliberately not
 
 - Each entry is gzip-compressed separately; raw JWPUB entries use `store` and are no longer Base64-encoded.
 - Source-backed books also get a `bookMeta` entry (book, table of contents and document-title metadata). Restore no longer re-parses the whole package; bodies are read on demand.
+- Parsed books use `parsed-v2`: the main entry stores only the book metadata; documents are written in 32-document `bookDoc` blocks, each image/extract pack becomes a separate `bookAsset` entry (`store`), and indexes/extract positions go into `bookAux`. Restore writes them entry by entry into IndexedDB and never loads the whole book JSON. Old `parsed` whole-book entries remain readable but use more memory.
 - When encrypted, each entry is split into AES-GCM chunks of about 1 MB (compressed output chunks can be smaller) with a random IV and AAD bound to `fileId + entry ID + chunk index`.
 - The index records entry type, title/counts, offset, chunk count, compression and sizes. The index itself is gzip-compressed and encrypted, so entry names never appear in plaintext.
 - The backup password is derived with PBKDF2 (310000 iterations) and is independent of the app-lock password; only the salt/iterations go in the header.
@@ -114,7 +115,7 @@ Current backups use a custom package beginning with `OLBAK3\n`, deliberately not
 
 ## 4. Restore flow
 
-v3 package: read the header and the index at the end → decrypt/decompress entry by entry → for source-backed books restore the package plus book/document metadata and read bodies on demand (fall back to re-parsing only when metadata is missing); for parsed books call `persistBook()` → restore personal data and remap IDs → refresh canonical anchors. Legacy JSON still follows the streamed flow below.
+v3 package: read the header and the index at the end → decrypt/decompress entry by entry → for source-backed books restore the package plus book/document metadata and read bodies on demand (fall back to re-parsing only when metadata is missing); for parsed-v2 books write the metadata, document blocks, image/extract packs and aux entry one at a time; restore personal data and remap IDs → refresh canonical anchors. Legacy JSON and old `parsed` entries still use the whole-book flow.
 
 ```text
 pick file

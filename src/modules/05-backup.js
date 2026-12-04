@@ -110,6 +110,52 @@ async function backupEstimate(opts){
   const bookBytes=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0);
   return {metas,sourceBytes,bookBytes,est:bookBytes+sourceBytes,count:metas.length};
 }
+// Parsed books are written as small independent entries instead of one giant
+// JSON object. Restore can then write documents and assets as they arrive and
+// never holds a 100MB+ book in memory. Extract packs are included here, which
+// the old loadBook({skipExtractAssets}) path deliberately skipped.
+async function writeParsedBookV2(writer,m,state,paint){
+  const id=String(m.id),oldGen=m.gen,gen=oldGen||Date.now();
+  paint('正在读取正文和图片…',true);
+  let docsRaw=[];
+  try{docsRaw=await reqP(tx('bookDocs').index('byBook').getAll(id))}catch(e){}
+  const docs=docsRaw.filter(d=>oldGen===undefined||d.gen===undefined||d.gen===oldGen).map(({key:_k,bookId:_b,gen:_g,...d})=>d);
+  let assetKeys=[];
+  try{assetKeys=await reqP(tx('bookAssets').index('byBook').getAllKeys(id))}catch(e){}
+  const meta={...m,id,gen};
+  paint('正在打包书目…',true);
+  await writer.beginEntry(2,{
+    kind:'book',mode:'parsed-v2',bookId:id,title:m.displayTitle||m.title||id,
+    docCount:docs.length,assetCount:Number(m.assetCount||assetKeys.length),gen,
+    meta:backupPkgPickMeta(m)
+  },'gzip');
+  await writePackedValue(meta,writer,()=>{},state);
+  await writer.endEntry();
+  const DOC_CHUNK=32;
+  for(let i=0,chunk=0;i<docs.length;i+=DOC_CHUNK,chunk++){
+    paint(`正在打包正文… ${Math.min(i+DOC_CHUNK,docs.length)} / ${docs.length}`,true);
+    await writer.beginEntry(5,{kind:'bookDoc',bookId:id,gen,chunk},'gzip');
+    await writePackedValue(docs.slice(i,i+DOC_CHUNK),writer,()=>{},state);
+    await writer.endEntry();
+  }
+  let written=0;
+  for(const key of assetKeys){
+    const rec=await reqP(tx('bookAssets').get(key));
+    if(!rec||(oldGen!==undefined&&rec.gen!==undefined&&rec.gen!==oldGen))continue;
+    paint(`正在打包图片和摘录… ${++written} / ${assetKeys.length}`,true);
+    await writer.beginEntry(6,{kind:'bookAsset',bookId:id,gen,name:String(rec.name||'')},'store');
+    await writer.writeStoredBlob(rec.blob);
+    await writer.endEntry();
+  }
+  let aux=null;
+  try{aux=await getBookAux(id,oldGen)}catch(e){}
+  if(aux){
+    paint('正在打包索引和摘录位置…',true);
+    await writer.beginEntry(7,{kind:'bookAux',bookId:id,gen},'gzip');
+    await writePackedValue(aux,writer,()=>{},state);
+    await writer.endEntry();
+  }
+}
 async function exportBackup(opts={}){
   const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||'')};
   const endPerf=perfStart('导出备份',{personal:options.personal?1:0,books:options.books?1:0,sources:options.sources?1:0});
@@ -169,17 +215,7 @@ async function exportBackup(opts={}){
           await writer.endEntry();
           sourceCount++;bookCount++;
         }else{
-          currentStep='正在读取正文和图片…';paint(currentStep,true);
-          const full=await loadBook(m.id,{assets:true,skipExtractAssets:true});
-          if(!full){logDiag('warn','备份跳过无法读取的出版物',{id:m.id});continue}
-          currentStep='正在打包正文和图片…';paint(currentStep,true);
-          await writer.beginEntry(2,{
-            kind:'book',mode:'parsed',bookId:String(m.id),title,
-            docCount:(full.docs||[]).length,assetCount:(full.assets||[]).length,
-            meta:backupPkgPickMeta(m)
-          },'gzip');
-          await writePackedValue(full,writer,()=>{},state);
-          await writer.endEntry();
+          await writeParsedBookV2(writer,m,state,paint);
           parsedCount++;bookCount++;
         }
         await tick();
