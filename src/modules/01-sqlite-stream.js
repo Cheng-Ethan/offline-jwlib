@@ -9,11 +9,11 @@
 
 const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
-const SQLITE_STREAM_CHUNK=1024*1024;
-const SQLITE_STREAM_PAGE_CACHE=64;
-const SQLITE_STREAM_CHUNK_CACHE=32;
-const SQLITE_STREAM_MEMORY_LIMIT=256*1024*1024;
-const SQLITE_STREAM_BATCH=16;
+const SQLITE_STREAM_CHUNK=8*1024*1024;
+const SQLITE_STREAM_PAGE_CACHE=512;
+const SQLITE_STREAM_CHUNK_CACHE=12;
+const SQLITE_STREAM_MEMORY_LIMIT=192*1024*1024;
+const SQLITE_STREAM_BATCH=4;
 
 function sqliteU16(b,o){return (b[o]<<8)|b[o+1]}
 function sqliteBE16(b,o){return sqliteU16(b,o)}
@@ -541,19 +541,18 @@ async function openJwpubDbStream(entry,session,onProgress){
   if(raw.method===0){
     const blob=await readZipEntryBlob(raw);
     const db=await openStreamingSqlite(sqliteBlobStore(blob));
-    db.streamCache='memory';db.openMs=Date.now()-started;
+    db.streamCache='memory';db.inflateMode='stored';db.openMs=Date.now()-started;
     return db;
   }
   if(onProgress)onProgress('正在流式解压数据库…');
   // Phones with enough memory read the decompressed database from chunked
   // Blobs directly; this avoids writing and re-reading 200MB through
   // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
-  const deviceMem=typeof navigator!=='undefined'?Number(navigator.deviceMemory||0):0;
-  if(usize<=SQLITE_STREAM_MEMORY_LIMIT&&(!deviceMem||deviceMem>=4)){
+  if(usize<=SQLITE_STREAM_MEMORY_LIMIT){
     try{
-      const blob=await inflateZipEntryToBlob(raw);
+      const blob=await inflateZipEntryToBlob(raw,onProgress);
       const db=await openStreamingSqlite(sqliteBlobStore(blob));
-      db.streamCache='memory';db.openMs=Date.now()-started;
+      db.streamCache='memory';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
       return db;
     }catch(e){
       logDiag('warn','内存分块读取失败，改用临时分块',{message:e&&e.message||String(e)});
@@ -569,14 +568,14 @@ async function openJwpubDbStream(entry,session,onProgress){
     logDiag('warn','临时分块存储失败，改用内存分块',{message:msg});
     const blob=await inflateZipEntryToBlob(raw);
     const db=await openStreamingSqlite(sqliteBlobStore(blob));
-    db.streamCache='memory';db.openMs=Date.now()-started;
+    db.streamCache='memory';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
     return db;
   }
   try{
     const db=await openStreamingSqlite(store);
     const close=db.close;
     db.close=async()=>{try{await close()}finally{await store.cleanup()}};
-    db.streamCache='indexeddb';db.openMs=Date.now()-started;
+    db.streamCache='indexeddb';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
     return db;
   }catch(e){
     await store.cleanup();

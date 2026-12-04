@@ -3,7 +3,7 @@
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
 const sourceDbCache=new Map(),sourceAssetCache=new Map();
-const SOURCE_DB_CACHE_MAX=1,SOURCE_ASSET_CACHE_MAX=16;
+const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16;
 // Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
 // read promotes it to "protected", so often-read chapters survive while a
 // one-off lookup is evicted first. Eviction is by bytes, not item count.
@@ -74,20 +74,34 @@ async function sourcePubMeta(db){
   };
 }
 
+async function trimSourceDbCache(need,keepKey){
+  let total=0;
+  for(const e of sourceDbCache.values())total+=Number(e.dbSize||0);
+  const budget=Math.max(SOURCE_DB_CACHE_BYTES,Number(need||0));
+  while(sourceDbCache.size&&total+Number(need||0)>budget){
+    const first=sourceDbCache.entries().next().value;
+    if(!first)break;
+    const [oldKey,old]=first;
+    if(keepKey!==undefined&&String(oldKey)===String(keepKey))break;
+    try{await old.db.close()}catch(e){}
+    sourceDbCache.delete(oldKey);
+    total-=Number(old.dbSize||0);
+  }
+  if(Number(need||0)>SOURCE_DB_CACHE_BYTES){
+    while(sourceDbCache.size){
+      const [oldKey,old]=sourceDbCache.entries().next().value;
+      if(keepKey!==undefined&&String(oldKey)===String(keepKey))break;
+      try{await old.db.close()}catch(e){}
+      sourceDbCache.delete(oldKey);
+    }
+  }
+}
 async function openBookSourceDb(bookId){
   const key=String(bookId);
   const cached=sourceDbCache.get(key);
   if(cached){sourceDbCache.delete(key);sourceDbCache.set(key,cached);return cached}
   const endPerf=perfStart('打开原始包',{bookId});
   try{
-    // Close the previous package before building the next one. Keeping both
-    // SQLite databases alive at once doubles peak memory, which is what makes
-    // a large Bible kill the page on a phone.
-    while(sourceDbCache.size>=SOURCE_DB_CACHE_MAX){
-      const [oldKey,old]=sourceDbCache.entries().next().value;
-      try{await old.db.close()}catch(e){}
-      sourceDbCache.delete(oldKey);
-    }
     const rec=await getBookSource(bookId);
     if(!rec)throw new Error('没有保存原始包');
     let pkg=null,manifest={},dbBytes=null,db=null;
@@ -106,6 +120,7 @@ async function openBookSourceDb(bookId){
       }
     }
     const dbSize=pkg&&pkg.dbEntry?pubEntryBytes(pkg.dbEntry):(rec.db?Number(rec.db.size||0):0);
+    await trimSourceDbCache(dbSize);
     if(dbSize>48*1024*1024&&typeof openJwpubDbStream==='function'){
       const session='src-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
       try{
@@ -135,13 +150,9 @@ async function openBookSourceDb(bookId){
     const pub=await sourcePubMeta(db);
     const ki=await keyIv(pub);
     if(pkg)for(const e of pkg.innerEntries){if(!e.dir)assetIndex.set(resourceKey(e.name),e)}
-    const entry={db,ki,bookId:key,pkg,assetIndex};
+    const entry={db,ki,bookId:key,pkg,assetIndex,dbSize};
     sourceDbCache.set(key,entry);
-    while(sourceDbCache.size>SOURCE_DB_CACHE_MAX){
-      const [oldKey,old]=sourceDbCache.entries().next().value;
-      try{await old.db.close()}catch(e){}
-      sourceDbCache.delete(oldKey);
-    }
+    await trimSourceDbCache(0,key);
     return entry;
   }finally{endPerf()}
 }

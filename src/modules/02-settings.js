@@ -336,7 +336,7 @@ function renderDiagnostics(box,d){
     const mem=card('导入内存（按页读取验证）',true);
     const rows=memBooks.map(b=>{
       const r=b.importReport||{},m=r.memory||{};
-      const modeText=r.streamDb?(r.dbCache==='memory'?'按页 · 内存缓存':r.dbCache==='indexeddb'?'按页 · 临时分块':'按页读取'):'整库读取';
+      const modeText=r.streamDb?('按页 · '+(r.dbCache==='memory'?'内存缓存':r.dbCache==='indexeddb'?'临时分块':'读取')+(r.dbInflate==='pako'?' · pako':'')):'整库读取';
       const mode={text:modeText,kind:r.streamDb?'ok':'warn'};
       const alloc=r.streamDb?'0B':(Number(r.dbAllocatedBytes||0)?fmtMb(r.dbAllocatedBytes):'未记录');
       const time=r.ms!=null?`${Math.round(r.ms)}ms${r.dbOpenMs?`（DB ${Math.round(r.dbOpenMs)}ms）`:''}`:'—';

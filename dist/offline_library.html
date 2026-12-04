@@ -4867,7 +4867,7 @@ async function bookSourceTotalBytes(){
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
 const sourceDbCache=new Map(),sourceAssetCache=new Map();
-const SOURCE_DB_CACHE_MAX=1,SOURCE_ASSET_CACHE_MAX=16;
+const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16;
 // Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
 // read promotes it to "protected", so often-read chapters survive while a
 // one-off lookup is evicted first. Eviction is by bytes, not item count.
@@ -4938,20 +4938,34 @@ async function sourcePubMeta(db){
   };
 }
 
+async function trimSourceDbCache(need,keepKey){
+  let total=0;
+  for(const e of sourceDbCache.values())total+=Number(e.dbSize||0);
+  const budget=Math.max(SOURCE_DB_CACHE_BYTES,Number(need||0));
+  while(sourceDbCache.size&&total+Number(need||0)>budget){
+    const first=sourceDbCache.entries().next().value;
+    if(!first)break;
+    const [oldKey,old]=first;
+    if(keepKey!==undefined&&String(oldKey)===String(keepKey))break;
+    try{await old.db.close()}catch(e){}
+    sourceDbCache.delete(oldKey);
+    total-=Number(old.dbSize||0);
+  }
+  if(Number(need||0)>SOURCE_DB_CACHE_BYTES){
+    while(sourceDbCache.size){
+      const [oldKey,old]=sourceDbCache.entries().next().value;
+      if(keepKey!==undefined&&String(oldKey)===String(keepKey))break;
+      try{await old.db.close()}catch(e){}
+      sourceDbCache.delete(oldKey);
+    }
+  }
+}
 async function openBookSourceDb(bookId){
   const key=String(bookId);
   const cached=sourceDbCache.get(key);
   if(cached){sourceDbCache.delete(key);sourceDbCache.set(key,cached);return cached}
   const endPerf=perfStart('打开原始包',{bookId});
   try{
-    // Close the previous package before building the next one. Keeping both
-    // SQLite databases alive at once doubles peak memory, which is what makes
-    // a large Bible kill the page on a phone.
-    while(sourceDbCache.size>=SOURCE_DB_CACHE_MAX){
-      const [oldKey,old]=sourceDbCache.entries().next().value;
-      try{await old.db.close()}catch(e){}
-      sourceDbCache.delete(oldKey);
-    }
     const rec=await getBookSource(bookId);
     if(!rec)throw new Error('没有保存原始包');
     let pkg=null,manifest={},dbBytes=null,db=null;
@@ -4970,6 +4984,7 @@ async function openBookSourceDb(bookId){
       }
     }
     const dbSize=pkg&&pkg.dbEntry?pubEntryBytes(pkg.dbEntry):(rec.db?Number(rec.db.size||0):0);
+    await trimSourceDbCache(dbSize);
     if(dbSize>48*1024*1024&&typeof openJwpubDbStream==='function'){
       const session='src-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
       try{
@@ -4999,13 +5014,9 @@ async function openBookSourceDb(bookId){
     const pub=await sourcePubMeta(db);
     const ki=await keyIv(pub);
     if(pkg)for(const e of pkg.innerEntries){if(!e.dir)assetIndex.set(resourceKey(e.name),e)}
-    const entry={db,ki,bookId:key,pkg,assetIndex};
+    const entry={db,ki,bookId:key,pkg,assetIndex,dbSize};
     sourceDbCache.set(key,entry);
-    while(sourceDbCache.size>SOURCE_DB_CACHE_MAX){
-      const [oldKey,old]=sourceDbCache.entries().next().value;
-      try{await old.db.close()}catch(e){}
-      sourceDbCache.delete(oldKey);
-    }
+    await trimSourceDbCache(0,key);
     return entry;
   }finally{endPerf()}
 }
@@ -5974,11 +5985,11 @@ async function readJwpubManifestIdentity(file){
 
 const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
-const SQLITE_STREAM_CHUNK=1024*1024;
-const SQLITE_STREAM_PAGE_CACHE=64;
-const SQLITE_STREAM_CHUNK_CACHE=32;
-const SQLITE_STREAM_MEMORY_LIMIT=256*1024*1024;
-const SQLITE_STREAM_BATCH=16;
+const SQLITE_STREAM_CHUNK=8*1024*1024;
+const SQLITE_STREAM_PAGE_CACHE=512;
+const SQLITE_STREAM_CHUNK_CACHE=12;
+const SQLITE_STREAM_MEMORY_LIMIT=192*1024*1024;
+const SQLITE_STREAM_BATCH=4;
 
 function sqliteU16(b,o){return (b[o]<<8)|b[o+1]}
 function sqliteBE16(b,o){return sqliteU16(b,o)}
@@ -6506,19 +6517,18 @@ async function openJwpubDbStream(entry,session,onProgress){
   if(raw.method===0){
     const blob=await readZipEntryBlob(raw);
     const db=await openStreamingSqlite(sqliteBlobStore(blob));
-    db.streamCache='memory';db.openMs=Date.now()-started;
+    db.streamCache='memory';db.inflateMode='stored';db.openMs=Date.now()-started;
     return db;
   }
   if(onProgress)onProgress('正在流式解压数据库…');
   // Phones with enough memory read the decompressed database from chunked
   // Blobs directly; this avoids writing and re-reading 200MB through
   // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
-  const deviceMem=typeof navigator!=='undefined'?Number(navigator.deviceMemory||0):0;
-  if(usize<=SQLITE_STREAM_MEMORY_LIMIT&&(!deviceMem||deviceMem>=4)){
+  if(usize<=SQLITE_STREAM_MEMORY_LIMIT){
     try{
-      const blob=await inflateZipEntryToBlob(raw);
+      const blob=await inflateZipEntryToBlob(raw,onProgress);
       const db=await openStreamingSqlite(sqliteBlobStore(blob));
-      db.streamCache='memory';db.openMs=Date.now()-started;
+      db.streamCache='memory';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
       return db;
     }catch(e){
       logDiag('warn','内存分块读取失败，改用临时分块',{message:e&&e.message||String(e)});
@@ -6534,14 +6544,14 @@ async function openJwpubDbStream(entry,session,onProgress){
     logDiag('warn','临时分块存储失败，改用内存分块',{message:msg});
     const blob=await inflateZipEntryToBlob(raw);
     const db=await openStreamingSqlite(sqliteBlobStore(blob));
-    db.streamCache='memory';db.openMs=Date.now()-started;
+    db.streamCache='memory';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
     return db;
   }
   try{
     const db=await openStreamingSqlite(store);
     const close=db.close;
     db.close=async()=>{try{await close()}finally{await store.cleanup()}};
-    db.streamCache='indexeddb';db.openMs=Date.now()-started;
+    db.streamCache='indexeddb';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
     return db;
   }catch(e){
     await store.cleanup();
@@ -6669,7 +6679,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const importGen=Date.now();
   const ki=await keyIv(pub);
   const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
-  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbOpenMs:db&&db.openMs||0};
+  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbInflate:db&&db.inflateMode||'',dbOpenMs:db&&db.openMs||0};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
   onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
   const docRows=await dbRowsAsync(db,'Document');
@@ -8090,7 +8100,7 @@ function renderDiagnostics(box,d){
     const mem=card('导入内存（按页读取验证）',true);
     const rows=memBooks.map(b=>{
       const r=b.importReport||{},m=r.memory||{};
-      const modeText=r.streamDb?(r.dbCache==='memory'?'按页 · 内存缓存':r.dbCache==='indexeddb'?'按页 · 临时分块':'按页读取'):'整库读取';
+      const modeText=r.streamDb?('按页 · '+(r.dbCache==='memory'?'内存缓存':r.dbCache==='indexeddb'?'临时分块':'读取')+(r.dbInflate==='pako'?' · pako':'')):'整库读取';
       const mode={text:modeText,kind:r.streamDb?'ok':'warn'};
       const alloc=r.streamDb?'0B':(Number(r.dbAllocatedBytes||0)?fmtMb(r.dbAllocatedBytes):'未记录');
       const time=r.ms!=null?`${Math.round(r.ms)}ms${r.dbOpenMs?`（DB ${Math.round(r.dbOpenMs)}ms）`:''}`:'—';

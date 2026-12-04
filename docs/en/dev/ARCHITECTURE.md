@@ -222,7 +222,7 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 ### 5.1 Large-file memory boundaries
 
 - JWPUB outer/inner ZIP: only the central directory and the requested member are read; STORED `contents` is addressed by offset without copying the whole package.
-- Large databases: read page by page. When memory allows (database ≤256 MB and device memory ≥4 GB) the decompressed bytes stay as chunked Blobs; otherwise they are written to temporary IndexedDB chunks. The page cache holds 64 pages and the chunk cache 32 MB; both are cleared on success or failure.
+- Large databases: read page by page. When memory allows (database ≤192 MB) the decompressed bytes stay as chunked Blobs; otherwise they are written to temporary IndexedDB chunks. The page cache holds 512 pages (~2 MB) and the chunk cache 12×8 MB; both are cleared on success or failure. The source-reading cache keeps recently opened databases up to a 256 MB total, so two ~100 MB books can be switched without decompressing again.
 - Parsed-book backups: split into book, document blocks, image/extract packs and an aux entry; restore writes them one at a time instead of `JSON.parse`-ing the whole book.
 - Legacy JWPUB sharing: reuse the inner ZIP and write the outer ZIP as a stream; CRC is computed per chunk.
 - Official `.jwlibrary`: read and copy Blob members; only `userData.db` still enters sql.js as a whole database (260 MB cap).

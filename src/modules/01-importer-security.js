@@ -102,7 +102,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const importGen=Date.now();
   const ki=await keyIv(pub);
   const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
-  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbOpenMs:db&&db.openMs||0};
+  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbInflate:db&&db.inflateMode||'',dbOpenMs:db&&db.openMs||0};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
   onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
   const docRows=await dbRowsAsync(db,'Document');
