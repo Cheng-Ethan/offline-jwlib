@@ -263,7 +263,7 @@ async function jwlExportToBase(file,opts,onProgress){
     backup.hash=hash;
     backup.schemaVersion=Number(jwlScalar(db,'PRAGMA user_version')||info.version);
     if(!backup.deviceName)backup.deviceName='offline-library';
-    const blob=jwlBuildArchive(archive,manifest,dbBytes);
+    const blob=await jwlBuildArchive(archive,manifest,dbBytes);
     return {blob,report,manifest};
   }finally{try{db.close()}catch(e){}}
 }

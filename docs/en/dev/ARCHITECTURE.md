@@ -83,7 +83,7 @@ src/index.template.html
 | `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
 | `07-jwlibrary-text.js` | Text/date/locale and Location-key helpers for official backups, plus size/colour constants |
-| `07-jwlibrary-zip.js` | ZIP central-directory copying, CRC table, member reads and a streaming ZIP writer |
+| `07-jwlibrary-zip.js` | ZIP central-directory copying, CRC table, member reads and a streaming ZIP writer; official `.jwlibrary` members are read and copied through Blob slices |
 | `07-jwlibrary-sqlite.js` | Small sql.js helpers: open a database, run statements and write Locations |
 | `07-jwlibrary-mapping.js` | Map app books/notes to official Location/Note/UserMark rows |
 | `07-jwlibrary-import.js` | Read an official backup and import notes, tags and highlights |
@@ -218,6 +218,15 @@ Legacy IDs looked like `lang_symbol_year[_issue]`, so notes drifted when a publi
 6. `persistBook()` writes IndexedDB and produces an import report.
 
 Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal files, 48 MB per document, failure ratio 0.6. Database entries above 48 MB use the page-by-page reader in `01-sqlite-stream.js`; the decompressed DB limit is 512 MB, and the reader checks available quota before writing temporary chunks.
+
+### 5.1 Large-file memory boundaries
+
+- JWPUB outer/inner ZIP: only the central directory and the requested member are read; STORED `contents` is addressed by offset without copying the whole package.
+- Large databases: read page by page, write the decompressed result to temporary IndexedDB chunks and keep only a few pages/chunks in memory; clean up on success or failure.
+- Parsed-book backups: split into book, document blocks, image/extract packs and an aux entry; restore writes them one at a time instead of `JSON.parse`-ing the whole book.
+- Legacy JWPUB sharing: reuse the inner ZIP and write the outer ZIP as a stream; CRC is computed per chunk.
+- Official `.jwlibrary`: read and copy Blob members; only `userData.db` still enters sql.js as a whole database (260 MB cap).
+- Compatibility paths that remain: old `parsed` whole-book backups and old `jwpubEnc` whole-package encrypted sources; they are only used when reading old data and use more memory than the new formats.
 
 ## 6. Reader and security boundary
 

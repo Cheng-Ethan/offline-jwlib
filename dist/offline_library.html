@@ -1329,6 +1329,20 @@ html[data-theme="dark"] .bible-font-btn{background:var(--surface-3);color:var(--
   .diag-row{flex-direction:column;gap:2px}
   .diag-row .meta{justify-content:flex-start;text-align:left}
 }
+
+.diag-badges{display:inline-flex;flex-wrap:wrap;gap:3px}
+.diag-table-wrap{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-sm);margin-top:6px;background:var(--surface-2)}
+.diag-table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--text-xs)}
+.diag-table th{position:sticky;top:0;z-index:1;background:var(--surface-3);color:var(--muted);text-align:left;font-size:var(--text-2xs);font-weight:750;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.diag-table td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45;word-break:break-word}
+.diag-table tr:last-child td{border-bottom:0}
+.diag-table th.num,.diag-table td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.diag-table td:first-child{font-weight:600;min-width:96px}
+.diag-table .diag-badges{margin:0}
+@media(max-width:560px){
+  .diag-table{font-size:var(--text-2xs)}
+  .diag-table th,.diag-table td{padding:6px}
+}
 </style>
 </head>
 <body>
@@ -7917,7 +7931,27 @@ function renderDiagnostics(box,d){
   const kv=(parent,label,value)=>{const row=make('div','diag-kv');row.append(make('span','',label),make('strong','',value));parent.appendChild(row);return row};
   const bar=(parent,ratio)=>{const b=make('div','diag-bar');const i=make('i','');i.style.width=Math.max(0,Math.min(100,(Number(ratio)||0)*100))+'%';b.appendChild(i);parent.appendChild(b)};
   const chips=(parent,list)=>{const box=make('div','diag-chips');for(const x of list){box.appendChild(make('span','diag-badge '+(x.ok?'ok':'warn'),x.text))}parent.appendChild(box)};
-  const listRow=(parent,name,meta,badges)=>{const row=make('div','diag-row');row.appendChild(make('span','name',name));const right=make('span','meta');for(const b of badges||[]){if(b)right.appendChild(make('span','diag-badge '+(b.kind||''),b.text))}right.appendChild(document.createTextNode(meta||''));row.appendChild(right);parent.appendChild(row);return row};
+  const badgeList=items=>{const box=make('span','diag-badges');for(const b of items||[]){if(b)box.appendChild(make('span','diag-badge '+(b.kind||''),b.text))}return box};
+  const table=(parent,headers,rows)=>{
+    const wrap=make('div','diag-table-wrap');
+    const t=make('table','diag-table');
+    const thead=make('thead'),htr=make('tr');
+    for(const h of headers)htr.appendChild(make('th',h.num?'num':'',h.label||h));
+    thead.appendChild(htr);t.appendChild(thead);
+    const tbody=make('tbody');
+    for(const row of rows){
+      const tr=make('tr');
+      for(let i=0;i<row.length;i++){
+        const cell=row[i],h=headers[i]||{};
+        const td=make('td',h.num?'num':'');
+        if(cell&&cell.node)td.appendChild(cell.node);
+        else td.textContent=String(cell===undefined||cell===null?'':cell);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    t.appendChild(tbody);wrap.appendChild(t);parent.appendChild(wrap);return wrap;
+  };
 
   const overview=card('概况');
   kv(overview,'应用版本',d.appVersion);
@@ -7961,16 +7995,19 @@ function renderDiagnostics(box,d){
   const memBooks=(d.books||[]).filter(b=>b.importReport&&(b.importReport.memory||b.importReport.dbBytes));
   if(memBooks.length){
     const mem=card('导入内存（按页读取验证）',true);
-    for(const b of memBooks){
+    const rows=memBooks.map(b=>{
       const r=b.importReport||{},m=r.memory||{};
       const mode=r.streamDb?{text:'按页读取',kind:'ok'}:{text:'整库读取',kind:'warn'};
-      const meta=[];
-      meta.push(`数据库 ${fmtMb(r.dbBytes)}`);
-      meta.push(r.streamDb?'整库分配 0B':(Number(r.dbAllocatedBytes||0)?`整库分配 ${fmtMb(r.dbAllocatedBytes)}`:'整库分配 未记录'));
-      if(m.available)meta.push(`JS 堆峰值 ${fmtMb(m.peak)} / ${fmtMb(m.limit)}`);
-      if(r.ms!=null)meta.push(`${Math.round(r.ms)}ms`);
-      listRow(mem,b.title||b.id||'—',meta.join(' · '),[mode]);
-    }
+      const alloc=r.streamDb?'0B':(Number(r.dbAllocatedBytes||0)?fmtMb(r.dbAllocatedBytes):'未记录');
+      return [
+        b.title||b.id||'—',
+        {node:badgeList([mode])},
+        `${fmtMb(r.dbBytes)} / ${alloc}`,
+        m.available?`${fmtMb(m.peak)} / ${fmtMb(m.limit)}`:'—',
+        r.ms!=null?`${Math.round(r.ms)}ms`:'—'
+      ];
+    });
+    table(mem,[{label:'资料'},{label:'模式'},{label:'数据库 / 整库分配'},{label:'JS 堆峰值'},{label:'耗时',num:true}],rows);
     mem.appendChild(make('p','diag-note','“整库分配”是导入器一次性申请的数据库缓冲区；按页读取应为 0B。JS 堆峰值来自浏览器统计，仅供参考。'));
   }
 
@@ -7986,58 +8023,49 @@ function renderDiagnostics(box,d){
   const books=card('出版物',true);
   if(!d.books||!d.books.length)books.appendChild(make('div','diag-note','（无）'));
   else{
-    const scroll=make('div','diag-scroll');
-    for(const b of d.books.slice(0,60)){
+    const rows=d.books.slice(0,60).map(b=>{
       const badges=[];
       if(b.legacy)badges.push({text:'旧格式',kind:'warn'});
       if(b.hasBible)badges.push({text:'圣经',kind:''});
       if(b.hasDatedText)badges.push({text:'每日经文',kind:''});
-      if(b.source)badges.push({text:b.source.encrypted?'原始包已加密':b.source.kind==='legacy'?'旧版原始包':'原始包明文',kind:b.source.encrypted?'ok':'warn'});
       if(b.importReport&&Number(b.importReport.failedDocs||0))badges.push({text:`解码失败 ${b.importReport.failedDocs}`,kind:'bad'});
-      const meta=[`${b.docCount||0} 篇`,fmtMb(b.estimatedSize),b.source&&b.source.size?`原始 ${fmtMb(b.source.size)}`:''].filter(Boolean).join(' · ');
-      listRow(scroll,b.title||b.id||'—',meta,badges);
-    }
-    if(d.books.length>60)scroll.appendChild(make('div','diag-note',`…另有 ${d.books.length-60} 份`));
-    books.appendChild(scroll);
+      const source=b.source?(b.source.encrypted?'已加密':b.source.kind==='legacy'?'旧版':'明文'):'—';
+      const size=`${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}`;
+      return [b.title||b.id||'—',size,source,{node:badgeList(badges)}];
+    });
+    table(books,[{label:'资料'},{label:'文档 / 大小'},{label:'原始包'},{label:'标记'}],rows);
+    if(d.books.length>60)books.appendChild(make('div','diag-note',`…另有 ${d.books.length-60} 份`));
   }
 
   const bible=card('圣经章节缓存');
   const bibles=(d.books||[]).filter(b=>b.hasBible&&b.bibleCache);
   if(!bibles.length)bible.appendChild(make('div','diag-note','（无）'));
-  else for(const b of bibles){
-    const c=b.bibleCache;
-    const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
-      :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
-      :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
-      :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
-      :c.state==='stripped'?'正文已清理，需从原始包重建'
-      :c.state==='error'?'检查失败：'+(c.error||''):'无经文数据';
-    listRow(bible,b.title||b.id,label,[]);
+  else{
+    const rows=bibles.map(b=>{
+      const c=b.bibleCache;
+      const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
+        :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
+        :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
+        :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
+        :c.state==='stripped'?'正文已清理，需从原始包重建'
+        :c.state==='error'?'检查失败：'+(c.error||''):'无经文数据';
+      return [b.title||b.id,label];
+    });
+    table(bible,[{label:'圣经'},{label:'状态'}],rows);
   }
 
   const events=card('最近事件',true);
   const ev=(d.events||[]).slice(-14).reverse();
   if(!ev.length)events.appendChild(make('div','diag-note','（无）'));
   else{
-    const scroll=make('div','diag-scroll');
-    for(const e of ev){
-      const row=make('div','diag-event');
-      row.append(make('time','',String(e.at||'').slice(11,19)));
-      row.appendChild(make('span','diag-badge '+(e.level==='error'?'bad':e.level==='warn'?'warn':'ok'),String(e.level||'info')));
-      row.appendChild(make('span','msg',String(e.message||'')));
-      scroll.appendChild(row);
-    }
-    events.appendChild(scroll);
+    const rows=ev.map(e=>[String(e.at||'').slice(11,19),{node:badgeList([{text:String(e.level||'info'),kind:e.level==='error'?'bad':e.level==='warn'?'warn':'ok'}])},String(e.message||'')]);
+    table(events,[{label:'时间'},{label:'级别'},{label:'内容'}],rows);
   }
 
   const perf=card('性能记录',true);
   const rows=d.perf&&Array.isArray(d.perf.rows)?d.perf.rows.slice(0,10):[];
   if(!rows.length)perf.appendChild(make('div','diag-note','（无）'));
-  else{
-    const scroll=make('div','diag-scroll');
-    for(const r of rows)listRow(scroll,r.name,`均 ${r.avg}ms · 最高 ${r.max}ms · ${r.count} 次`,[]);
-    perf.appendChild(scroll);
-  }
+  else table(perf,[{label:'步骤'},{label:'次数',num:true},{label:'平均',num:true},{label:'最高',num:true}],rows.map(r=>[r.name,`${r.count}`,`${r.avg}ms`,`${r.max}ms`]));
 
   box.appendChild(grid);
   box.appendChild(make('p','diag-note','排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。'));
@@ -13844,24 +13872,26 @@ async function jwlBuildStoredZip(entries,onProgress){
     if(e.blob instanceof Blob)data=e.blob;
     else if(e.data instanceof Blob)data=e.data;
     else data=new Blob([e.data||new Uint8Array(0)]);
-    const usize=Number(data.size||0);
-    if(usize>0xffffffff)throw new Error('ZIP 成员超过 4GB。');
+    const method=Number.isFinite(e.method)?Number(e.method):0;
+    const csize=Number.isFinite(e.csize)?Number(e.csize):Number(data.size||0);
+    const usize=Number.isFinite(e.usize)?Number(e.usize):csize;
+    if(csize>0xffffffff||usize>0xffffffff)throw new Error('ZIP 成员超过 4GB。');
     const crc=Number.isFinite(e.crc)?Number(e.crc)>>>0:await jwlCrc32Blob(data,onProgress?((done,total)=>onProgress(String(e.name),done,total)):null);
     const local=new Uint8Array(30+nameBytes.length);
     const lv=new DataView(local.buffer);
-    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);
-    lv.setUint16(10,now.time,true);lv.setUint16(12,now.date,true);lv.setUint32(14,crc,true);lv.setUint32(18,usize,true);lv.setUint32(22,usize,true);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,method,true);
+    lv.setUint16(10,now.time,true);lv.setUint16(12,now.date,true);lv.setUint32(14,crc,true);lv.setUint32(18,csize,true);lv.setUint32(22,usize,true);
     lv.setUint16(26,nameBytes.length,true);lv.setUint16(28,0,true);
     local.set(nameBytes,30);
     parts.push(local,data);
     const cd=new Uint8Array(46+nameBytes.length);
     const cv=new DataView(cd.buffer);
-    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);
-    cv.setUint16(12,now.time,true);cv.setUint16(14,now.date,true);cv.setUint32(16,crc,true);cv.setUint32(20,usize,true);cv.setUint32(24,usize,true);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,method,true);
+    cv.setUint16(12,now.time,true);cv.setUint16(14,now.date,true);cv.setUint32(16,crc,true);cv.setUint32(20,csize,true);cv.setUint32(24,usize,true);
     cv.setUint16(28,nameBytes.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);
     cd.set(nameBytes,46);
     central.push(cd);
-    offset+=local.length+usize;
+    offset+=local.length+csize;
   }
   if(!central.length)throw new Error('没有可写出的 ZIP 成员。');
   const cdSize=central.reduce((n,c)=>n+c.length,0);
@@ -13940,9 +13970,64 @@ function jwlReadMember(u8,entry,limit){
   if(out.length>limit)throw new Error(`备份成员解压后过大：${entry.name}`);
   return out;
 }
+async function jwlReadArchiveBlob(file){
+  if(!(file&&typeof file.slice==='function'))throw new Error('当前浏览器不支持读取这个文件。');
+  const magic=new Uint8Array(await file.slice(0,4).arrayBuffer());
+  if(!(magic[0]===0x50&&magic[1]===0x4b))throw new Error('这不是 .jwlibrary 文件（缺少 ZIP 头）。');
+  const dir=await readZipDirectoryFromBlob(file);
+  const entries=dir.entries;
+  const safe=entries.filter(e=>jwlSafeMember(e.name));
+  if(!safe.length)throw new Error('压缩包中没有可用成员。');
+  if(safe.some(e=>/(?:^|\/)(?:userData\.db-(?:wal|shm))$/i.test(e.name))){
+    throw new Error('这个压缩包带有 userData.db-wal。请回到官方应用 重新导出完整备份，或在导出前完全关闭官方应用。');
+  }
+  const pickByName=(pred)=>safe.filter(pred).sort((a,b)=>a.name.split('/').length-b.name.split('/').length||a.name.length-b.name.length)[0]||null;
+  const manifestEntry=pickByName(e=>/(^|\/)manifest\.json$/i.test(e.name));
+  const dbEntry=pickByName(e=>/(^|\/)userData\.db$/i.test(e.name));
+  if(!dbEntry)throw new Error('压缩包中没有 userData.db，可能不是官方备份。');
+  const manifestBytes=manifestEntry?await readZipEntryBytes(manifestEntry,JWL_MAX_MANIFEST_BYTES):null;
+  let manifest=null;
+  if(manifestBytes){
+    try{manifest=JSON.parse(new TextDecoder('utf-8').decode(manifestBytes))}
+    catch(e){throw new Error('manifest.json 不是有效的 JSON。')}
+  }
+  const dbBytes=await readZipEntryBytes(dbEntry,JWL_MAX_DB_BYTES);
+  if(!(dbBytes[0]===0x53&&dbBytes[1]===0x51&&dbBytes[2]===0x4c&&dbBytes[3]===0x69))throw new Error('userData.db 不是 SQLite 数据库。');
+  return {stream:true,blob:file,entries,manifest,manifestName:manifestEntry?manifestEntry.name:'manifest.json',dbName:dbEntry.name,dbBytes,schemaVersion:Number(manifest&&manifest.userDataBackup&&manifest.userDataBackup.schemaVersion||0)};
+}
+async function jwlBuildArchiveBlob(archive,manifest,dbBytes){
+  const byName=new Map();
+  for(const e of archive.entries.filter(e=>jwlSafeMember(e.name)))if(!byName.has(e.name))byName.set(e.name,e);
+  const manifestData=new TextEncoder().encode(JSON.stringify(manifest,null,2));
+  const manifestZip=jwlDeflateRaw(manifestData);
+  const entries=[
+    {name:'manifest.json',blob:new Blob([manifestZip]),method:8,crc:jwlCrc32(manifestData),csize:manifestZip.length,usize:manifestData.length}
+  ];
+  if(dbBytes.length>16*1024*1024){
+    entries.push({name:archive.dbName||'userData.db',blob:new Blob([dbBytes]),method:0,crc:jwlCrc32(dbBytes),csize:dbBytes.length,usize:dbBytes.length});
+  }else{
+    const zip=jwlDeflateRaw(dbBytes);
+    entries.push({name:archive.dbName||'userData.db',blob:new Blob([zip]),method:8,crc:jwlCrc32(dbBytes),csize:zip.length,usize:dbBytes.length});
+  }
+  const rest=[...byName.keys()].filter(name=>!/(^|\/)(?:manifest\.json|userData\.db)$/i.test(name)).sort();
+  for(const name of rest){
+    const base=byName.get(name);
+    const off=await readZipEntryDataOffset(base);
+    entries.push({name,blob:archive.blob.slice(off,off+base.csize),method:base.method,crc:base.crc,csize:base.csize,usize:base.usize});
+  }
+  return jwlBuildStoredZip(entries);
+}
 async function jwlReadArchive(file){
   const size=Number(file&&file.size||0)||0;
   if(size>JWL_MAX_ARCHIVE_BYTES)throw new Error(`备份过大（${pubSizeMb(size)} MB）。`);
+  if(file&&typeof file.slice==='function'){
+    try{return await jwlReadArchiveBlob(file)}
+    catch(e){
+      if(!e||e.code!=='JWPUB_NEEDS_LEGACY')throw e;
+      if(size>128*1024*1024)throw new Error(`这个备份的 ZIP 结构需要整包读取（${pubSizeMb(size)} MB），手机上可能内存不足。请改用桌面浏览器导入。`);
+      logDiag('warn','流式读取官方备份失败，改用整包读取',{message:e.message});
+    }
+  }
   const u8=await fileToBytes(file);
   if(!u8.length)throw new Error('文件是空的。');
   if(!(u8[0]===0x50&&u8[1]===0x4b))throw new Error('这不是 .jwlibrary 文件（缺少 ZIP 头）。');
@@ -13966,7 +14051,8 @@ async function jwlReadArchive(file){
   if(!(dbBytes[0]===0x53&&dbBytes[1]===0x51&&dbBytes[2]===0x4c&&dbBytes[3]===0x69))throw new Error('userData.db 不是 SQLite 数据库。');
   return {bytes:u8,entries,manifest,manifestName:manifestEntry?manifestEntry.name:'manifest.json',dbName:dbEntry.name,dbBytes,schemaVersion:Number(manifest&&manifest.userDataBackup&&manifest.userDataBackup.schemaVersion||0)};
 }
-function jwlBuildArchive(archive,manifest,dbBytes){
+async function jwlBuildArchive(archive,manifest,dbBytes){
+  if(archive&&archive.stream&&archive.blob)return jwlBuildArchiveBlob(archive,manifest,dbBytes);
   const entries=archive.entries.filter(e=>jwlSafeMember(e.name));
   const byName=new Map();
   for(const e of entries)if(!byName.has(e.name))byName.set(e.name,e);
@@ -14822,7 +14908,7 @@ async function jwlExportToBase(file,opts,onProgress){
     backup.hash=hash;
     backup.schemaVersion=Number(jwlScalar(db,'PRAGMA user_version')||info.version);
     if(!backup.deviceName)backup.deviceName='offline-library';
-    const blob=jwlBuildArchive(archive,manifest,dbBytes);
+    const blob=await jwlBuildArchive(archive,manifest,dbBytes);
     return {blob,report,manifest};
   }finally{try{db.close()}catch(e){}}
 }

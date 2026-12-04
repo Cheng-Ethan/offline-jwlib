@@ -270,7 +270,27 @@ function renderDiagnostics(box,d){
   const kv=(parent,label,value)=>{const row=make('div','diag-kv');row.append(make('span','',label),make('strong','',value));parent.appendChild(row);return row};
   const bar=(parent,ratio)=>{const b=make('div','diag-bar');const i=make('i','');i.style.width=Math.max(0,Math.min(100,(Number(ratio)||0)*100))+'%';b.appendChild(i);parent.appendChild(b)};
   const chips=(parent,list)=>{const box=make('div','diag-chips');for(const x of list){box.appendChild(make('span','diag-badge '+(x.ok?'ok':'warn'),x.text))}parent.appendChild(box)};
-  const listRow=(parent,name,meta,badges)=>{const row=make('div','diag-row');row.appendChild(make('span','name',name));const right=make('span','meta');for(const b of badges||[]){if(b)right.appendChild(make('span','diag-badge '+(b.kind||''),b.text))}right.appendChild(document.createTextNode(meta||''));row.appendChild(right);parent.appendChild(row);return row};
+  const badgeList=items=>{const box=make('span','diag-badges');for(const b of items||[]){if(b)box.appendChild(make('span','diag-badge '+(b.kind||''),b.text))}return box};
+  const table=(parent,headers,rows)=>{
+    const wrap=make('div','diag-table-wrap');
+    const t=make('table','diag-table');
+    const thead=make('thead'),htr=make('tr');
+    for(const h of headers)htr.appendChild(make('th',h.num?'num':'',h.label||h));
+    thead.appendChild(htr);t.appendChild(thead);
+    const tbody=make('tbody');
+    for(const row of rows){
+      const tr=make('tr');
+      for(let i=0;i<row.length;i++){
+        const cell=row[i],h=headers[i]||{};
+        const td=make('td',h.num?'num':'');
+        if(cell&&cell.node)td.appendChild(cell.node);
+        else td.textContent=String(cell===undefined||cell===null?'':cell);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    t.appendChild(tbody);wrap.appendChild(t);parent.appendChild(wrap);return wrap;
+  };
 
   const overview=card('概况');
   kv(overview,'应用版本',d.appVersion);
@@ -314,16 +334,19 @@ function renderDiagnostics(box,d){
   const memBooks=(d.books||[]).filter(b=>b.importReport&&(b.importReport.memory||b.importReport.dbBytes));
   if(memBooks.length){
     const mem=card('导入内存（按页读取验证）',true);
-    for(const b of memBooks){
+    const rows=memBooks.map(b=>{
       const r=b.importReport||{},m=r.memory||{};
       const mode=r.streamDb?{text:'按页读取',kind:'ok'}:{text:'整库读取',kind:'warn'};
-      const meta=[];
-      meta.push(`数据库 ${fmtMb(r.dbBytes)}`);
-      meta.push(r.streamDb?'整库分配 0B':(Number(r.dbAllocatedBytes||0)?`整库分配 ${fmtMb(r.dbAllocatedBytes)}`:'整库分配 未记录'));
-      if(m.available)meta.push(`JS 堆峰值 ${fmtMb(m.peak)} / ${fmtMb(m.limit)}`);
-      if(r.ms!=null)meta.push(`${Math.round(r.ms)}ms`);
-      listRow(mem,b.title||b.id||'—',meta.join(' · '),[mode]);
-    }
+      const alloc=r.streamDb?'0B':(Number(r.dbAllocatedBytes||0)?fmtMb(r.dbAllocatedBytes):'未记录');
+      return [
+        b.title||b.id||'—',
+        {node:badgeList([mode])},
+        `${fmtMb(r.dbBytes)} / ${alloc}`,
+        m.available?`${fmtMb(m.peak)} / ${fmtMb(m.limit)}`:'—',
+        r.ms!=null?`${Math.round(r.ms)}ms`:'—'
+      ];
+    });
+    table(mem,[{label:'资料'},{label:'模式'},{label:'数据库 / 整库分配'},{label:'JS 堆峰值'},{label:'耗时',num:true}],rows);
     mem.appendChild(make('p','diag-note','“整库分配”是导入器一次性申请的数据库缓冲区；按页读取应为 0B。JS 堆峰值来自浏览器统计，仅供参考。'));
   }
 
@@ -339,58 +362,49 @@ function renderDiagnostics(box,d){
   const books=card('出版物',true);
   if(!d.books||!d.books.length)books.appendChild(make('div','diag-note','（无）'));
   else{
-    const scroll=make('div','diag-scroll');
-    for(const b of d.books.slice(0,60)){
+    const rows=d.books.slice(0,60).map(b=>{
       const badges=[];
       if(b.legacy)badges.push({text:'旧格式',kind:'warn'});
       if(b.hasBible)badges.push({text:'圣经',kind:''});
       if(b.hasDatedText)badges.push({text:'每日经文',kind:''});
-      if(b.source)badges.push({text:b.source.encrypted?'原始包已加密':b.source.kind==='legacy'?'旧版原始包':'原始包明文',kind:b.source.encrypted?'ok':'warn'});
       if(b.importReport&&Number(b.importReport.failedDocs||0))badges.push({text:`解码失败 ${b.importReport.failedDocs}`,kind:'bad'});
-      const meta=[`${b.docCount||0} 篇`,fmtMb(b.estimatedSize),b.source&&b.source.size?`原始 ${fmtMb(b.source.size)}`:''].filter(Boolean).join(' · ');
-      listRow(scroll,b.title||b.id||'—',meta,badges);
-    }
-    if(d.books.length>60)scroll.appendChild(make('div','diag-note',`…另有 ${d.books.length-60} 份`));
-    books.appendChild(scroll);
+      const source=b.source?(b.source.encrypted?'已加密':b.source.kind==='legacy'?'旧版':'明文'):'—';
+      const size=`${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}`;
+      return [b.title||b.id||'—',size,source,{node:badgeList(badges)}];
+    });
+    table(books,[{label:'资料'},{label:'文档 / 大小'},{label:'原始包'},{label:'标记'}],rows);
+    if(d.books.length>60)books.appendChild(make('div','diag-note',`…另有 ${d.books.length-60} 份`));
   }
 
   const bible=card('圣经章节缓存');
   const bibles=(d.books||[]).filter(b=>b.hasBible&&b.bibleCache);
   if(!bibles.length)bible.appendChild(make('div','diag-note','（无）'));
-  else for(const b of bibles){
-    const c=b.bibleCache;
-    const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
-      :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
-      :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
-      :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
-      :c.state==='stripped'?'正文已清理，需从原始包重建'
-      :c.state==='error'?'检查失败：'+(c.error||''):'无经文数据';
-    listRow(bible,b.title||b.id,label,[]);
+  else{
+    const rows=bibles.map(b=>{
+      const c=b.bibleCache;
+      const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
+        :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
+        :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
+        :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
+        :c.state==='stripped'?'正文已清理，需从原始包重建'
+        :c.state==='error'?'检查失败：'+(c.error||''):'无经文数据';
+      return [b.title||b.id,label];
+    });
+    table(bible,[{label:'圣经'},{label:'状态'}],rows);
   }
 
   const events=card('最近事件',true);
   const ev=(d.events||[]).slice(-14).reverse();
   if(!ev.length)events.appendChild(make('div','diag-note','（无）'));
   else{
-    const scroll=make('div','diag-scroll');
-    for(const e of ev){
-      const row=make('div','diag-event');
-      row.append(make('time','',String(e.at||'').slice(11,19)));
-      row.appendChild(make('span','diag-badge '+(e.level==='error'?'bad':e.level==='warn'?'warn':'ok'),String(e.level||'info')));
-      row.appendChild(make('span','msg',String(e.message||'')));
-      scroll.appendChild(row);
-    }
-    events.appendChild(scroll);
+    const rows=ev.map(e=>[String(e.at||'').slice(11,19),{node:badgeList([{text:String(e.level||'info'),kind:e.level==='error'?'bad':e.level==='warn'?'warn':'ok'}])},String(e.message||'')]);
+    table(events,[{label:'时间'},{label:'级别'},{label:'内容'}],rows);
   }
 
   const perf=card('性能记录',true);
   const rows=d.perf&&Array.isArray(d.perf.rows)?d.perf.rows.slice(0,10):[];
   if(!rows.length)perf.appendChild(make('div','diag-note','（无）'));
-  else{
-    const scroll=make('div','diag-scroll');
-    for(const r of rows)listRow(scroll,r.name,`均 ${r.avg}ms · 最高 ${r.max}ms · ${r.count} 次`,[]);
-    perf.appendChild(scroll);
-  }
+  else table(perf,[{label:'步骤'},{label:'次数',num:true},{label:'平均',num:true},{label:'最高',num:true}],rows.map(r=>[r.name,`${r.count}`,`${r.avg}ms`,`${r.max}ms`]));
 
   box.appendChild(grid);
   box.appendChild(make('p','diag-note','排查卡顿：先点“重置计时”，回到出问题的栏目操作一次，再回来查看性能记录。'));

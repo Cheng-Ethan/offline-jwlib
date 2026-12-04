@@ -41,24 +41,26 @@ async function jwlBuildStoredZip(entries,onProgress){
     if(e.blob instanceof Blob)data=e.blob;
     else if(e.data instanceof Blob)data=e.data;
     else data=new Blob([e.data||new Uint8Array(0)]);
-    const usize=Number(data.size||0);
-    if(usize>0xffffffff)throw new Error('ZIP 成员超过 4GB。');
+    const method=Number.isFinite(e.method)?Number(e.method):0;
+    const csize=Number.isFinite(e.csize)?Number(e.csize):Number(data.size||0);
+    const usize=Number.isFinite(e.usize)?Number(e.usize):csize;
+    if(csize>0xffffffff||usize>0xffffffff)throw new Error('ZIP 成员超过 4GB。');
     const crc=Number.isFinite(e.crc)?Number(e.crc)>>>0:await jwlCrc32Blob(data,onProgress?((done,total)=>onProgress(String(e.name),done,total)):null);
     const local=new Uint8Array(30+nameBytes.length);
     const lv=new DataView(local.buffer);
-    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);
-    lv.setUint16(10,now.time,true);lv.setUint16(12,now.date,true);lv.setUint32(14,crc,true);lv.setUint32(18,usize,true);lv.setUint32(22,usize,true);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,method,true);
+    lv.setUint16(10,now.time,true);lv.setUint16(12,now.date,true);lv.setUint32(14,crc,true);lv.setUint32(18,csize,true);lv.setUint32(22,usize,true);
     lv.setUint16(26,nameBytes.length,true);lv.setUint16(28,0,true);
     local.set(nameBytes,30);
     parts.push(local,data);
     const cd=new Uint8Array(46+nameBytes.length);
     const cv=new DataView(cd.buffer);
-    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);
-    cv.setUint16(12,now.time,true);cv.setUint16(14,now.date,true);cv.setUint32(16,crc,true);cv.setUint32(20,usize,true);cv.setUint32(24,usize,true);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,method,true);
+    cv.setUint16(12,now.time,true);cv.setUint16(14,now.date,true);cv.setUint32(16,crc,true);cv.setUint32(20,csize,true);cv.setUint32(24,usize,true);
     cv.setUint16(28,nameBytes.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);
     cd.set(nameBytes,46);
     central.push(cd);
-    offset+=local.length+usize;
+    offset+=local.length+csize;
   }
   if(!central.length)throw new Error('没有可写出的 ZIP 成员。');
   const cdSize=central.reduce((n,c)=>n+c.length,0);
@@ -137,9 +139,64 @@ function jwlReadMember(u8,entry,limit){
   if(out.length>limit)throw new Error(`备份成员解压后过大：${entry.name}`);
   return out;
 }
+async function jwlReadArchiveBlob(file){
+  if(!(file&&typeof file.slice==='function'))throw new Error('当前浏览器不支持读取这个文件。');
+  const magic=new Uint8Array(await file.slice(0,4).arrayBuffer());
+  if(!(magic[0]===0x50&&magic[1]===0x4b))throw new Error('这不是 .jwlibrary 文件（缺少 ZIP 头）。');
+  const dir=await readZipDirectoryFromBlob(file);
+  const entries=dir.entries;
+  const safe=entries.filter(e=>jwlSafeMember(e.name));
+  if(!safe.length)throw new Error('压缩包中没有可用成员。');
+  if(safe.some(e=>/(?:^|\/)(?:userData\.db-(?:wal|shm))$/i.test(e.name))){
+    throw new Error('这个压缩包带有 userData.db-wal。请回到官方应用 重新导出完整备份，或在导出前完全关闭官方应用。');
+  }
+  const pickByName=(pred)=>safe.filter(pred).sort((a,b)=>a.name.split('/').length-b.name.split('/').length||a.name.length-b.name.length)[0]||null;
+  const manifestEntry=pickByName(e=>/(^|\/)manifest\.json$/i.test(e.name));
+  const dbEntry=pickByName(e=>/(^|\/)userData\.db$/i.test(e.name));
+  if(!dbEntry)throw new Error('压缩包中没有 userData.db，可能不是官方备份。');
+  const manifestBytes=manifestEntry?await readZipEntryBytes(manifestEntry,JWL_MAX_MANIFEST_BYTES):null;
+  let manifest=null;
+  if(manifestBytes){
+    try{manifest=JSON.parse(new TextDecoder('utf-8').decode(manifestBytes))}
+    catch(e){throw new Error('manifest.json 不是有效的 JSON。')}
+  }
+  const dbBytes=await readZipEntryBytes(dbEntry,JWL_MAX_DB_BYTES);
+  if(!(dbBytes[0]===0x53&&dbBytes[1]===0x51&&dbBytes[2]===0x4c&&dbBytes[3]===0x69))throw new Error('userData.db 不是 SQLite 数据库。');
+  return {stream:true,blob:file,entries,manifest,manifestName:manifestEntry?manifestEntry.name:'manifest.json',dbName:dbEntry.name,dbBytes,schemaVersion:Number(manifest&&manifest.userDataBackup&&manifest.userDataBackup.schemaVersion||0)};
+}
+async function jwlBuildArchiveBlob(archive,manifest,dbBytes){
+  const byName=new Map();
+  for(const e of archive.entries.filter(e=>jwlSafeMember(e.name)))if(!byName.has(e.name))byName.set(e.name,e);
+  const manifestData=new TextEncoder().encode(JSON.stringify(manifest,null,2));
+  const manifestZip=jwlDeflateRaw(manifestData);
+  const entries=[
+    {name:'manifest.json',blob:new Blob([manifestZip]),method:8,crc:jwlCrc32(manifestData),csize:manifestZip.length,usize:manifestData.length}
+  ];
+  if(dbBytes.length>16*1024*1024){
+    entries.push({name:archive.dbName||'userData.db',blob:new Blob([dbBytes]),method:0,crc:jwlCrc32(dbBytes),csize:dbBytes.length,usize:dbBytes.length});
+  }else{
+    const zip=jwlDeflateRaw(dbBytes);
+    entries.push({name:archive.dbName||'userData.db',blob:new Blob([zip]),method:8,crc:jwlCrc32(dbBytes),csize:zip.length,usize:dbBytes.length});
+  }
+  const rest=[...byName.keys()].filter(name=>!/(^|\/)(?:manifest\.json|userData\.db)$/i.test(name)).sort();
+  for(const name of rest){
+    const base=byName.get(name);
+    const off=await readZipEntryDataOffset(base);
+    entries.push({name,blob:archive.blob.slice(off,off+base.csize),method:base.method,crc:base.crc,csize:base.csize,usize:base.usize});
+  }
+  return jwlBuildStoredZip(entries);
+}
 async function jwlReadArchive(file){
   const size=Number(file&&file.size||0)||0;
   if(size>JWL_MAX_ARCHIVE_BYTES)throw new Error(`备份过大（${pubSizeMb(size)} MB）。`);
+  if(file&&typeof file.slice==='function'){
+    try{return await jwlReadArchiveBlob(file)}
+    catch(e){
+      if(!e||e.code!=='JWPUB_NEEDS_LEGACY')throw e;
+      if(size>128*1024*1024)throw new Error(`这个备份的 ZIP 结构需要整包读取（${pubSizeMb(size)} MB），手机上可能内存不足。请改用桌面浏览器导入。`);
+      logDiag('warn','流式读取官方备份失败，改用整包读取',{message:e.message});
+    }
+  }
   const u8=await fileToBytes(file);
   if(!u8.length)throw new Error('文件是空的。');
   if(!(u8[0]===0x50&&u8[1]===0x4b))throw new Error('这不是 .jwlibrary 文件（缺少 ZIP 头）。');
@@ -163,7 +220,8 @@ async function jwlReadArchive(file){
   if(!(dbBytes[0]===0x53&&dbBytes[1]===0x51&&dbBytes[2]===0x4c&&dbBytes[3]===0x69))throw new Error('userData.db 不是 SQLite 数据库。');
   return {bytes:u8,entries,manifest,manifestName:manifestEntry?manifestEntry.name:'manifest.json',dbName:dbEntry.name,dbBytes,schemaVersion:Number(manifest&&manifest.userDataBackup&&manifest.userDataBackup.schemaVersion||0)};
 }
-function jwlBuildArchive(archive,manifest,dbBytes){
+async function jwlBuildArchive(archive,manifest,dbBytes){
+  if(archive&&archive.stream&&archive.blob)return jwlBuildArchiveBlob(archive,manifest,dbBytes);
   const entries=archive.entries.filter(e=>jwlSafeMember(e.name));
   const byName=new Map();
   for(const e of entries)if(!byName.has(e.name))byName.set(e.name,e);

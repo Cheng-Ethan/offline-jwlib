@@ -83,7 +83,7 @@ src/index.template.html
 | `04-navigation-history.js` | 侧栏、翻页/滑动、字号、书签与阅读器工具菜单 |
 | `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
 | `07-jwlibrary-text.js` | 官方备份的文本/日期/语言与 Location 键辅助，及体积/颜色常量 |
-| `07-jwlibrary-zip.js` | ZIP 中央目录复制、CRC 表、成员读取与流式 ZIP 写出 |
+| `07-jwlibrary-zip.js` | ZIP 中央目录复制、CRC 表、成员读取与流式 ZIP 写出；官方 `.jwlibrary` 按 Blob 成员读取和复制 |
 | `07-jwlibrary-sqlite.js` | sql.js 小工具：打开数据库、执行语句与 Location 写入 |
 | `07-jwlibrary-mapping.js` | 应用书籍/笔记与官方 Location/Note/UserMark 的映射 |
 | `07-jwlibrary-import.js` | 读取官方备份并导入笔记、标签与高亮 |
@@ -221,6 +221,15 @@ applyI18n()
 6. `persistBook()` 写入 IndexedDB，并生成导入报告。
 
 保护阈值（见 `01-importer-security.js` 顶部）：单文件 ≤ 380 MB、内部文件 ≤ 8000、单文档 ≤ 48 MB、失败率上限 0.6。数据库条目超过 48 MB 时改用 `01-sqlite-stream.js` 按页读取；解压后数据库上限 512 MB，流式读取前会检查可用配额是否够临时分块。
+
+### 5.1 大文件内存边界
+
+- JWPUB 外层/内层 ZIP：只读中央目录和当前成员；`contents` 为 STORED 时直接按偏移读取，不再整包复制。
+- 大数据库：按页读取，解压结果写入临时 IndexedDB 分块，内存里只留少量页/块；完成或失败后清理。
+- 解析书备份：拆成书目、正文块、图片/摘录包和索引条目；恢复逐条写入，不再 `JSON.parse` 整本书。
+- 旧格式 JWPUB 分享：复用内层 ZIP，外层用流式 ZIP 写出；只对成员做分块 CRC。
+- 官方 `.jwlibrary`：按 Blob 成员读取和复制；只有 `userData.db` 仍按 SQLite 需要整库进入 sql.js（上限 260 MB）。
+- 仍保留的兼容路径：旧 `parsed` 整书备份、旧 `jwpubEnc` 整包加密来源；它们只在读取旧数据时使用，内存占用高于新格式。
 
 ## 6. 阅读与安全边界
 
