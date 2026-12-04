@@ -3,11 +3,11 @@ async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);
   let verses=[],stmt=null;
   try{
-    stmt=db.prepare('SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
+    stmt=await dbPrepareAsync(db,'SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
     stmt.bind([Number(first),Number(last)]);
-    while(stmt.step())verses.push(stmt.getAsObject());
+    while(await stmt.step())verses.push(stmt.getAsObject());
   }catch(e){
-    verses=rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
+    verses=(await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
   }finally{try{stmt&&stmt.free()}catch(e){}}
 
   let html='';
@@ -33,8 +33,8 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
   const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
   const chapterRow=(bookCol&&chapterCol)
-    ? sourceRowsWhere(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)])[0]||null
-    : rows(db,'BibleChapter').find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+    ? (await sourceRowsWhereAsync(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)]))[0]||null
+    : (await dbRowsAsync(db,'BibleChapter')).find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
   let html='';
   if(chapterRow){
     const blob=bytes(pick(chapterRow,['Content'],null));
@@ -44,8 +44,8 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
       if(first&&last){
         const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
         const verseRows=verseIdCol
-          ? sourceRowsWhere(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
-          : rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
+          ? await sourceRowsWhereAsync(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
+          : (await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
         for(const v of verseRows){
           const id=Number(pick(v,['BibleVerseId','Id'],0));
           const vb=bytes(pick(v,['Content'],null));if(!vb)continue;

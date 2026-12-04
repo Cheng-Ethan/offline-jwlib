@@ -14,6 +14,7 @@ const sourceSchemaCache=new WeakMap();
 
 function sourceColumns(db,table){
   try{
+    if(db&&db.stream&&typeof db.columnNames==='function')return db.columnNames(table);
     let cache=sourceSchemaCache.get(db);
     if(!cache){cache=new Map();sourceSchemaCache.set(db,cache)}
     if(cache.has(table))return cache.get(table);
@@ -49,6 +50,26 @@ function sourceRowById(db,table,idNames,id){
   if(row)return row;
   // Some databases store numeric ids as text with leading zeros.
   return sourceRowsWhere(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)])[0]||null;
+}
+
+async function sourceRowsWhereAsync(db,sql,params){
+  if(!(db&&db.stream))return sourceRowsWhere(db,sql,params);
+  const out=[];let stmt=null;
+  try{
+    stmt=await db.prepareAsync(sql);
+    if(params&&params.length)stmt.bind(params);
+    while(await stmt.step())out.push(stmt.getAsObject());
+  }catch(e){}
+  finally{try{stmt&&stmt.free()}catch(e){}}
+  return out;
+}
+async function sourceRowByIdAsync(db,table,idNames,id){
+  const col=sourceColumn(db,table,idNames);
+  if(!col)return null;
+  const value=/^\d+$/.test(String(id))?Number(id):String(id);
+  const row=(await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE "'+col+'"=? LIMIT 1',[value]))[0];
+  if(row)return row;
+  return (await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)]))[0]||null;
 }
 
 function pick(o,names,def=null){

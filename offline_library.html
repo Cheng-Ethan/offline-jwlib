@@ -3747,6 +3747,7 @@ const sourceSchemaCache=new WeakMap();
 
 function sourceColumns(db,table){
   try{
+    if(db&&db.stream&&typeof db.columnNames==='function')return db.columnNames(table);
     let cache=sourceSchemaCache.get(db);
     if(!cache){cache=new Map();sourceSchemaCache.set(db,cache)}
     if(cache.has(table))return cache.get(table);
@@ -3782,6 +3783,26 @@ function sourceRowById(db,table,idNames,id){
   if(row)return row;
   // Some databases store numeric ids as text with leading zeros.
   return sourceRowsWhere(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)])[0]||null;
+}
+
+async function sourceRowsWhereAsync(db,sql,params){
+  if(!(db&&db.stream))return sourceRowsWhere(db,sql,params);
+  const out=[];let stmt=null;
+  try{
+    stmt=await db.prepareAsync(sql);
+    if(params&&params.length)stmt.bind(params);
+    while(await stmt.step())out.push(stmt.getAsObject());
+  }catch(e){}
+  finally{try{stmt&&stmt.free()}catch(e){}}
+  return out;
+}
+async function sourceRowByIdAsync(db,table,idNames,id){
+  const col=sourceColumn(db,table,idNames);
+  if(!col)return null;
+  const value=/^\d+$/.test(String(id))?Number(id):String(id);
+  const row=(await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE "'+col+'"=? LIMIT 1',[value]))[0];
+  if(row)return row;
+  return (await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)]))[0]||null;
 }
 
 function pick(o,names,def=null){
@@ -4506,11 +4527,11 @@ async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);
   let verses=[],stmt=null;
   try{
-    stmt=db.prepare('SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
+    stmt=await dbPrepareAsync(db,'SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
     stmt.bind([Number(first),Number(last)]);
-    while(stmt.step())verses.push(stmt.getAsObject());
+    while(await stmt.step())verses.push(stmt.getAsObject());
   }catch(e){
-    verses=rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
+    verses=(await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
   }finally{try{stmt&&stmt.free()}catch(e){}}
 
   let html='';
@@ -4536,8 +4557,8 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
   const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
   const chapterRow=(bookCol&&chapterCol)
-    ? sourceRowsWhere(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)])[0]||null
-    : rows(db,'BibleChapter').find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+    ? (await sourceRowsWhereAsync(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)]))[0]||null
+    : (await dbRowsAsync(db,'BibleChapter')).find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
   let html='';
   if(chapterRow){
     const blob=bytes(pick(chapterRow,['Content'],null));
@@ -4547,8 +4568,8 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
       if(first&&last){
         const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
         const verseRows=verseIdCol
-          ? sourceRowsWhere(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
-          : rows(db,'BibleVerse').filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
+          ? await sourceRowsWhereAsync(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
+          : (await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
         for(const v of verseRows){
           const id=Number(pick(v,['BibleVerseId','Id'],0));
           const vb=bytes(pick(v,['Content'],null));if(!vb)continue;
@@ -4808,8 +4829,8 @@ async function ensureDocHtml(book,doc){
   return '';
 }
 
-function sourcePubMeta(db){
-  const p=rows(db,'Publication')[0]||{};
+async function sourcePubMeta(db){
+  const p=(await dbRowsAsync(db,'Publication'))[0]||{};
   return {
     lang:Number(pick(p,['MepsLanguageIndex','LanguageIndex','Language'],0)),
     symbol:String(pick(p,['Symbol','PublicationSymbol'],'unknown')),
@@ -4829,12 +4850,12 @@ async function openBookSourceDb(bookId){
     // a large Bible kill the page on a phone.
     while(sourceDbCache.size>=SOURCE_DB_CACHE_MAX){
       const [oldKey,old]=sourceDbCache.entries().next().value;
-      try{old.db.close()}catch(e){}
+      try{await old.db.close()}catch(e){}
       sourceDbCache.delete(oldKey);
     }
     const rec=await getBookSource(bookId);
     if(!rec)throw new Error('没有保存原始包');
-    let pkg=null,manifest={},dbBytes=null;
+    let pkg=null,manifest={},dbBytes=null,db=null;
     const assetIndex=new Map();
     if(rec.jwpub){
       pkg=await openAnyPackageCompat(rec.jwpub);
@@ -4848,29 +4869,42 @@ async function openBookSourceDb(bookId){
           manifest=JSON.parse(new TextDecoder('utf-8').decode(mb));
         }catch(e){}
       }
-    }else if(rec.db){
-      dbBytes=new Uint8Array(await rec.db.arrayBuffer());
     }
-    if(!dbBytes){
-      if(!pkg)throw new Error('原始包缺少 SQLite');
-      if(!pkg.dbEntry)throw new Error('原始包内没有数据库文件');
-      try{dbBytes=await pkg.readBytes(pkg.dbEntry,JWPUB_MAX_DB_BYTES)}
-      catch(e){throw pubMemoryError(e,pubEntryBytes(pkg.dbEntry))}
+    const dbSize=pkg&&pkg.dbEntry?pubEntryBytes(pkg.dbEntry):(rec.db?Number(rec.db.size||0):0);
+    if(dbSize>48*1024*1024&&typeof openJwpubDbStream==='function'){
+      const session='src-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+      try{
+        if(pkg&&pkg.dbEntry)db=await openJwpubDbStream(pkg.dbEntry,session);
+        else if(rec.db)db=await openStreamingSqlite(sqliteBlobStore(rec.db));
+      }catch(e){
+        const msg=String(e&&e.message||e||'');
+        if(/quota|storage|空间|磁盘|full/i.test(msg))throw new Error(`临时空间不足：打开这本原始包需要约 ${pubSizeMb(dbSize)} MB 临时存储。请先清理不用的资料。`);
+        logDiag('warn','原始包按页读取失败，回退整库读取',{bookId:key,message:msg});
+        db=null;
+      }
     }
-    let db=null;
-    try{
-      SQL=SQL||await initSqlJs();
-      db=new SQL.Database(dbBytes);
-    }catch(e){throw pubMemoryError(e,dbBytes.length)}
-    dbBytes=null;
-    const pub=sourcePubMeta(db);
+    if(!db){
+      if(rec.db&&!dbBytes)dbBytes=new Uint8Array(await rec.db.arrayBuffer());
+      if(!dbBytes){
+        if(!pkg)throw new Error('原始包缺少 SQLite');
+        if(!pkg.dbEntry)throw new Error('原始包内没有数据库文件');
+        try{dbBytes=await pkg.readBytes(pkg.dbEntry,JWPUB_MAX_DB_BYTES)}
+        catch(e){throw pubMemoryError(e,dbSize)}
+      }
+      try{
+        SQL=SQL||await initSqlJs();
+        db=new SQL.Database(dbBytes);
+      }catch(e){throw pubMemoryError(e,dbBytes.length)}
+      dbBytes=null;
+    }
+    const pub=await sourcePubMeta(db);
     const ki=await keyIv(pub);
     if(pkg)for(const e of pkg.innerEntries){if(!e.dir)assetIndex.set(resourceKey(e.name),e)}
     const entry={db,ki,bookId:key,pkg,assetIndex};
     sourceDbCache.set(key,entry);
     while(sourceDbCache.size>SOURCE_DB_CACHE_MAX){
       const [oldKey,old]=sourceDbCache.entries().next().value;
-      try{old.db.close()}catch(e){}
+      try{await old.db.close()}catch(e){}
       sourceDbCache.delete(oldKey);
     }
     return entry;
@@ -4885,8 +4919,8 @@ async function sourceDocHtml(bookId,docId){
   const endPerf=perfStart('原始包取正文',{bookId,docId,from:'doc'});
   const {db,ki}=await openBookSourceDb(bookId);
   const target=normId(docId);
-  let row=sourceRowById(db,'Document',['DocumentId','Id','RowId'],target);
-  if(!row&&!sourceColumn(db,'Document',['DocumentId','Id','RowId']))row=rows(db,'Document').find(r=>normId(pick(r,['DocumentId','Id','RowId'],''))===target);
+  let row=await sourceRowByIdAsync(db,'Document',['DocumentId','Id','RowId'],target);
+  if(!row&&!sourceColumn(db,'Document',['DocumentId','Id','RowId']))row=(await dbRowsAsync(db,'Document')).find(r=>normId(pick(r,['DocumentId','Id','RowId'],''))===target);
   if(!row){endPerf({ok:0});return ''}
   const blob=bytes(pick(row,['Content'],null));
   if(!blob){endPerf({ok:0});return ''}
@@ -4903,8 +4937,8 @@ async function sourceExtractHtml(bookId,extractId){
     return sourceDocCache.get(cacheKey);
   }
   const {db,ki}=await openBookSourceDb(bookId);
-  let row=sourceRowById(db,'Extract',['ExtractId','Id'],id);
-  if(!row&&!sourceColumn(db,'Extract',['ExtractId','Id']))row=rows(db,'Extract').find(r=>normId(pick(r,['ExtractId','Id'],''))===id);
+  let row=await sourceRowByIdAsync(db,'Extract',['ExtractId','Id'],id);
+  if(!row&&!sourceColumn(db,'Extract',['ExtractId','Id']))row=(await dbRowsAsync(db,'Extract')).find(r=>normId(pick(r,['ExtractId','Id'],''))===id);
   if(!row)return '';
   const blob=bytes(pick(row,['Content'],null));
   if(!blob)return '';
@@ -4921,8 +4955,8 @@ async function sourceDatedTextHtml(bookId,datedTextId){
   }
   const endPerf=perfStart('原始包取正文',{bookId,docId:id,from:'dated'});
   const {db,ki}=await openBookSourceDb(bookId);
-  let row=sourceRowById(db,'DatedText',['DatedTextId','Id'],id);
-  if(!row&&!sourceColumn(db,'DatedText',['DatedTextId','Id']))row=rows(db,'DatedText').find(r=>normId(pick(r,['DatedTextId','Id'],''))===id);
+  let row=await sourceRowByIdAsync(db,'DatedText',['DatedTextId','Id'],id);
+  if(!row&&!sourceColumn(db,'DatedText',['DatedTextId','Id']))row=(await dbRowsAsync(db,'DatedText')).find(r=>normId(pick(r,['DatedTextId','Id'],''))===id);
   if(!row){endPerf({ok:0});return ''}
   const blob=bytes(pick(row,['Content'],null));
   if(!blob){endPerf({ok:0});return ''}
@@ -4959,8 +4993,8 @@ async function sourceCommentaryHtml(bookId,commentary){
   const {db,ki}=await openBookSourceDb(bookId);
   const table=kind==='verse'?'VerseCommentary':'ParagraphCommentary';
   const idNames=kind==='verse'?['VerseCommentaryId','Id']:['ParagraphCommentaryId','Id'];
-  let row=sourceRowById(db,table,idNames,id);
-  if(!row&&!sourceColumn(db,table,idNames))row=rows(db,table).find(r=>normId(pick(r,idNames,''))===id);
+  let row=await sourceRowByIdAsync(db,table,idNames,id);
+  if(!row&&!sourceColumn(db,table,idNames))row=(await dbRowsAsync(db,table)).find(r=>normId(pick(r,idNames,''))===id);
   if(!row)return '';
   const blob=bytes(pick(row,['Content'],null));
   if(!blob)return '';
@@ -4970,7 +5004,9 @@ async function sourceCommentaryHtml(bookId,commentary){
 }
 
 function closeSourceDbs(){
-  for(const e of sourceDbCache.values()){try{e.db.close()}catch(err){}}
+  for(const e of sourceDbCache.values()){
+    try{const p=e.db.close();if(p&&typeof p.catch==='function')p.catch(()=>{})}catch(err){}
+  }
   sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
 }
 
@@ -5864,11 +5900,31 @@ let sqliteTempDbPromise=null;
 function openSqliteTempDb(){
   if(sqliteTempDbPromise)return sqliteTempDbPromise;
   sqliteTempDbPromise=new Promise((res,rej)=>{
-    let req=null;
-    try{req=indexedDB.open(SQLITE_TEMP_DB,1)}catch(e){rej(e);return}
-    req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(SQLITE_TEMP_STORE))d.createObjectStore(SQLITE_TEMP_STORE,{keyPath:'id'})};
-    req.onsuccess=()=>res(req.result);
-    req.onerror=()=>{sqliteTempDbPromise=null;rej(req.error||new Error('无法打开临时数据库'))};
+    let settled=false;
+    const fail=e=>{if(settled)return;settled=true;sqliteTempDbPromise=null;rej(e)};
+    const open=version=>{
+      let req=null;
+      try{req=version?indexedDB.open(SQLITE_TEMP_DB,version):indexedDB.open(SQLITE_TEMP_DB)}catch(e){fail(e);return}
+      req.onupgradeneeded=()=>{
+        const d=req.result;
+        try{if(!d.objectStoreNames.contains(SQLITE_TEMP_STORE))d.createObjectStore(SQLITE_TEMP_STORE,{keyPath:'id'})}catch(e){}
+      };
+      req.onsuccess=()=>{
+        const d=req.result;
+        if(d.objectStoreNames.contains(SQLITE_TEMP_STORE)){
+          if(settled){try{d.close()}catch(e){};return}
+          settled=true;res(d);return;
+        }
+        // An interrupted earlier upgrade can leave a version-1 database with
+        // no object store. Bump the version once so onupgradeneeded runs.
+        const next=d.version+1;
+        try{d.close()}catch(e){}
+        open(next);
+      };
+      req.onerror=()=>fail(req.error||new Error('无法打开临时数据库'));
+      req.onblocked=()=>fail(new Error('临时数据库被其他页面占用'));
+    };
+    open(0);
   });
   return sqliteTempDbPromise;
 }

@@ -93,11 +93,31 @@ let sqliteTempDbPromise=null;
 function openSqliteTempDb(){
   if(sqliteTempDbPromise)return sqliteTempDbPromise;
   sqliteTempDbPromise=new Promise((res,rej)=>{
-    let req=null;
-    try{req=indexedDB.open(SQLITE_TEMP_DB,1)}catch(e){rej(e);return}
-    req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains(SQLITE_TEMP_STORE))d.createObjectStore(SQLITE_TEMP_STORE,{keyPath:'id'})};
-    req.onsuccess=()=>res(req.result);
-    req.onerror=()=>{sqliteTempDbPromise=null;rej(req.error||new Error('无法打开临时数据库'))};
+    let settled=false;
+    const fail=e=>{if(settled)return;settled=true;sqliteTempDbPromise=null;rej(e)};
+    const open=version=>{
+      let req=null;
+      try{req=version?indexedDB.open(SQLITE_TEMP_DB,version):indexedDB.open(SQLITE_TEMP_DB)}catch(e){fail(e);return}
+      req.onupgradeneeded=()=>{
+        const d=req.result;
+        try{if(!d.objectStoreNames.contains(SQLITE_TEMP_STORE))d.createObjectStore(SQLITE_TEMP_STORE,{keyPath:'id'})}catch(e){}
+      };
+      req.onsuccess=()=>{
+        const d=req.result;
+        if(d.objectStoreNames.contains(SQLITE_TEMP_STORE)){
+          if(settled){try{d.close()}catch(e){};return}
+          settled=true;res(d);return;
+        }
+        // An interrupted earlier upgrade can leave a version-1 database with
+        // no object store. Bump the version once so onupgradeneeded runs.
+        const next=d.version+1;
+        try{d.close()}catch(e){}
+        open(next);
+      };
+      req.onerror=()=>fail(req.error||new Error('无法打开临时数据库'));
+      req.onblocked=()=>fail(new Error('临时数据库被其他页面占用'));
+    };
+    open(0);
   });
   return sqliteTempDbPromise;
 }
