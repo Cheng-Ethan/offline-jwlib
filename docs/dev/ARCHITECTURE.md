@@ -83,7 +83,7 @@ src/index.template.html
 | `04-navigation-history.js` | 侧栏、翻页/滑动、字号、书签与阅读器工具菜单 |
 | `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
 | `07-jwlibrary-text.js` | 官方备份的文本/日期/语言与 Location 键辅助，及体积/颜色常量 |
-| `07-jwlibrary-zip.js` | ZIP 中央目录复制、CRC 表与成员读取 |
+| `07-jwlibrary-zip.js` | ZIP 中央目录复制、CRC 表、成员读取与流式 ZIP 写出 |
 | `07-jwlibrary-sqlite.js` | sql.js 小工具：打开数据库、执行语句与 Location 写入 |
 | `07-jwlibrary-mapping.js` | 应用书籍/笔记与官方 Location/Note/UserMark 的映射 |
 | `07-jwlibrary-import.js` | 读取官方备份并导入笔记、标签与高亮 |
@@ -94,7 +94,7 @@ src/index.template.html
 | `05-backup.js` | 个人数据与混合图书馆备份（有原始包走原始包） |
 | `05-restore.js` | v3 包恢复/合并与旧版备份兼容读取 |
 | `05-backup-ui.js` | 统一的备份/恢复面板与选择内容 |
-| `05-export.js` | 导出面板与原始 JWPUB 下载 |
+| `05-export.js` | 导出面板与原始 JWPUB 下载；旧格式来源直接复用内层 ZIP，不再整包重建 |
 | `05-about.js` | 下载辅助、更新记录与“关于”弹窗 |
 | `05-lock-ui.js` | 应用锁界面：数字键盘、解锁、明文审计、启用/修改密码 |
 | `05-backup-startup.js` | 启动流程、页面隐藏锁定与最终启动（必须最后执行） |

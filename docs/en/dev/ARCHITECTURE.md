@@ -83,7 +83,7 @@ src/index.template.html
 | `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
 | `07-jwlibrary-text.js` | Text/date/locale and Location-key helpers for official backups, plus size/colour constants |
-| `07-jwlibrary-zip.js` | ZIP central-directory copying, CRC table and member reads |
+| `07-jwlibrary-zip.js` | ZIP central-directory copying, CRC table, member reads and a streaming ZIP writer |
 | `07-jwlibrary-sqlite.js` | Small sql.js helpers: open a database, run statements and write Locations |
 | `07-jwlibrary-mapping.js` | Map app books/notes to official Location/Note/UserMark rows |
 | `07-jwlibrary-import.js` | Read an official backup and import notes, tags and highlights |
@@ -94,7 +94,7 @@ src/index.template.html
 | `05-backup.js` | Personal data and hybrid library backups (original packages first) |
 | `05-restore.js` | v3 restore/merge and legacy backup reading |
 | `05-backup-ui.js` | Unified backup/restore panel and content selection |
-| `05-export.js` | Export panels and original JWPUB downloads |
+| `05-export.js` | Export panels and original JWPUB downloads; legacy sources reuse the inner ZIP instead of rebuilding it |
 | `05-about.js` | Download helper, update notes and the About dialog |
 | `05-lock-ui.js` | App-lock screens: keypad, unlock, plaintext audit, enable/change password |
 | `05-backup-startup.js` | Startup, page-hide locking and the final boot (must run last) |

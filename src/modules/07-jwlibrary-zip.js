@@ -14,6 +14,62 @@ function jwlCrc32(u8){
   for(let i=0;i<u8.length;i++)c=JWL_CRC_TABLE[(c^u8[i])&0xff]^(c>>>8);
   return (c^0xffffffff)>>>0;
 }
+async function jwlCrc32Blob(blob,onProgress){
+  let c=0xffffffff;
+  const total=Number(blob&&blob.size||0);
+  const CHUNK=1024*1024;
+  for(let off=0;off<total;off+=CHUNK){
+    const end=Math.min(off+CHUNK,total);
+    const u8=new Uint8Array(await blob.slice(off,end).arrayBuffer());
+    for(let i=0;i<u8.length;i++)c=JWL_CRC_TABLE[(c^u8[i])&0xff]^(c>>>8);
+    if(onProgress)onProgress(end,total);
+  }
+  return (c^0xffffffff)>>>0;
+}
+// Build a ZIP from Blob parts without materialising member data. Used for
+// sharing a legacy source package: the inner ZIP is copied as-is and the
+// outer "contents" member is STORED, so a 150MB package never becomes one
+// ArrayBuffer or gets deflated again.
+async function jwlBuildStoredZip(entries,onProgress){
+  const parts=[],central=[];
+  let offset=0;
+  const now=jwlDosDateTime(new Date());
+  for(const e of entries){
+    if(!e||!e.name)continue;
+    const nameBytes=new TextEncoder().encode(String(e.name));
+    let data=null;
+    if(e.blob instanceof Blob)data=e.blob;
+    else if(e.data instanceof Blob)data=e.data;
+    else data=new Blob([e.data||new Uint8Array(0)]);
+    const usize=Number(data.size||0);
+    if(usize>0xffffffff)throw new Error('ZIP 成员超过 4GB。');
+    const crc=Number.isFinite(e.crc)?Number(e.crc)>>>0:await jwlCrc32Blob(data,onProgress?((done,total)=>onProgress(String(e.name),done,total)):null);
+    const local=new Uint8Array(30+nameBytes.length);
+    const lv=new DataView(local.buffer);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);lv.setUint16(8,0,true);
+    lv.setUint16(10,now.time,true);lv.setUint16(12,now.date,true);lv.setUint32(14,crc,true);lv.setUint32(18,usize,true);lv.setUint32(22,usize,true);
+    lv.setUint16(26,nameBytes.length,true);lv.setUint16(28,0,true);
+    local.set(nameBytes,30);
+    parts.push(local,data);
+    const cd=new Uint8Array(46+nameBytes.length);
+    const cv=new DataView(cd.buffer);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);
+    cv.setUint16(12,now.time,true);cv.setUint16(14,now.date,true);cv.setUint32(16,crc,true);cv.setUint32(20,usize,true);cv.setUint32(24,usize,true);
+    cv.setUint16(28,nameBytes.length,true);cv.setUint16(30,0,true);cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);cv.setUint32(38,0,true);cv.setUint32(42,offset,true);
+    cd.set(nameBytes,46);
+    central.push(cd);
+    offset+=local.length+usize;
+  }
+  if(!central.length)throw new Error('没有可写出的 ZIP 成员。');
+  const cdSize=central.reduce((n,c)=>n+c.length,0);
+  for(const c of central)parts.push(c);
+  const eocd=new Uint8Array(22),ev=new DataView(eocd.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);
+  ev.setUint16(8,central.length,true);ev.setUint16(10,central.length,true);
+  ev.setUint32(12,cdSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
+  parts.push(eocd);
+  return new Blob(parts,{type:'application/zip'});
+}
 function jwlDosDateTime(date){
   const d=date||new Date();
   const year=Math.max(1980,d.getFullYear());

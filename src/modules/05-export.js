@@ -113,21 +113,25 @@ async function exportBookJwpub(book,mode='original'){
       return;
     }
     say(t('正在生成 JWPUB'),t('正在打包…'),true);await tick();
+    let lastPaint=0;
+    const progress=(name,done,total)=>{
+      const now=Date.now();if(now-lastPaint<250)return;lastPaint=now;
+      try{if($('modal').style.display==='flex')$('modalText').textContent=`${t('正在打包')}：${name}\n${fmtMb(done)} / ${fmtMb(total)}`}catch(e){}
+    };
+    if(!src.manifestBytes)throw new Error('原始包缺少 manifest.json，无法重新打包。');
+    const manifestData=src.manifestBytes instanceof Blob?src.manifestBytes:new Blob([src.manifestBytes]);
     let contentsBlob=src.innerZip||null;
     if(contentsBlob&&!(contentsBlob instanceof Blob))contentsBlob=new Blob([contentsBlob]);
     if(!contentsBlob){
       if(!src.db)throw new Error('原始包缺少 SQLite 和内层文件。');
-      const dbBytes=new Uint8Array(await src.db.arrayBuffer());
-      const inner=new JSZip();
-      inner.file(src.dbName||'publication.db',dbBytes);
-      for(const f of src.files||[])inner.file(f.name,f.blob);
-      contentsBlob=await inner.generateAsync({type:'blob',compression:'DEFLATE'});
+      const dbBlob=src.db instanceof Blob?src.db:new Blob([src.db]);
+      const innerEntries=[{name:src.dbName||'publication.db',blob:dbBlob}];
+      for(const f of src.files||[]){if(f&&f.name)innerEntries.push({name:f.name,blob:f.blob instanceof Blob?f.blob:new Blob([f.blob])})}
+      contentsBlob=await jwlBuildStoredZip(innerEntries,progress);
     }
-    const outer=new JSZip();
-    outer.file('manifest.json',src.manifestBytes);
-    outer.file('contents',contentsBlob);
-    for(const f of src.outerFiles||[])outer.file(f.name,f.blob);
-    const blob=await outer.generateAsync({type:'blob',compression:'DEFLATE'});
+    const outerEntries=[{name:'manifest.json',blob:manifestData},{name:'contents',blob:contentsBlob}];
+    for(const f of src.outerFiles||[]){if(f&&f.name&&f.name!=='manifest.json'&&f.name!=='contents')outerEntries.push({name:f.name,blob:f.blob instanceof Blob?f.blob:new Blob([f.blob])})}
+    const blob=await jwlBuildStoredZip(outerEntries,progress);
     try{$('modal').style.display='none'}catch(e){}
     showExportPanel(blob,name,book,false);
   }catch(err){modalReturnToMenu=true;say(t('导出失败'),err.message||String(err));logDiag('error','导出原始 JWPUB 失败',{id:book.id,message:err.message||String(err)})}
