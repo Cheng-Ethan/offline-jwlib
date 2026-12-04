@@ -28,6 +28,12 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   if(sourceDocCache.has(cacheKey)){
     return sourceDocCache.get(cacheKey);
   }
+  let gen=null;
+  try{const meta=await getBookMeta(bookId);gen=meta&&meta.gen}catch(e){}
+  if(gen!==null&&gen!==undefined){
+    const cached=await getCachedBibleHtml(bookId,gen,bookNum,chapter);
+    if(cached){sourceDocCache.set(cacheKey,cached);return cached}
+  }
   const endPerf=perfStart('原始包取圣经章节',{bookId,docId:`${bookNum}:${chapter}`});
   const {db,ki}=await openBookSourceDb(bookId);
   const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
@@ -58,6 +64,7 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
       }
     }
   }
+  if(html&&gen!==null&&gen!==undefined)await putCachedBibleHtml(bookId,gen,bookNum,chapter,html);
   sourceDocCache.set(cacheKey,html);
   endPerf({ok:html?1:0});
   return html;

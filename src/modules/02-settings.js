@@ -58,7 +58,7 @@ function formatDiagnostics(d){
     for(const b of bibles){
       const c=b.bibleCache,state=c.state;
       const label=state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
-        :state==='source'?`按原始包读取 · ${c.chapters||0} 章`
+        :state==='source'?`按原始包读取 · ${c.chapters||0} 章${c.cached?` · 已缓存 ${c.cached} 章`:''}`
         :state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
         :state==='partial'?`部分缺失 · 抽样 ${c.found||0}/${c.checked||0}`
         :state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
@@ -208,7 +208,7 @@ function createSettingsPanel(){
     const metas=(await allBooks()).filter(m=>m.hasBible||m.bibleIndex);
     if(!metas.length){say('圣经章节缓存','还没有导入圣经。');return}
     const label=st=>st.state==='ready'?`已建立（${st.chapters||0} 章）`
-      :st.state==='source'?`按原始包读取（${st.chapters||0} 章）`
+      :st.state==='source'?`按原始包读取（${st.chapters||0} 章${st.cached?`，已缓存 ${st.cached}`:''}）`
       :st.state==='unsplit'?'待拆分'
       :st.state==='partial'?'部分缺失'
       :st.state==='empty'?'缺少章节文件'
@@ -387,7 +387,7 @@ function renderDiagnostics(box,d){
     const rows=bibles.map(b=>{
       const c=b.bibleCache;
       const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
-        :c.state==='source'?`按原始包读取 · ${c.chapters||0} 章`
+        :c.state==='source'?`按原始包读取 · ${c.chapters||0} 章${c.cached?` · 已缓存 ${c.cached} 章`:''}`
         :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
         :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
         :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`

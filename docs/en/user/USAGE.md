@@ -12,7 +12,7 @@
 
 After opening the selection dialog from **More → Import PUB**, cancelling or closing it returns to the More menu instead of dismissing the menu too.
 
-Import happens entirely locally: ZIP read (with repair for a missing central directory) → manifest → SQLite → decryption → document/asset extraction → saved on device. Large imports show "item X of N", the current publication and stage; failures, confirmations and completions play a short alert sound. When a Bible is imported with its original package kept, chapter bodies are read from the package instead of generating a second copy of thousands of chapter assets. A single failing document is isolated and only a high failure rate aborts the run.
+Import happens entirely locally: ZIP read (with repair for a missing central directory) → manifest → SQLite → decryption → document/asset extraction → saved on device. Large imports show "item X of N", the current publication and stage; failures, confirmations and completions play a short alert sound. When a Bible is imported with its original package kept, chapter bodies are read from the package and each chapter is cached on first open instead of generating thousands of chapter assets up front. A single failing document is isolated and only a high failure rate aborts the run.
 
 ## 2. The five sections
 

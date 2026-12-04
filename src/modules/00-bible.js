@@ -4,12 +4,28 @@
 // Opening a scripture then reads only the few KB of that chapter instead of the
 // whole Bible, no matter how rare the chapter is.
 const BIBLE_CHAPTER_PREFIX='bible/chapter/';
+const BIBLE_HTML_PREFIX='bible-html/';
 const BIBLE_CHAPTER_MEM_MAX=8;
 const bibleChapterMemCache=new Map();
 
 function bibleChapterAssetName(book,chapter){return `${BIBLE_CHAPTER_PREFIX}${Number(book)}:${Number(chapter)}`}
+function bibleHtmlCacheName(book,chapter){return `${BIBLE_HTML_PREFIX}${Number(book)}:${Number(chapter)}`}
 
 function isBibleChapterAsset(name){return String(name||'').startsWith(BIBLE_CHAPTER_PREFIX)}
+function isBibleHtmlCacheAsset(name){return String(name||'').startsWith(BIBLE_HTML_PREFIX)}
+async function getCachedBibleHtml(bookId,gen,book,chapter){
+  if(lockEnabled())return '';
+  try{
+    const rec=await getBookAsset(bookId,gen,bibleHtmlCacheName(book,chapter));
+    if(rec&&rec.blob)return typeof rec.blob.text==='function'?await rec.blob.text():new TextDecoder().decode(await rec.blob.arrayBuffer());
+  }catch(e){}
+  return '';
+}
+async function putCachedBibleHtml(bookId,gen,book,chapter,html){
+  // The cache is plaintext HTML. Never write it while the app lock is on.
+  if(!html||lockEnabled())return;
+  try{await putBookAssetRaw(bookId,gen,bibleHtmlCacheName(book,chapter),new Blob([html],{type:'text/html'}))}catch(e){}
+}
 
 async function mapLimit(items,limit,fn){
   const out=new Array(items.length);let next=0;
@@ -138,7 +154,18 @@ async function bibleCacheStatus(meta){
   if(!data)return {state:'none'};
   const keys=Object.keys(data.chapterIndex||{}).length?Object.keys(data.chapterIndex):Object.keys(data.chapters||{});
   const chapters=keys.length;
-  if(data.sourceOnly)return {state:'source',chapters,bytes:0};
+  if(data.sourceOnly){
+    let cached=0;
+    try{
+      await new Promise((res,rej)=>{
+        const t=idb.transaction('bookAssets','readonly');
+        const req=t.objectStore('bookAssets').index('byBook').openCursor(IDBKeyRange.only(meta.id));
+        req.onsuccess=e=>{const c=e.target.result;if(!c){res();return}const v=c.value;if((meta.gen===undefined||v.gen===undefined||v.gen===meta.gen)&&isBibleHtmlCacheAsset(v.name))cached++;c.continue()};
+        req.onerror=()=>rej(req.error);
+      });
+    }catch(e){}
+    return {state:'source',chapters,bytes:0,cached};
+  }
   if(data.split){
     let found=0,checked=0;
     for(const key of [keys[0],keys[Math.floor(keys.length/2)],keys[keys.length-1]]){

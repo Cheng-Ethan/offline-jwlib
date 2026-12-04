@@ -73,7 +73,9 @@ async function stripAssets(bookId){
         if(!c){res();return}
         // Extract packs and split Bible chapters are on-demand bodies, not
         // images; the image cleanup action must not remove them.
-        if(!String(c.value&&c.value.name||'').startsWith('extract/')&&!isBibleChapterAsset(c.value&&c.value.name)){freed+=Number(c.value&&c.value.blob&&c.value.blob.size||0);t.objectStore('bookAssets').delete(c.primaryKey);removed++}
+        const assetName=String(c.value&&c.value.name||'');
+        const keepHtml=isBibleHtmlCacheAsset(assetName)&&!lockEnabled();
+        if(!assetName.startsWith('extract/')&&!isBibleChapterAsset(assetName)&&!keepHtml){freed+=Number(c.value&&c.value.blob&&c.value.blob.size||0);t.objectStore('bookAssets').delete(c.primaryKey);removed++}
         c.continue();
       };
       req.onerror=()=>rej(req.error);
