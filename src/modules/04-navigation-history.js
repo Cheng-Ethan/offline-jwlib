@@ -149,10 +149,14 @@ function decorateReaderTools(){
 }
 setTimeout(decorateReaderTools,0);
 $('readerToolsMenu').addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#readerLangBtn,#readerSearchBtn,#noteBtn'))closeReaderToolsMenu()});
-document.addEventListener('click',e=>{
+// Dismiss on window capture so the tap that closes the menu cannot also open a
+// link or activate a control underneath it. One tap does one thing.
+window.addEventListener('click',e=>{
   const menu=$('readerToolsMenu');
   if(!menu||!menu.classList.contains('show'))return;
   if(e.target.closest&&e.target.closest('#readerToolsMenu,#readerMoreBtn'))return;
+  e.preventDefault();
+  e.stopPropagation();
   closeReaderToolsMenu();
-});
+},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeReaderToolsMenu()});
