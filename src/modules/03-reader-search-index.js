@@ -126,7 +126,7 @@ async function bibleVersesForSearch(book,data,b,c){
   let html='';
   if(payload.chapterContent){try{html=await decryptContent(bytes(payload.chapterContent),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)})}catch(e){}}
   if(html){const verses=versesFromChapterHtml(html);if(verses.length)return verses}
-  if(sourceFirstEnabled()||sourceReadEnabled()){
+  if(sourceFirstEnabled()||sourceReadEnabled()||data.sourceOnly){
     try{
       const sourceHtml=await sourceBibleChapterHtml(book.id,b,c);
       if(sourceHtml){const verses=versesFromChapterHtml(sourceHtml);if(verses.length)return verses}

@@ -10,18 +10,40 @@ document.querySelectorAll('[data-reader-primary]').forEach(btn=>btn.onclick=()=>
 const _noteDockOpen=$('noteDockOpen');if(_noteDockOpen)_noteDockOpen.onclick=async()=>{if(!noteEditorState)return;await setPrimaryNav('study',{skipRestore:true});openNoteEditor(noteEditorState.note)};
 const moreBtn=$('moreBtn');if(moreBtn)moreBtn.onclick=()=>showSystemMenu(moreBtn);
 document.getElementById('historyClose').onclick=closeHistoryPanel;
-document.addEventListener('click',e=>{
-  if($('historyPanel').classList.contains('show')&&!$('historyPanel').contains(e.target)&&!e.target.closest('#historyBtn'))closeHistoryPanel();
+// A tap that dismisses a menu/panel must not also activate the link or button
+// underneath it. Capture the first outside tap, close the overlay, and consume
+// the following click (and its active/touch effect).
+let overlayDismissUntil=0,overlayDismissTarget=null;
+function closeOutsideMenus(target){
+  let closed=false;
   const bm=document.getElementById('bookActionMenu');
-  if(bm&&!bm.contains(e.target)&&Date.now()-bookMenuOpenedAt>80)bm.remove();
+  if(bm&&!bm.contains(target)){bm.remove();closed=true}
   const lm=document.getElementById('langMenu');
-  if(lm&&!lm.contains(e.target)&&Date.now()-langMenuOpenedAt>80)lm.remove();
+  if(lm&&!lm.contains(target)){lm.remove();closed=true}
   const cl=document.getElementById('contentLangMenu');
-  if(cl&&!cl.contains(e.target))cl.remove();
+  if(cl&&!cl.contains(target)){cl.remove();closed=true}
   const rl=document.getElementById('readerLangMenu');
-  if(rl&&!rl.contains(e.target)&&!e.target.closest('#readerLangBtn'))rl.remove();
+  if(rl&&!rl.contains(target)){rl.remove();closed=true}
   const cm=document.getElementById('categoryManagerMenu');
-  if(cm&&!cm.contains(e.target))cm.remove();
-});
+  if(cm&&!cm.contains(target)){cm.remove();closed=true}
+  const hp=document.getElementById('historyPanel');
+  if(hp&&hp.classList.contains('show')&&!hp.contains(target)){closeHistoryPanel();closed=true}
+  const rp=document.getElementById('readerSearchPanel');
+  if(rp&&rp.classList.contains('show')&&!rp.contains(target)){closeReaderSearch();closed=true}
+  return closed;
+}
+document.addEventListener('pointerdown',e=>{
+  const closed=closeOutsideMenus(e.target);
+  if(!closed)return;
+  overlayDismissUntil=Date.now()+520;
+  overlayDismissTarget=e.target;
+  e.preventDefault();e.stopPropagation();
+},true);
+document.addEventListener('click',e=>{
+  if(overlayDismissUntil&&Date.now()<overlayDismissUntil&&(overlayDismissTarget===e.target||(overlayDismissTarget&&overlayDismissTarget.contains&&overlayDismissTarget.contains(e.target)))){
+    e.preventDefault();e.stopPropagation();return;
+  }
+  if(closeOutsideMenus(e.target)){e.preventDefault();e.stopPropagation()}
+},true);
 
 // Help is written as short sections instead of one dense paragraph. Each

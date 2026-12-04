@@ -12,7 +12,7 @@
 
 After opening the selection dialog from **More → Import PUB**, cancelling or closing it returns to the More menu instead of dismissing the menu too.
 
-Import happens entirely locally: ZIP read (with repair for a missing central directory) → manifest → SQLite → decryption → document/asset extraction → saved on device. Large imports show "item X of N", the current publication and stage; failures, confirmations and completions play a short alert sound. A single failing document is isolated and only a high failure rate aborts the run.
+Import happens entirely locally: ZIP read (with repair for a missing central directory) → manifest → SQLite → decryption → document/asset extraction → saved on device. Large imports show "item X of N", the current publication and stage; failures, confirmations and completions play a short alert sound. When a Bible is imported with its original package kept, chapter bodies are read from the package instead of generating a second copy of thousands of chapter assets. A single failing document is isolated and only a high failure rate aborts the run.
 
 ## 2. The five sections
 
@@ -50,7 +50,7 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 - A link popover is titled with the link name. Clicking the title opens the target article at the referenced paragraph and records the jump in the current tab's back history, so back returns to the publication you came from. Previews cover the whole box or paragraph range, keeping its heading, frame and typography.
 - If a link inside the popover needs the internet, the warning appears above every panel; its X closes only the warning and leaves the main popover open.
 - Choose a search scope (current publication, selected publications or all publications). In the Media Library, search also filters by category, language and Favorites only; with no keyword it lists the matching publications. Results are grouped by publication, five per group by default with the rest expandable; recent searches and "return to results" are supported.
-- Dialogs and panels: opening reading history, system diagnostics, import, search, contents, images, link popovers or notes freezes the page behind them, so a swipe only scrolls inside the dialog instead of moving the home page or article underneath. Reading history keeps the latest 100 entries.
+- Dialogs and panels: opening reading history, system diagnostics, import, search, contents, images, link popovers or notes freezes the page behind them, so a swipe only scrolls inside the dialog instead of moving the home page or article underneath. Tapping outside an overlay only closes it and does not activate the link or button underneath; a second tap is needed. Reading history keeps the latest 100 entries.
 - Internal links: `jwpub://p/` (publication), `jwpub://b/` (Bible) and `jwpub://c/` (commentary) resolve locally; unresolved links explain the reason and **never go online**.
 - External links show a "will not open online" notice.
 - Images: tap an image in the article to view it full screen. The overlay re-fits when the device rotates and supports pinch zoom, drag panning and double-tap zoom; on desktop you can also use the wheel and the zoom out / fit / zoom in buttons. Close with the top-right button, Esc, or a tap on the dark area outside the picture.

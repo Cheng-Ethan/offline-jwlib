@@ -2371,7 +2371,7 @@ function buildBookMeta(book,gen,docs,assets){
   const bibleIndex=book.bibleData?{bookNames:book.bibleData.bookNames||{},chapterKeys:Object.keys(book.bibleData.chapterIndex||book.bibleData.chapters||{})}:(rest.bibleIndex||null);
   return {...rest,bibleIndex,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
 }
-async function persistBook(book){
+async function persistBook(book,opts={}){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
   const id=book.id;
   if(book.rawDatabase&&Array.isArray(book.extracts)&&book.extracts.some(e=>!e.html))book=await enrichLegacyExtracts(book);
@@ -2382,9 +2382,16 @@ async function persistBook(book){
   // as one asset per chapter and keep only the index in bookAux.
   let bibleSplit=null;
   if(book.bibleData&&!book.bibleData.split){
-    const split=buildBibleChapterRecords(id,gen,book.bibleData);
-    book={...book,bibleData:stripBibleDataForAux(book.bibleData,split.bodyBytes),bibleBodyBytes:split.bodyBytes};
-    bibleSplit=split;
+    if(opts&&opts.sourceBackedBible){
+      // The complete JWPUB is already stored for sharing. Keep only the
+      // navigation index here and read chapters from that package, instead of
+      // Base64-packing 1,000+ chapter blobs during import.
+      book={...book,bibleData:{...stripBibleDataForAux(book.bibleData,0),sourceOnly:true}};
+    }else{
+      const split=buildBibleChapterRecords(id,gen,book.bibleData);
+      book={...book,bibleData:stripBibleDataForAux(book.bibleData,split.bodyBytes),bibleBodyBytes:split.bodyBytes};
+      bibleSplit=split;
+    }
   }
   const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book)||('verseIndex'in book)||('extractIndex'in book)||('contentKey'in book);
   const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[],verseIndex:book.verseIndex??null,extractIndex:book.extractIndex??null,contentKey:book.contentKey??null};
@@ -2422,7 +2429,7 @@ async function persistBook(book){
   try{await purgeOldGenerations(id,gen)}catch(e){console.warn('清理旧版本记录失败',e)}
   return meta;
 }
-async function saveBook(b){if(Array.isArray(b.docs)||Array.isArray(b.assets))return persistBook(b);return saveBookMeta({...b})}
+async function saveBook(b,opts){if(Array.isArray(b.docs)||Array.isArray(b.assets))return persistBook(b,opts);return saveBookMeta({...b})}
 
 // Load a publication, its Bible index, aux data and documents.
 async function loadBook(id,opts={}){
@@ -4413,6 +4420,7 @@ function stripBibleDataForAux(data,bodyBytes){
 async function bibleChapterPayload(bookId,gen,data,book,chapter){
   book=Number(book);chapter=Number(chapter);
   if(!book||!chapter)return {chapterContent:null,verses:[]};
+  if(data&&data.sourceOnly)return {chapterContent:null,verses:[]};
   if(data&&data.split){
     const cacheKey=`${bookId}:${gen}:${book}:${chapter}`;
     const cached=bibleChapterMemCache.get(cacheKey);
@@ -4475,6 +4483,7 @@ async function bibleCacheStatus(meta){
   if(!data)return {state:'none'};
   const keys=Object.keys(data.chapterIndex||{}).length?Object.keys(data.chapterIndex):Object.keys(data.chapters||{});
   const chapters=keys.length;
+  if(data.sourceOnly)return {state:'source',chapters,bytes:0};
   if(data.split){
     let found=0,checked=0;
     for(const key of [keys[0],keys[Math.floor(keys.length/2)],keys[keys.length-1]]){
@@ -7822,6 +7831,7 @@ function formatDiagnostics(d){
     for(const b of bibles){
       const c=b.bibleCache,state=c.state;
       const label=state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
+        :state==='source'?`按原始包读取 · ${c.chapters||0} 章`
         :state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
         :state==='partial'?`部分缺失 · 抽样 ${c.found||0}/${c.checked||0}`
         :state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
@@ -7971,6 +7981,7 @@ function createSettingsPanel(){
     const metas=(await allBooks()).filter(m=>m.hasBible||m.bibleIndex);
     if(!metas.length){say('圣经章节缓存','还没有导入圣经。');return}
     const label=st=>st.state==='ready'?`已建立（${st.chapters||0} 章）`
+      :st.state==='source'?`按原始包读取（${st.chapters||0} 章）`
       :st.state==='unsplit'?'待拆分'
       :st.state==='partial'?'部分缺失'
       :st.state==='empty'?'缺少章节文件'
@@ -8149,6 +8160,7 @@ function renderDiagnostics(box,d){
     const rows=bibles.map(b=>{
       const c=b.bibleCache;
       const label=c.state==='ready'?`已建立 · ${c.chapters||0} 章 · ${fmtMb(c.bytes)}`
+        :c.state==='source'?`按原始包读取 · ${c.chapters||0} 章`
         :c.state==='unsplit'?`待拆分 · ${c.chapters||0} 章`
         :c.state==='partial'?`部分缺失 · ${c.found||0}/${c.checked||0}`
         :c.state==='empty'?`缺少章节文件 · ${c.chapters||0} 章`
@@ -9107,19 +9119,41 @@ document.querySelectorAll('[data-reader-primary]').forEach(btn=>btn.onclick=()=>
 const _noteDockOpen=$('noteDockOpen');if(_noteDockOpen)_noteDockOpen.onclick=async()=>{if(!noteEditorState)return;await setPrimaryNav('study',{skipRestore:true});openNoteEditor(noteEditorState.note)};
 const moreBtn=$('moreBtn');if(moreBtn)moreBtn.onclick=()=>showSystemMenu(moreBtn);
 document.getElementById('historyClose').onclick=closeHistoryPanel;
-document.addEventListener('click',e=>{
-  if($('historyPanel').classList.contains('show')&&!$('historyPanel').contains(e.target)&&!e.target.closest('#historyBtn'))closeHistoryPanel();
+// A tap that dismisses a menu/panel must not also activate the link or button
+// underneath it. Capture the first outside tap, close the overlay, and consume
+// the following click (and its active/touch effect).
+let overlayDismissUntil=0,overlayDismissTarget=null;
+function closeOutsideMenus(target){
+  let closed=false;
   const bm=document.getElementById('bookActionMenu');
-  if(bm&&!bm.contains(e.target)&&Date.now()-bookMenuOpenedAt>80)bm.remove();
+  if(bm&&!bm.contains(target)){bm.remove();closed=true}
   const lm=document.getElementById('langMenu');
-  if(lm&&!lm.contains(e.target)&&Date.now()-langMenuOpenedAt>80)lm.remove();
+  if(lm&&!lm.contains(target)){lm.remove();closed=true}
   const cl=document.getElementById('contentLangMenu');
-  if(cl&&!cl.contains(e.target))cl.remove();
+  if(cl&&!cl.contains(target)){cl.remove();closed=true}
   const rl=document.getElementById('readerLangMenu');
-  if(rl&&!rl.contains(e.target)&&!e.target.closest('#readerLangBtn'))rl.remove();
+  if(rl&&!rl.contains(target)){rl.remove();closed=true}
   const cm=document.getElementById('categoryManagerMenu');
-  if(cm&&!cm.contains(e.target))cm.remove();
-});
+  if(cm&&!cm.contains(target)){cm.remove();closed=true}
+  const hp=document.getElementById('historyPanel');
+  if(hp&&hp.classList.contains('show')&&!hp.contains(target)){closeHistoryPanel();closed=true}
+  const rp=document.getElementById('readerSearchPanel');
+  if(rp&&rp.classList.contains('show')&&!rp.contains(target)){closeReaderSearch();closed=true}
+  return closed;
+}
+document.addEventListener('pointerdown',e=>{
+  const closed=closeOutsideMenus(e.target);
+  if(!closed)return;
+  overlayDismissUntil=Date.now()+520;
+  overlayDismissTarget=e.target;
+  e.preventDefault();e.stopPropagation();
+},true);
+document.addEventListener('click',e=>{
+  if(overlayDismissUntil&&Date.now()<overlayDismissUntil&&(overlayDismissTarget===e.target||(overlayDismissTarget&&overlayDismissTarget.contains&&overlayDismissTarget.contains(e.target)))){
+    e.preventDefault();e.stopPropagation();return;
+  }
+  if(closeOutsideMenus(e.target)){e.preventDefault();e.stopPropagation()}
+},true);
 
 // Help is written as short sections instead of one dense paragraph. Each
 
@@ -11333,7 +11367,7 @@ async function bibleVersesForSearch(book,data,b,c){
   let html='';
   if(payload.chapterContent){try{html=await decryptContent(bytes(payload.chapterContent),{key:bytesHex(data.keyHex),iv:bytesHex(data.ivHex)})}catch(e){}}
   if(html){const verses=versesFromChapterHtml(html);if(verses.length)return verses}
-  if(sourceFirstEnabled()||sourceReadEnabled()){
+  if(sourceFirstEnabled()||sourceReadEnabled()||data.sourceOnly){
     try{
       const sourceHtml=await sourceBibleChapterHtml(book.id,b,c);
       if(sourceHtml){const verses=versesFromChapterHtml(sourceHtml);if(verses.length)return verses}
@@ -13151,22 +13185,37 @@ async function importFiles(files,opts={}){
      skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
-   paintImport('正在保存正文和图片…');
-   const endSave=perfStart('导入：保存数据');
-   try{await saveBook(b)}catch(saveErr){
-     const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
-     if(/quota/i.test(msg)){await new Promise(r=>setTimeout(r,1800));await saveBook(b)}
-     else{endSave({ok:0});throw saveErr}
-   }
-   endSave({ok:1});
    let sourceSaved=false,sourceError='';
    if(keepSource&&b.source){
      paintImport('正在保存原始包…');
      const endSourceSave=perfStart('导入：保存原始包',{bookId:b.id});
-     try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
-     catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
+     try{
+       const savedRec=await saveBookSource(b.id,b.source);
+       if(savedRec){
+         sourceSaved=true;
+         b.hasSource=true;
+         b.sourceName=b.source.name||b.originalFilename||'';
+         b.sourceSize=Number(savedRec.size||b.source.size||0);
+         b.sourceState=sourceStateOfRecord(savedRec);
+         logDiag('info','保存原始包',{id:b.id,size:b.source.size});
+       }
+     }catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
      endSourceSave({ok:sourceSaved?1:0});
    }
+   paintImport('正在保存正文和图片…');
+   const endSave=perfStart('导入：保存数据');
+   try{await saveBook(b,{sourceBackedBible:sourceSaved&&!!b.bibleData})}catch(saveErr){
+     const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
+     if(/quota/i.test(msg)){
+       await new Promise(r=>setTimeout(r,1800));
+       try{await saveBook(b,{sourceBackedBible:sourceSaved&&!!b.bibleData})}
+       catch(retryErr){if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}};endSave({ok:0});throw retryErr}
+     }else{
+       if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}}
+       endSave({ok:0});throw saveErr;
+     }
+   }
+   endSave({ok:1});
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
    if(lockEnabled()&&!sourceSaved){
      // The app lock relies on the sealed original package. A new book without

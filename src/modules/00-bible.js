@@ -75,6 +75,7 @@ function stripBibleDataForAux(data,bodyBytes){
 async function bibleChapterPayload(bookId,gen,data,book,chapter){
   book=Number(book);chapter=Number(chapter);
   if(!book||!chapter)return {chapterContent:null,verses:[]};
+  if(data&&data.sourceOnly)return {chapterContent:null,verses:[]};
   if(data&&data.split){
     const cacheKey=`${bookId}:${gen}:${book}:${chapter}`;
     const cached=bibleChapterMemCache.get(cacheKey);
@@ -137,6 +138,7 @@ async function bibleCacheStatus(meta){
   if(!data)return {state:'none'};
   const keys=Object.keys(data.chapterIndex||{}).length?Object.keys(data.chapterIndex):Object.keys(data.chapters||{});
   const chapters=keys.length;
+  if(data.sourceOnly)return {state:'source',chapters,bytes:0};
   if(data.split){
     let found=0,checked=0;
     for(const key of [keys[0],keys[Math.floor(keys.length/2)],keys[keys.length-1]]){

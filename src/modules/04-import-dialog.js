@@ -61,22 +61,37 @@ async function importFiles(files,opts={}){
      skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
-   paintImport('正在保存正文和图片…');
-   const endSave=perfStart('导入：保存数据');
-   try{await saveBook(b)}catch(saveErr){
-     const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
-     if(/quota/i.test(msg)){await new Promise(r=>setTimeout(r,1800));await saveBook(b)}
-     else{endSave({ok:0});throw saveErr}
-   }
-   endSave({ok:1});
    let sourceSaved=false,sourceError='';
    if(keepSource&&b.source){
      paintImport('正在保存原始包…');
      const endSourceSave=perfStart('导入：保存原始包',{bookId:b.id});
-     try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
-     catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
+     try{
+       const savedRec=await saveBookSource(b.id,b.source);
+       if(savedRec){
+         sourceSaved=true;
+         b.hasSource=true;
+         b.sourceName=b.source.name||b.originalFilename||'';
+         b.sourceSize=Number(savedRec.size||b.source.size||0);
+         b.sourceState=sourceStateOfRecord(savedRec);
+         logDiag('info','保存原始包',{id:b.id,size:b.source.size});
+       }
+     }catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
      endSourceSave({ok:sourceSaved?1:0});
    }
+   paintImport('正在保存正文和图片…');
+   const endSave=perfStart('导入：保存数据');
+   try{await saveBook(b,{sourceBackedBible:sourceSaved&&!!b.bibleData})}catch(saveErr){
+     const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
+     if(/quota/i.test(msg)){
+       await new Promise(r=>setTimeout(r,1800));
+       try{await saveBook(b,{sourceBackedBible:sourceSaved&&!!b.bibleData})}
+       catch(retryErr){if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}};endSave({ok:0});throw retryErr}
+     }else{
+       if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}}
+       endSave({ok:0});throw saveErr;
+     }
+   }
+   endSave({ok:1});
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
    if(lockEnabled()&&!sourceSaved){
      // The app lock relies on the sealed original package. A new book without

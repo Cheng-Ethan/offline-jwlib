@@ -132,7 +132,7 @@ function buildBookMeta(book,gen,docs,assets){
   const bibleIndex=book.bibleData?{bookNames:book.bibleData.bookNames||{},chapterKeys:Object.keys(book.bibleData.chapterIndex||book.bibleData.chapters||{})}:(rest.bibleIndex||null);
   return {...rest,bibleIndex,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
 }
-async function persistBook(book){
+async function persistBook(book,opts={}){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
   const id=book.id;
   if(book.rawDatabase&&Array.isArray(book.extracts)&&book.extracts.some(e=>!e.html))book=await enrichLegacyExtracts(book);
@@ -143,9 +143,16 @@ async function persistBook(book){
   // as one asset per chapter and keep only the index in bookAux.
   let bibleSplit=null;
   if(book.bibleData&&!book.bibleData.split){
-    const split=buildBibleChapterRecords(id,gen,book.bibleData);
-    book={...book,bibleData:stripBibleDataForAux(book.bibleData,split.bodyBytes),bibleBodyBytes:split.bodyBytes};
-    bibleSplit=split;
+    if(opts&&opts.sourceBackedBible){
+      // The complete JWPUB is already stored for sharing. Keep only the
+      // navigation index here and read chapters from that package, instead of
+      // Base64-packing 1,000+ chapter blobs during import.
+      book={...book,bibleData:{...stripBibleDataForAux(book.bibleData,0),sourceOnly:true}};
+    }else{
+      const split=buildBibleChapterRecords(id,gen,book.bibleData);
+      book={...book,bibleData:stripBibleDataForAux(book.bibleData,split.bodyBytes),bibleBodyBytes:split.bodyBytes};
+      bibleSplit=split;
+    }
   }
   const hasAux=('bibleData'in book)||('extracts'in book)||('commentaries'in book)||('datedTexts'in book)||('verseIndex'in book)||('extractIndex'in book)||('contentKey'in book);
   const aux={id,gen,bibleData:book.bibleData??null,extracts:Array.isArray(book.extracts)?book.extracts:[],commentaries:Array.isArray(book.commentaries)?book.commentaries:[],datedTexts:Array.isArray(book.datedTexts)?book.datedTexts:[],verseIndex:book.verseIndex??null,extractIndex:book.extractIndex??null,contentKey:book.contentKey??null};
@@ -183,4 +190,4 @@ async function persistBook(book){
   try{await purgeOldGenerations(id,gen)}catch(e){console.warn('清理旧版本记录失败',e)}
   return meta;
 }
-async function saveBook(b){if(Array.isArray(b.docs)||Array.isArray(b.assets))return persistBook(b);return saveBookMeta({...b})}
+async function saveBook(b,opts){if(Array.isArray(b.docs)||Array.isArray(b.assets))return persistBook(b,opts);return saveBookMeta({...b})}
