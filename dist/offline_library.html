@@ -2121,6 +2121,7 @@ const say=(title,msg,busy)=>{
   const ok=$('modalOk');if(ok)ok.style.display=busy?'none':'';
   const x=$('modalClose');if(x)x.style.display=busy?'none':'';
   m.style.display='flex';
+  if(!busy&&typeof playUiSound==='function'){try{playUiSound(typeof uiSoundKind==='function'?uiSoundKind(title,msg):'notice')}catch(e){}}
   if(!busy)setTimeout(()=>focusSafely(ok),0);
 };
 function closeModal(){
@@ -3112,7 +3113,57 @@ function clampToViewport(el,pad){
 }
 function rememberPanelFocus(panel){if(panel&&!panel._returnFocus)panel._returnFocus=document.activeElement}
 function restorePanelFocus(panel){if(!panel)return;const el=panel._returnFocus;panel._returnFocus=null;restoreFocus(el)}
+let uiAudioContext=null,uiAudioLast=0;
+function ensureUiAudio(){
+  try{
+    if(uiAudioContext)return uiAudioContext;
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(!C)return null;
+    uiAudioContext=new C();
+    return uiAudioContext;
+  }catch(e){return null}
+}
+function unlockUiAudio(){
+  const ctx=ensureUiAudio();
+  if(ctx&&ctx.state==='suspended'){try{ctx.resume().catch(()=>{})}catch(e){}}
+}
+if(typeof document!=='undefined'){
+  document.addEventListener('pointerdown',unlockUiAudio,{once:true,capture:true});
+  document.addEventListener('keydown',unlockUiAudio,{once:true,capture:true});
+  document.addEventListener('click',unlockUiAudio,{once:true,capture:true});
+}
+function uiSoundKind(title,msg){
+  const head=String(title||'');
+  const text=head+' '+String(msg||'');
+  if(/失败|错误|无法|异常|不足|不支持|损坏|已取消|未找到|缺少/.test(head))return 'error';
+  if(/失败\s*[1-9]/.test(text)||/失败[：:]\s*\S/.test(text))return 'error';
+  if(/完成|成功\s*[1-9]|已保存|已复制|已导入|已恢复|已生成|已启用/.test(text))return 'success';
+  return 'notice';
+}
+function playUiSound(kind){
+  try{
+    const now=Date.now();if(now-uiAudioLast<220)return;uiAudioLast=now;
+    const ctx=ensureUiAudio();if(!ctx)return;
+    const run=()=>{
+      const t0=ctx.currentTime+.01;
+      const tones=kind==='error'?[[660,0,.12],[440,.15,.18]]
+        :kind==='success'?[[660,0,.1],[880,.12,.14]]
+        :[[740,0,.1]];
+      for(const [freq,delay,dur] of tones){
+        const o=ctx.createOscillator(),g=ctx.createGain();
+        o.type='sine';o.frequency.value=freq;
+        g.gain.setValueAtTime(.0001,t0+delay);
+        g.gain.exponentialRampToValueAtTime(.07,t0+delay+.015);
+        g.gain.exponentialRampToValueAtTime(.0001,t0+delay+dur);
+        o.connect(g).connect(ctx.destination);
+        o.start(t0+delay);o.stop(t0+delay+dur+.03);
+      }
+    };
+    if(ctx.state==='suspended')ctx.resume().then(run).catch(()=>{});else run();
+  }catch(e){}
+}
 function askConfirm(title,message,okLabel){
+  playUiSound('notice');
   return new Promise(resolve=>{
     const m=$('confirmModal');if(!m){resolve(true);return}
     const returnFocus=document.activeElement;
@@ -3131,6 +3182,7 @@ function askConfirm(title,message,okLabel){
 // Blocking multi-choice dialog. The import path uses it so a large-file
 // decision cannot scroll past as a transient status message.
 function askChoice(title,message,options){
+  playUiSound('notice');
   return new Promise(resolve=>{
     const m=$('choiceModal');if(!m){resolve(options&&options[0]?options[0].value:null);return}
     const returnFocus=document.activeElement;
@@ -5923,8 +5975,10 @@ async function readJwpubManifestIdentity(file){
 const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
 const SQLITE_STREAM_CHUNK=1024*1024;
-const SQLITE_STREAM_PAGE_CACHE=16;
-const SQLITE_STREAM_CHUNK_CACHE=4;
+const SQLITE_STREAM_PAGE_CACHE=64;
+const SQLITE_STREAM_CHUNK_CACHE=32;
+const SQLITE_STREAM_MEMORY_LIMIT=256*1024*1024;
+const SQLITE_STREAM_BATCH=16;
 
 function sqliteU16(b,o){return (b[o]<<8)|b[o+1]}
 function sqliteBE16(b,o){return sqliteU16(b,o)}
@@ -6083,14 +6137,33 @@ async function clearSqliteTempStorage(){
 }
 
 function sqliteBlobStore(blob){
+  const size=Number(blob.size||0);
+  const cache=new Map();
+  const getChunk=async i=>{
+    if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
+    const off=i*SQLITE_STREAM_CHUNK;
+    const v=new Uint8Array(await blob.slice(off,Math.min(off+SQLITE_STREAM_CHUNK,size)).arrayBuffer());
+    cache.set(i,v);
+    while(cache.size>SQLITE_STREAM_CHUNK_CACHE)cache.delete(cache.keys().next().value);
+    return v;
+  };
   return {
-    size:Number(blob.size||0),
+    size,
     async read(offset,length){
       const n=Math.max(0,Number(length)||0);
       if(!n)return new Uint8Array(0);
-      return new Uint8Array(await blob.slice(Number(offset)||0,(Number(offset)||0)+n).arrayBuffer());
+      const out=new Uint8Array(n);let pos=0,at=Number(offset)||0;
+      while(pos<n){
+        const ci=Math.floor(at/SQLITE_STREAM_CHUNK),co=at%SQLITE_STREAM_CHUNK;
+        const chunk=await getChunk(ci);
+        const take=Math.min(n-pos,chunk.length-co);
+        if(take<=0)break;
+        out.set(chunk.subarray(co,co+take),pos);
+        pos+=take;at+=take;
+      }
+      return out;
     },
-    async cleanup(){}
+    async cleanup(){cache.clear()}
   };
 }
 
@@ -6105,7 +6178,7 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress){
     const blob=new Blob([buf.subarray(0,size)]);
     batch.push({id:sqliteChunkKey(session,index),session,i:index,blob});
     index++;total+=size;used=0;buf=new Uint8Array(SQLITE_STREAM_CHUNK);
-    if(batch.length>=8)await flushBatch();
+    if(batch.length>=SQLITE_STREAM_BATCH)await flushBatch();
   };
   const append=async(u8)=>{
     let off=0;
@@ -6427,13 +6500,30 @@ async function openStreamingSqlite(source){
 async function openJwpubDbStream(entry,session,onProgress){
   const raw=entry&&entry.zip?entry.zip:entry;
   if(!raw)throw new Error('缺少数据库条目');
+  const started=Date.now();
   const usize=Number(raw.usize||0);
   if(usize>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(usize)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   if(raw.method===0){
     const blob=await readZipEntryBlob(raw);
-    return openStreamingSqlite(sqliteBlobStore(blob));
+    const db=await openStreamingSqlite(sqliteBlobStore(blob));
+    db.streamCache='memory';db.openMs=Date.now()-started;
+    return db;
   }
   if(onProgress)onProgress('正在流式解压数据库…');
+  // Phones with enough memory read the decompressed database from chunked
+  // Blobs directly; this avoids writing and re-reading 200MB through
+  // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
+  const deviceMem=typeof navigator!=='undefined'?Number(navigator.deviceMemory||0):0;
+  if(usize<=SQLITE_STREAM_MEMORY_LIMIT&&(!deviceMem||deviceMem>=4)){
+    try{
+      const blob=await inflateZipEntryToBlob(raw);
+      const db=await openStreamingSqlite(sqliteBlobStore(blob));
+      db.streamCache='memory';db.openMs=Date.now()-started;
+      return db;
+    }catch(e){
+      logDiag('warn','内存分块读取失败，改用临时分块',{message:e&&e.message||String(e)});
+    }
+  }
   let store=null;
   try{
     store=await inflateZipEntryToIdbStore(raw,session,onProgress);
@@ -6443,12 +6533,15 @@ async function openJwpubDbStream(entry,session,onProgress){
     if(/quota|storage|空间|磁盘|full/i.test(msg))throw e;
     logDiag('warn','临时分块存储失败，改用内存分块',{message:msg});
     const blob=await inflateZipEntryToBlob(raw);
-    return openStreamingSqlite(sqliteBlobStore(blob));
+    const db=await openStreamingSqlite(sqliteBlobStore(blob));
+    db.streamCache='memory';db.openMs=Date.now()-started;
+    return db;
   }
   try{
     const db=await openStreamingSqlite(store);
     const close=db.close;
     db.close=async()=>{try{await close()}finally{await store.cleanup()}};
+    db.streamCache='indexeddb';db.openMs=Date.now()-started;
     return db;
   }catch(e){
     await store.cleanup();
@@ -6576,7 +6669,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const importGen=Date.now();
   const ki=await keyIv(pub);
   const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
-  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream)};
+  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbOpenMs:db&&db.openMs||0};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
   onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
   const docRows=await dbRowsAsync(db,'Document');
@@ -7997,14 +8090,16 @@ function renderDiagnostics(box,d){
     const mem=card('导入内存（按页读取验证）',true);
     const rows=memBooks.map(b=>{
       const r=b.importReport||{},m=r.memory||{};
-      const mode=r.streamDb?{text:'按页读取',kind:'ok'}:{text:'整库读取',kind:'warn'};
+      const modeText=r.streamDb?(r.dbCache==='memory'?'按页 · 内存缓存':r.dbCache==='indexeddb'?'按页 · 临时分块':'按页读取'):'整库读取';
+      const mode={text:modeText,kind:r.streamDb?'ok':'warn'};
       const alloc=r.streamDb?'0B':(Number(r.dbAllocatedBytes||0)?fmtMb(r.dbAllocatedBytes):'未记录');
+      const time=r.ms!=null?`${Math.round(r.ms)}ms${r.dbOpenMs?`（DB ${Math.round(r.dbOpenMs)}ms）`:''}`:'—';
       return [
         b.title||b.id||'—',
         {node:badgeList([mode])},
         `${fmtMb(r.dbBytes)} / ${alloc}`,
         m.available?`${fmtMb(m.peak)} / ${fmtMb(m.limit)}`:'—',
-        r.ms!=null?`${Math.round(r.ms)}ms`:'—'
+        time
       ];
     });
     table(mem,[{label:'资料'},{label:'模式'},{label:'数据库 / 整库分配'},{label:'JS 堆峰值'},{label:'耗时',num:true}],rows);
@@ -12991,10 +13086,21 @@ async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
- say(t('正在导入'),`0 / ${files.length}`);
+ const total=files.length;
+ let currentFile=null,currentTitle='',currentStage='正在准备…';
+ const paintImport=(stage,force)=>{
+   if(stage)currentStage=stage;
+   const head=`${t('第')} ${currentFile?currentFile.index:0} / ${t('共')} ${total} ${t('份资料')}`;
+   const title=currentTitle||(currentFile&&currentFile.name)||'';
+   say(t('正在导入'),`${head}${title?`\n《${title}》`:''}\n\n${t(currentStage)}`,true);
+ };
+ paintImport('正在准备…');
  for(let i=0;i<files.length;i++){
-  const f=files[i];let b=null;try{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
+  const f=files[i];let b=null;currentFile={file:f,name:f.name,index:i+1};currentTitle='';paintImport('正在读取…');
+  try{try{if($('modal').style.display==='flex')$('modalText').textContent=`${t('第')} ${i+1} / ${t('共')} ${total} ${t('份资料')}\n${f.name}\n\n${t('正在读取…')}`}catch(e){}
    let ident=null;try{ident=await readJwpubManifestIdentity(f)}catch(e){}
+   currentTitle=(ident&&(ident.displayTitle||ident.title))||'';
+   paintImport('正在读取…');
    let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
    const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
    const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
@@ -13017,9 +13123,10 @@ async function importFiles(files,opts={}){
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
    const endParse=perfStart('导入：解析文件');
-   try{b=await parseJwpub(f,msg=>{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
+   try{b=await parseJwpub(f,msg=>paintImport(msg),{captureSource:keepSource})}
    catch(parseErr){endParse({ok:0});throw parseErr}
    endParse({docs:(b.docs||[]).length});
+   currentTitle=b.displayTitle||b.title||f.name;
    b.originalFilename=f.name;
    isIndex=!!b.isIndex;
    if(isIndex&&big&&!ident){
@@ -13034,6 +13141,7 @@ async function importFiles(files,opts={}){
      skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
+   paintImport('正在保存正文和图片…');
    const endSave=perfStart('导入：保存数据');
    try{await saveBook(b)}catch(saveErr){
      const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
@@ -13043,6 +13151,7 @@ async function importFiles(files,opts={}){
    endSave({ok:1});
    let sourceSaved=false,sourceError='';
    if(keepSource&&b.source){
+     paintImport('正在保存原始包…');
      const endSourceSave=perfStart('导入：保存原始包',{bookId:b.id});
      try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
      catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
@@ -16474,6 +16583,7 @@ async function saveBlobAsFile(blob,name){
   download(blob,name);return true;
 }
 async function showBackupSavePanel(file,name,info){
+  playUiSound('success');
   const mobile=isMobileWebView();
   const panel=document.createElement('div');panel.id='backupSavePanel';panel.className='vv-overlay';
   panel.style.cssText='z-index:100001;background:rgba(0,0,0,.35)';
@@ -16510,6 +16620,7 @@ async function showBackupSavePanel(file,name,info){
   logDiag('info','备份文件等待保存',{name,bytes:Number(file.size||0),encrypted:!!(info&&info.encrypted)});
 }
 function showExportPanel(blob,name,book,exact){
+  playUiSound('success');
   closeExportPanel(false);
   const mobileShare=isMobileWebView();
   const panel=document.createElement('div');panel.id='exportPanel';

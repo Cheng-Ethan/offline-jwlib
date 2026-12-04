@@ -81,6 +81,7 @@ const say=(title,msg,busy)=>{
   const ok=$('modalOk');if(ok)ok.style.display=busy?'none':'';
   const x=$('modalClose');if(x)x.style.display=busy?'none':'';
   m.style.display='flex';
+  if(!busy&&typeof playUiSound==='function'){try{playUiSound(typeof uiSoundKind==='function'?uiSoundKind(title,msg):'notice')}catch(e){}}
   if(!busy)setTimeout(()=>focusSafely(ok),0);
 };
 function closeModal(){

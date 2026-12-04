@@ -6,10 +6,21 @@ async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
- say(t('正在导入'),`0 / ${files.length}`);
+ const total=files.length;
+ let currentFile=null,currentTitle='',currentStage='正在准备…';
+ const paintImport=(stage,force)=>{
+   if(stage)currentStage=stage;
+   const head=`${t('第')} ${currentFile?currentFile.index:0} / ${t('共')} ${total} ${t('份资料')}`;
+   const title=currentTitle||(currentFile&&currentFile.name)||'';
+   say(t('正在导入'),`${head}${title?`\n《${title}》`:''}\n\n${t(currentStage)}`,true);
+ };
+ paintImport('正在准备…');
  for(let i=0;i<files.length;i++){
-  const f=files[i];let b=null;try{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${f.name}`}catch(e){}
+  const f=files[i];let b=null;currentFile={file:f,name:f.name,index:i+1};currentTitle='';paintImport('正在读取…');
+  try{try{if($('modal').style.display==='flex')$('modalText').textContent=`${t('第')} ${i+1} / ${t('共')} ${total} ${t('份资料')}\n${f.name}\n\n${t('正在读取…')}`}catch(e){}
    let ident=null;try{ident=await readJwpubManifestIdentity(f)}catch(e){}
+   currentTitle=(ident&&(ident.displayTitle||ident.title))||'';
+   paintImport('正在读取…');
    let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
    const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
    const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
@@ -32,9 +43,10 @@ async function importFiles(files,opts={}){
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
    const endParse=perfStart('导入：解析文件');
-   try{b=await parseJwpub(f,msg=>{try{if($('modal').style.display==='flex')$('modalText').textContent=`${i+1}/${files.length}：${msg}`}catch(e){}},{captureSource:keepSource})}
+   try{b=await parseJwpub(f,msg=>paintImport(msg),{captureSource:keepSource})}
    catch(parseErr){endParse({ok:0});throw parseErr}
    endParse({docs:(b.docs||[]).length});
+   currentTitle=b.displayTitle||b.title||f.name;
    b.originalFilename=f.name;
    isIndex=!!b.isIndex;
    if(isIndex&&big&&!ident){
@@ -49,6 +61,7 @@ async function importFiles(files,opts={}){
      skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue;
    }
    if(lockEnabled()&&!b.source)throw new Error(t('应用锁已启用，但这份文件没有可保存的原始包，已取消导入。'));
+   paintImport('正在保存正文和图片…');
    const endSave=perfStart('导入：保存数据');
    try{await saveBook(b)}catch(saveErr){
      const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
@@ -58,6 +71,7 @@ async function importFiles(files,opts={}){
    endSave({ok:1});
    let sourceSaved=false,sourceError='';
    if(keepSource&&b.source){
+     paintImport('正在保存原始包…');
      const endSourceSave=perfStart('导入：保存原始包',{bookId:b.id});
      try{const savedRec=await saveBookSource(b.id,b.source);if(savedRec){sourceSaved=true;logDiag('info','保存原始包',{id:b.id,size:b.source.size})}}
      catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}

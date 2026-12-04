@@ -49,7 +49,57 @@ function clampToViewport(el,pad){
 }
 function rememberPanelFocus(panel){if(panel&&!panel._returnFocus)panel._returnFocus=document.activeElement}
 function restorePanelFocus(panel){if(!panel)return;const el=panel._returnFocus;panel._returnFocus=null;restoreFocus(el)}
+let uiAudioContext=null,uiAudioLast=0;
+function ensureUiAudio(){
+  try{
+    if(uiAudioContext)return uiAudioContext;
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(!C)return null;
+    uiAudioContext=new C();
+    return uiAudioContext;
+  }catch(e){return null}
+}
+function unlockUiAudio(){
+  const ctx=ensureUiAudio();
+  if(ctx&&ctx.state==='suspended'){try{ctx.resume().catch(()=>{})}catch(e){}}
+}
+if(typeof document!=='undefined'){
+  document.addEventListener('pointerdown',unlockUiAudio,{once:true,capture:true});
+  document.addEventListener('keydown',unlockUiAudio,{once:true,capture:true});
+  document.addEventListener('click',unlockUiAudio,{once:true,capture:true});
+}
+function uiSoundKind(title,msg){
+  const head=String(title||'');
+  const text=head+' '+String(msg||'');
+  if(/失败|错误|无法|异常|不足|不支持|损坏|已取消|未找到|缺少/.test(head))return 'error';
+  if(/失败\s*[1-9]/.test(text)||/失败[：:]\s*\S/.test(text))return 'error';
+  if(/完成|成功\s*[1-9]|已保存|已复制|已导入|已恢复|已生成|已启用/.test(text))return 'success';
+  return 'notice';
+}
+function playUiSound(kind){
+  try{
+    const now=Date.now();if(now-uiAudioLast<220)return;uiAudioLast=now;
+    const ctx=ensureUiAudio();if(!ctx)return;
+    const run=()=>{
+      const t0=ctx.currentTime+.01;
+      const tones=kind==='error'?[[660,0,.12],[440,.15,.18]]
+        :kind==='success'?[[660,0,.1],[880,.12,.14]]
+        :[[740,0,.1]];
+      for(const [freq,delay,dur] of tones){
+        const o=ctx.createOscillator(),g=ctx.createGain();
+        o.type='sine';o.frequency.value=freq;
+        g.gain.setValueAtTime(.0001,t0+delay);
+        g.gain.exponentialRampToValueAtTime(.07,t0+delay+.015);
+        g.gain.exponentialRampToValueAtTime(.0001,t0+delay+dur);
+        o.connect(g).connect(ctx.destination);
+        o.start(t0+delay);o.stop(t0+delay+dur+.03);
+      }
+    };
+    if(ctx.state==='suspended')ctx.resume().then(run).catch(()=>{});else run();
+  }catch(e){}
+}
 function askConfirm(title,message,okLabel){
+  playUiSound('notice');
   return new Promise(resolve=>{
     const m=$('confirmModal');if(!m){resolve(true);return}
     const returnFocus=document.activeElement;
@@ -68,6 +118,7 @@ function askConfirm(title,message,okLabel){
 // Blocking multi-choice dialog. The import path uses it so a large-file
 // decision cannot scroll past as a transient status message.
 function askChoice(title,message,options){
+  playUiSound('notice');
   return new Promise(resolve=>{
     const m=$('choiceModal');if(!m){resolve(options&&options[0]?options[0].value:null);return}
     const returnFocus=document.activeElement;

@@ -25,6 +25,7 @@ async function saveBlobAsFile(blob,name){
   download(blob,name);return true;
 }
 async function showBackupSavePanel(file,name,info){
+  playUiSound('success');
   const mobile=isMobileWebView();
   const panel=document.createElement('div');panel.id='backupSavePanel';panel.className='vv-overlay';
   panel.style.cssText='z-index:100001;background:rgba(0,0,0,.35)';
@@ -61,6 +62,7 @@ async function showBackupSavePanel(file,name,info){
   logDiag('info','备份文件等待保存',{name,bytes:Number(file.size||0),encrypted:!!(info&&info.encrypted)});
 }
 function showExportPanel(blob,name,book,exact){
+  playUiSound('success');
   closeExportPanel(false);
   const mobileShare=isMobileWebView();
   const panel=document.createElement('div');panel.id='exportPanel';

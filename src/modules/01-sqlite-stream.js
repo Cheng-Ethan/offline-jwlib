@@ -10,8 +10,10 @@
 const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
 const SQLITE_STREAM_CHUNK=1024*1024;
-const SQLITE_STREAM_PAGE_CACHE=16;
-const SQLITE_STREAM_CHUNK_CACHE=4;
+const SQLITE_STREAM_PAGE_CACHE=64;
+const SQLITE_STREAM_CHUNK_CACHE=32;
+const SQLITE_STREAM_MEMORY_LIMIT=256*1024*1024;
+const SQLITE_STREAM_BATCH=16;
 
 function sqliteU16(b,o){return (b[o]<<8)|b[o+1]}
 function sqliteBE16(b,o){return sqliteU16(b,o)}
@@ -170,14 +172,33 @@ async function clearSqliteTempStorage(){
 }
 
 function sqliteBlobStore(blob){
+  const size=Number(blob.size||0);
+  const cache=new Map();
+  const getChunk=async i=>{
+    if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
+    const off=i*SQLITE_STREAM_CHUNK;
+    const v=new Uint8Array(await blob.slice(off,Math.min(off+SQLITE_STREAM_CHUNK,size)).arrayBuffer());
+    cache.set(i,v);
+    while(cache.size>SQLITE_STREAM_CHUNK_CACHE)cache.delete(cache.keys().next().value);
+    return v;
+  };
   return {
-    size:Number(blob.size||0),
+    size,
     async read(offset,length){
       const n=Math.max(0,Number(length)||0);
       if(!n)return new Uint8Array(0);
-      return new Uint8Array(await blob.slice(Number(offset)||0,(Number(offset)||0)+n).arrayBuffer());
+      const out=new Uint8Array(n);let pos=0,at=Number(offset)||0;
+      while(pos<n){
+        const ci=Math.floor(at/SQLITE_STREAM_CHUNK),co=at%SQLITE_STREAM_CHUNK;
+        const chunk=await getChunk(ci);
+        const take=Math.min(n-pos,chunk.length-co);
+        if(take<=0)break;
+        out.set(chunk.subarray(co,co+take),pos);
+        pos+=take;at+=take;
+      }
+      return out;
     },
-    async cleanup(){}
+    async cleanup(){cache.clear()}
   };
 }
 
@@ -192,7 +213,7 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress){
     const blob=new Blob([buf.subarray(0,size)]);
     batch.push({id:sqliteChunkKey(session,index),session,i:index,blob});
     index++;total+=size;used=0;buf=new Uint8Array(SQLITE_STREAM_CHUNK);
-    if(batch.length>=8)await flushBatch();
+    if(batch.length>=SQLITE_STREAM_BATCH)await flushBatch();
   };
   const append=async(u8)=>{
     let off=0;
@@ -514,13 +535,30 @@ async function openStreamingSqlite(source){
 async function openJwpubDbStream(entry,session,onProgress){
   const raw=entry&&entry.zip?entry.zip:entry;
   if(!raw)throw new Error('缺少数据库条目');
+  const started=Date.now();
   const usize=Number(raw.usize||0);
   if(usize>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(usize)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   if(raw.method===0){
     const blob=await readZipEntryBlob(raw);
-    return openStreamingSqlite(sqliteBlobStore(blob));
+    const db=await openStreamingSqlite(sqliteBlobStore(blob));
+    db.streamCache='memory';db.openMs=Date.now()-started;
+    return db;
   }
   if(onProgress)onProgress('正在流式解压数据库…');
+  // Phones with enough memory read the decompressed database from chunked
+  // Blobs directly; this avoids writing and re-reading 200MB through
+  // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
+  const deviceMem=typeof navigator!=='undefined'?Number(navigator.deviceMemory||0):0;
+  if(usize<=SQLITE_STREAM_MEMORY_LIMIT&&(!deviceMem||deviceMem>=4)){
+    try{
+      const blob=await inflateZipEntryToBlob(raw);
+      const db=await openStreamingSqlite(sqliteBlobStore(blob));
+      db.streamCache='memory';db.openMs=Date.now()-started;
+      return db;
+    }catch(e){
+      logDiag('warn','内存分块读取失败，改用临时分块',{message:e&&e.message||String(e)});
+    }
+  }
   let store=null;
   try{
     store=await inflateZipEntryToIdbStore(raw,session,onProgress);
@@ -530,12 +568,15 @@ async function openJwpubDbStream(entry,session,onProgress){
     if(/quota|storage|空间|磁盘|full/i.test(msg))throw e;
     logDiag('warn','临时分块存储失败，改用内存分块',{message:msg});
     const blob=await inflateZipEntryToBlob(raw);
-    return openStreamingSqlite(sqliteBlobStore(blob));
+    const db=await openStreamingSqlite(sqliteBlobStore(blob));
+    db.streamCache='memory';db.openMs=Date.now()-started;
+    return db;
   }
   try{
     const db=await openStreamingSqlite(store);
     const close=db.close;
     db.close=async()=>{try{await close()}finally{await store.cleanup()}};
+    db.streamCache='indexeddb';db.openMs=Date.now()-started;
     return db;
   }catch(e){
     await store.cleanup();

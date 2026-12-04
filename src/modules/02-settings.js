@@ -336,14 +336,16 @@ function renderDiagnostics(box,d){
     const mem=card('导入内存（按页读取验证）',true);
     const rows=memBooks.map(b=>{
       const r=b.importReport||{},m=r.memory||{};
-      const mode=r.streamDb?{text:'按页读取',kind:'ok'}:{text:'整库读取',kind:'warn'};
+      const modeText=r.streamDb?(r.dbCache==='memory'?'按页 · 内存缓存':r.dbCache==='indexeddb'?'按页 · 临时分块':'按页读取'):'整库读取';
+      const mode={text:modeText,kind:r.streamDb?'ok':'warn'};
       const alloc=r.streamDb?'0B':(Number(r.dbAllocatedBytes||0)?fmtMb(r.dbAllocatedBytes):'未记录');
+      const time=r.ms!=null?`${Math.round(r.ms)}ms${r.dbOpenMs?`（DB ${Math.round(r.dbOpenMs)}ms）`:''}`:'—';
       return [
         b.title||b.id||'—',
         {node:badgeList([mode])},
         `${fmtMb(r.dbBytes)} / ${alloc}`,
         m.available?`${fmtMb(m.peak)} / ${fmtMb(m.limit)}`:'—',
-        r.ms!=null?`${Math.round(r.ms)}ms`:'—'
+        time
       ];
     });
     table(mem,[{label:'资料'},{label:'模式'},{label:'数据库 / 整库分配'},{label:'JS 堆峰值'},{label:'耗时',num:true}],rows);
