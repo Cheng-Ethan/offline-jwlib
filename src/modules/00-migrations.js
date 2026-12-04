@@ -171,6 +171,7 @@ async function countStore(name){try{return await reqP(tx(name).count())}catch(e)
 async function cleanOldGenerations(){
   const metas=await allBooks();let cleaned=0;
   for(const m of metas){if(!m.gen)continue;try{await purgeOldGenerations(m.id,m.gen);cleaned++}catch(e){logDiag('error','清理旧版本失败：'+m.id,e&&e.message)}}
+  try{if(typeof clearSqliteTempStorage==='function')await clearSqliteTempStorage()}catch(e){}
   return cleaned;
 }
 function registerLanguagePack(code,meta,messages,persist=true){

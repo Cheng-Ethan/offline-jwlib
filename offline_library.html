@@ -2805,6 +2805,7 @@ async function countStore(name){try{return await reqP(tx(name).count())}catch(e)
 async function cleanOldGenerations(){
   const metas=await allBooks();let cleaned=0;
   for(const m of metas){if(!m.gen)continue;try{await purgeOldGenerations(m.id,m.gen);cleaned++}catch(e){logDiag('error','清理旧版本失败：'+m.id,e&&e.message)}}
+  try{if(typeof clearSqliteTempStorage==='function')await clearSqliteTempStorage()}catch(e){}
   return cleaned;
 }
 function registerLanguagePack(code,meta,messages,persist=true){
@@ -5276,11 +5277,13 @@ async function diagAppStorage(metas){
   for(const name of ['bookMeta','notes','tags','highlights','bookmarks','history','categories','system'])stores[name]=await diagStoreBytes(name);
   let sources={bytes:0,count:0};
   try{const db=await openSourceDB();sources=await diagStoreBytes('sources',db)}catch(e){sources={bytes:0,count:0,error:String(e&&e.message||e)}}
+  let temp={bytes:0,count:0};
+  try{const db=await openSqliteTempDb();temp=await diagStoreBytes(SQLITE_TEMP_STORE,db)}catch(e){}
   const metaBytes=Number(stores.bookMeta&&stores.bookMeta.bytes||0);
   let personal=0;
   for(const [name,v] of Object.entries(stores))if(name!=='bookMeta')personal+=Number(v.bytes||0);
   const sourceBytes=Number(sources.bytes||0)||reportedSource;
-  return {parsed,source:sourceBytes,reportedSource,meta:metaBytes,personal,sources,stores,total:parsed+sourceBytes+metaBytes+personal};
+  return {parsed,source:sourceBytes,reportedSource,meta:metaBytes,personal,sources,temp,stores,total:parsed+sourceBytes+metaBytes+personal+Number(temp.bytes||0)};
 }
 
 async function buildDiagnostics(){
@@ -5424,6 +5427,19 @@ function pubMemoryError(e,size){
     return new Error(`内存不足：这份资料解压后的数据库约 ${mb?mb+' MB':'较大'}，当前浏览器无法一次装下。可先关闭其他标签页再试；仍失败请在桌面版导入后把备份传到手机恢复。`);
   }
   return e;
+}
+async function checkImportTempSpace(bytes){
+  const need=Number(bytes||0);
+  if(!(need>0))return;
+  try{
+    if(!navigator.storage||!navigator.storage.estimate)return;
+    const est=await navigator.storage.estimate();
+    const free=Number(est.quota||0)-Number(est.usage||0);
+    if(free>0&&free<need*1.05){
+      const err=new Error(`临时空间不足：解压后的数据库约 ${pubSizeMb(need)} MB，当前可用约 ${pubSizeMb(free)} MB。请先清理不用的资料或旧备份再试。`);
+      err.importSpace=true;throw err;
+    }
+  }catch(e){if(e&&e.importSpace)throw e}
 }
 function zipMagicHex(u8,n=8){return Array.from(u8.subarray(0,Math.min(n,u8.length))).map(b=>b.toString(16).padStart(2,'0')).join(' ')}
 function zipHasEocd(u8){for(let i=u8.length-22;i>=0;i--){if(u8[i]===0x50&&u8[i+1]===0x4b&&u8[i+2]===0x05&&u8[i+3]===0x06)return true}return false}
@@ -5972,6 +5988,9 @@ async function sqliteTempClearAll(db){
     });
   }catch(e){}
 }
+async function clearSqliteTempStorage(){
+  try{const db=await openSqliteTempDb();await sqliteTempClearAll(db)}catch(e){}
+}
 
 function sqliteBlobStore(blob){
   return {
@@ -6318,6 +6337,8 @@ async function openStreamingSqlite(source){
 async function openJwpubDbStream(entry,session,onProgress){
   const raw=entry&&entry.zip?entry.zip:entry;
   if(!raw)throw new Error('缺少数据库条目');
+  const usize=Number(raw.usize||0);
+  if(usize>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(usize)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   if(raw.method===0){
     const blob=await readZipEntryBlob(raw);
     return openStreamingSqlite(sqliteBlobStore(blob));
@@ -6387,12 +6408,14 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const manifestPub=manifest.publication||{};
   const manifestIndex=/^index$/i.test(String(manifestPub.publicationType||''))||/^rsg$/i.test(String(manifestPub.uniqueEnglishSymbol||''));
   const dbEntryBytes=pubEntryBytes(dbEntry);
+  if(dbEntryBytes>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(dbEntryBytes)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   const useStreamDb=manifestIndex||dbEntryBytes>48*1024*1024;
   let db=null,dbBytes=null;
   // Large databases are read in place. The streamed reader keeps a few pages
   // in memory and stores the decompressed file in temporary IndexedDB chunks
   // instead of one 190MB ArrayBuffer.
   if(useStreamDb&&typeof openJwpubDbStream==='function'){
+    await checkImportTempSpace(dbEntryBytes);
     const session='db-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     let lastPaint=0;
     try{
@@ -7544,6 +7567,7 @@ function formatDiagnostics(d){
   if(d.appStorage){
     const a=d.appStorage;
     lines.push(`应用内容：解析正文/媒体 ${fmtMb(a.parsed)} · 原始包 ${fmtMb(a.source)} · 笔记等 ${fmtMb(a.personal)} · 合计约 ${fmtMb(a.total)}`);
+    if(a.temp&&a.temp.count)lines.push(`临时导入缓存：${fmtMb(a.temp.bytes)}（${a.temp.count} 块，可点“清理旧版本和残留数据”释放）`);
     if(d.storage&&Number(d.storage.usage||0)>Number(a.total||0)*1.15+2*1024*1024)lines.push(`（浏览器统计还含数据库索引、旧版本残留和压缩开销，通常高于内容合计；差值约 ${fmtMb(Number(d.storage.usage||0)-Number(a.total||0))}。）`);
   }
   if(d.vault)lines.push(`应用锁：${d.vault.enabled?'已启用':'未启用'} · ${d.vault.unlocked?'已解锁':'未解锁'} · ${d.vault.migrationDone?'加密迁移已完成':'加密迁移未完成'}`);

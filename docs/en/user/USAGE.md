@@ -202,7 +202,7 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 | Symptom | Action |
 |---|---|
 | "Local storage unavailable" | Use a modern browser with local storage; verify Sitecase container permissions |
-| Import stalls/fails | Check the "stage" at the end of the failed item; large index publications write the decompressed database to temporary storage, so leave about as much free space as the database size; try desktop Chrome if it still fails |
+| Import stalls/fails | Insufficient space is reported before the import starts; large index publications write the decompressed database to temporary storage, so leave about as much free space as the database size. Check the "stage" at the end of a failed item, and try desktop Chrome if it still fails |
 | Images missing | Verify the source JWPUB contains assets; complex fonts/layouts need device testing |
 | Books missing after upgrade | Export from the old project and restore in the new one |
 | One action is slow (tab switch, opening a book, import) | Open **More → Settings & diagnostics → System diagnostics** from the top-right menu, tap "Reset timings" in the dialog, reproduce the slow action once, then check the slowest steps in the performance list |

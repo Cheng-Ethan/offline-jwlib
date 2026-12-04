@@ -12,6 +12,7 @@ function formatDiagnostics(d){
   if(d.appStorage){
     const a=d.appStorage;
     lines.push(`应用内容：解析正文/媒体 ${fmtMb(a.parsed)} · 原始包 ${fmtMb(a.source)} · 笔记等 ${fmtMb(a.personal)} · 合计约 ${fmtMb(a.total)}`);
+    if(a.temp&&a.temp.count)lines.push(`临时导入缓存：${fmtMb(a.temp.bytes)}（${a.temp.count} 块，可点“清理旧版本和残留数据”释放）`);
     if(d.storage&&Number(d.storage.usage||0)>Number(a.total||0)*1.15+2*1024*1024)lines.push(`（浏览器统计还含数据库索引、旧版本残留和压缩开销，通常高于内容合计；差值约 ${fmtMb(Number(d.storage.usage||0)-Number(a.total||0))}。）`);
   }
   if(d.vault)lines.push(`应用锁：${d.vault.enabled?'已启用':'未启用'} · ${d.vault.unlocked?'已解锁':'未解锁'} · ${d.vault.migrationDone?'加密迁移已完成':'加密迁移未完成'}`);

@@ -217,7 +217,7 @@ Legacy IDs looked like `lang_symbol_year[_issue]`, so notes drifted when a publi
 5. TOC, `bibleStructure`, dated-text documents and assets are generated.
 6. `persistBook()` writes IndexedDB and produces an import report.
 
-Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal files, 48 MB per document, failure ratio 0.6. Database entries above 48 MB use the page-by-page reader in `01-sqlite-stream.js`.
+Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal files, 48 MB per document, failure ratio 0.6. Database entries above 48 MB use the page-by-page reader in `01-sqlite-stream.js`; the decompressed DB limit is 512 MB, and the reader checks available quota before writing temporary chunks.
 
 ## 6. Reader and security boundary
 

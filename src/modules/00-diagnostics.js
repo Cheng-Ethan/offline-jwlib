@@ -112,11 +112,13 @@ async function diagAppStorage(metas){
   for(const name of ['bookMeta','notes','tags','highlights','bookmarks','history','categories','system'])stores[name]=await diagStoreBytes(name);
   let sources={bytes:0,count:0};
   try{const db=await openSourceDB();sources=await diagStoreBytes('sources',db)}catch(e){sources={bytes:0,count:0,error:String(e&&e.message||e)}}
+  let temp={bytes:0,count:0};
+  try{const db=await openSqliteTempDb();temp=await diagStoreBytes(SQLITE_TEMP_STORE,db)}catch(e){}
   const metaBytes=Number(stores.bookMeta&&stores.bookMeta.bytes||0);
   let personal=0;
   for(const [name,v] of Object.entries(stores))if(name!=='bookMeta')personal+=Number(v.bytes||0);
   const sourceBytes=Number(sources.bytes||0)||reportedSource;
-  return {parsed,source:sourceBytes,reportedSource,meta:metaBytes,personal,sources,stores,total:parsed+sourceBytes+metaBytes+personal};
+  return {parsed,source:sourceBytes,reportedSource,meta:metaBytes,personal,sources,temp,stores,total:parsed+sourceBytes+metaBytes+personal+Number(temp.bytes||0)};
 }
 
 async function buildDiagnostics(){

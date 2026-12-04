@@ -165,6 +165,9 @@ async function sqliteTempClearAll(db){
     });
   }catch(e){}
 }
+async function clearSqliteTempStorage(){
+  try{const db=await openSqliteTempDb();await sqliteTempClearAll(db)}catch(e){}
+}
 
 function sqliteBlobStore(blob){
   return {
@@ -511,6 +514,8 @@ async function openStreamingSqlite(source){
 async function openJwpubDbStream(entry,session,onProgress){
   const raw=entry&&entry.zip?entry.zip:entry;
   if(!raw)throw new Error('缺少数据库条目');
+  const usize=Number(raw.usize||0);
+  if(usize>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(usize)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   if(raw.method===0){
     const blob=await readZipEntryBlob(raw);
     return openStreamingSqlite(sqliteBlobStore(blob));

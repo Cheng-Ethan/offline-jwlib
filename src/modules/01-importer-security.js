@@ -24,12 +24,14 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const manifestPub=manifest.publication||{};
   const manifestIndex=/^index$/i.test(String(manifestPub.publicationType||''))||/^rsg$/i.test(String(manifestPub.uniqueEnglishSymbol||''));
   const dbEntryBytes=pubEntryBytes(dbEntry);
+  if(dbEntryBytes>JWPUB_MAX_DB_BYTES)throw new Error(`数据库过大：解压后约 ${pubSizeMb(dbEntryBytes)} MB，超过当前版本上限 ${pubSizeMb(JWPUB_MAX_DB_BYTES)} MB。`);
   const useStreamDb=manifestIndex||dbEntryBytes>48*1024*1024;
   let db=null,dbBytes=null;
   // Large databases are read in place. The streamed reader keeps a few pages
   // in memory and stores the decompressed file in temporary IndexedDB chunks
   // instead of one 190MB ArrayBuffer.
   if(useStreamDb&&typeof openJwpubDbStream==='function'){
+    await checkImportTempSpace(dbEntryBytes);
     const session='db-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
     let lastPaint=0;
     try{

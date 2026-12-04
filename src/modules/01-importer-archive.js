@@ -27,6 +27,19 @@ function pubMemoryError(e,size){
   }
   return e;
 }
+async function checkImportTempSpace(bytes){
+  const need=Number(bytes||0);
+  if(!(need>0))return;
+  try{
+    if(!navigator.storage||!navigator.storage.estimate)return;
+    const est=await navigator.storage.estimate();
+    const free=Number(est.quota||0)-Number(est.usage||0);
+    if(free>0&&free<need*1.05){
+      const err=new Error(`临时空间不足：解压后的数据库约 ${pubSizeMb(need)} MB，当前可用约 ${pubSizeMb(free)} MB。请先清理不用的资料或旧备份再试。`);
+      err.importSpace=true;throw err;
+    }
+  }catch(e){if(e&&e.importSpace)throw e}
+}
 function zipMagicHex(u8,n=8){return Array.from(u8.subarray(0,Math.min(n,u8.length))).map(b=>b.toString(16).padStart(2,'0')).join(' ')}
 function zipHasEocd(u8){for(let i=u8.length-22;i>=0;i--){if(u8[i]===0x50&&u8[i+1]===0x4b&&u8[i+2]===0x05&&u8[i+3]===0x06)return true}return false}
 function zipHasLocalHeader(u8){return u8.length>=4&&u8[0]===0x50&&u8[1]===0x4b&&u8[2]===0x03&&u8[3]===0x04}

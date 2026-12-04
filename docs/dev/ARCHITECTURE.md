@@ -220,7 +220,7 @@ applyI18n()
 5. 生成目录、`bibleStructure`、按日期的每日经文文档，抽取图片/字体等资源。
 6. `persistBook()` 写入 IndexedDB，并生成导入报告。
 
-保护阈值（见 `01-importer-security.js` 顶部）：单文件 ≤ 380 MB、内部文件 ≤ 8000、单文档 ≤ 48 MB、失败率上限 0.6。数据库条目超过 48 MB 时改用 `01-sqlite-stream.js` 按页读取。
+保护阈值（见 `01-importer-security.js` 顶部）：单文件 ≤ 380 MB、内部文件 ≤ 8000、单文档 ≤ 48 MB、失败率上限 0.6。数据库条目超过 48 MB 时改用 `01-sqlite-stream.js` 按页读取；解压后数据库上限 512 MB，流式读取前会检查可用配额是否够临时分块。
 
 ## 6. 阅读与安全边界
 
