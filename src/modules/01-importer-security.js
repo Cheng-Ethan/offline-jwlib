@@ -1,28 +1,24 @@
 async function parseJwpub(file,onProgress,opts){
   const captureSource=!!(opts&&opts.captureSource);
-  if(!window.JSZip)throw new Error('内置 PUB 压缩包组件未能加载，请重新打开完整的单文件 HTML。');
   if(!window.initSqlJs)throw new Error('SQLite 组件未能加载，请重新打开完整的单文件 HTML。');
   onProgress('正在读取 PUB 压缩包…');
   if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
-  const outer=await loadJwpubArchive(file);
-  const manifestFile=outer.file('manifest.json');
-  if(!manifestFile)throw new Error('找不到 manifest.json；这可能不是标准 PUB 文件。');
-  const manifestBytes=await manifestFile.async('uint8array');
-  const manifest=JSON.parse(new TextDecoder('utf-8').decode(manifestBytes));
-  let inner=outer;
-  const contents=outer.file('contents');
-  if(contents){const data=await contents.async('uint8array');if(data[0]===0x50&&data[1]===0x4b)inner=await JSZip.loadAsync(data);}
-  const innerNames=Object.keys(inner.files);
+  const archive=await openJwpubArchiveCompat(file);
+  const manifest=archive.manifest;
+  const innerNames=archive.innerEntries.map(e=>e.name);
   if(innerNames.length>JWPUB_MAX_INNER_FILES)throw new Error(`压缩包内文件过多（${innerNames.length} 个），已停止导入以保护浏览器内存。`);
   onProgress('正在定位 SQLite 数据库…');
-  let dbEntry=null;
-  const preferred=manifest.publication&&manifest.publication.fileName;
-  if(preferred&&inner.file(preferred))dbEntry=inner.file(preferred);
-  if(!dbEntry){for(const [name,entry] of Object.entries(inner.files)){if(!entry.dir&&/\.(db|sqlite|sqlite3)$/i.test(name)){dbEntry=entry;break}}}
+  const dbEntry=archive.dbEntry;
   if(!dbEntry)throw new Error('压缩包中没有找到数据库文件。');
-  let dbBytes=await dbEntry.async('uint8array');
-  SQL=SQL||await initSqlJs();
-  const db=new SQL.Database(dbBytes);
+  let dbBytes=null;
+  try{dbBytes=await archive.readBytes(dbEntry,JWPUB_MAX_DB_BYTES)}
+  catch(e){throw pubMemoryError(e,pubEntryBytes(dbEntry))}
+  onProgress('正在打开数据库…');
+  let db=null;
+  try{
+    SQL=SQL||await initSqlJs();
+    db=new SQL.Database(dbBytes);
+  }catch(e){throw pubMemoryError(e,dbBytes.length)}
   dbBytes=null;
   const pubRows=rows(db,'Publication');
   if(!pubRows.length)throw new Error('数据库中没有 Publication 记录。');
@@ -500,11 +496,12 @@ async function parseJwpub(file,onProgress,opts){
   }
   db.close();
   const assets=[];
-  for(const [name,entry] of Object.entries(inner.files)){
+  for(const entry of archive.innerEntries){
     if(entry.dir||entry===dbEntry)continue;
+    const name=entry.name;
     const lower=name.toLowerCase();
     if(/\.(jpg|jpeg|png|gif|webp|svg|pdf|woff2?|ttf|otf)$/i.test(lower)){
-      try{assets.push({name,blob:await entry.async('blob')})}catch(e){}
+      try{const blob=await archive.readBlob(entry);if(Number(blob.size||0)>JWPUB_MAX_ASSET_BYTES)throw new Error('资源过大');assets.push({name,blob})}catch(e){logDiag('warn','读取 PUB 资源失败',{name,message:e&&e.message||String(e)})}
     }
   }
   importReport.totalDocs=totalDocRows;

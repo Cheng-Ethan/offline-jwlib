@@ -76,6 +76,49 @@ function watchLongTasks(){
   }catch(e){perfLongTaskObserver=null}
 }
 
+// Approximate the bytes IndexedDB actually holds, without ever keeping more
+// than one record in memory. Used only by the explicit diagnostics panel.
+function diagValueBytes(v){
+  if(v==null)return 0;
+  const type=typeof v;
+  if(type==='string')return v.length*2;
+  if(type==='number'||type==='boolean'||type==='bigint')return 8;
+  if(type==='object'){
+    if(typeof Blob!=='undefined'&&v instanceof Blob)return Number(v.size||0);
+    if(v instanceof ArrayBuffer)return v.byteLength;
+    if(ArrayBuffer.isView(v))return v.byteLength;
+    if(Array.isArray(v)){let n=0;for(const x of v)n+=diagValueBytes(x);return n}
+    let n=0;for(const k in v)if(Object.prototype.hasOwnProperty.call(v,k))n+=diagValueBytes(v[k]);
+    return n;
+  }
+  return 0;
+}
+function diagStoreBytes(name,db){
+  return new Promise(res=>{
+    let total=0,count=0,t=null;
+    try{t=(db||idb).transaction(name,'readonly')}catch(e){res({bytes:0,count:0,missing:true});return}
+    const req=t.objectStore(name).openCursor();
+    req.onsuccess=e=>{const c=e.target.result;if(!c){res({bytes:total,count});return}total+=diagValueBytes(c.value);count++;c.continue()};
+    req.onerror=()=>res({bytes:total,count,error:String(req.error&&req.error.message||req.error||'')});
+  });
+}
+async function diagAppStorage(metas){
+  let parsed=0,reportedSource=0;
+  for(const m of metas){
+    parsed+=Number(m.estimatedSize||0);
+    if(m.hasSource)reportedSource+=Number(m.sourceSize||0);
+  }
+  const stores={};
+  for(const name of ['bookMeta','notes','tags','highlights','bookmarks','history','categories','system'])stores[name]=await diagStoreBytes(name);
+  let sources={bytes:0,count:0};
+  try{const db=await openSourceDB();sources=await diagStoreBytes('sources',db)}catch(e){sources={bytes:0,count:0,error:String(e&&e.message||e)}}
+  const metaBytes=Number(stores.bookMeta&&stores.bookMeta.bytes||0);
+  let personal=0;
+  for(const [name,v] of Object.entries(stores))if(name!=='bookMeta')personal+=Number(v.bytes||0);
+  const sourceBytes=Number(sources.bytes||0)||reportedSource;
+  return {parsed,source:sourceBytes,reportedSource,meta:metaBytes,personal,sources,stores,total:parsed+sourceBytes+metaBytes+personal};
+}
+
 async function buildDiagnostics(){
   const endPerf=perfStart('读取诊断信息');
   try{
@@ -103,6 +146,7 @@ async function buildDiagnostics(){
       if(rec.hasBible){try{rec.bibleCache=await bibleCacheStatus(m)}catch(e){rec.bibleCache={state:'error',error:String(e&&e.message||e)}}}
       books.push(rec);
     }
+    const appStorage=await diagAppStorage(metas);
     return {
       appVersion:APP_VERSION,
       dbName:DB_NAME,
@@ -111,6 +155,7 @@ async function buildDiagnostics(){
       generatedAt:new Date().toISOString(),
       userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
+      appStorage,
       counts,
       migration:migration||null,
       vault:{enabled:lockEnabled(),unlocked:!!vaultKey,migrationDone:!!vaultMigration},

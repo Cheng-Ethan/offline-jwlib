@@ -90,42 +90,39 @@ async function openBookSourceDb(bookId){
     }
     const rec=await getBookSource(bookId);
     if(!rec)throw new Error('没有保存原始包');
-    let inner=null,innerBytes=null,manifest={},dbBytes=null;
+    let pkg=null,manifest={},dbBytes=null;
+    const assetIndex=new Map();
     if(rec.jwpub){
-      // JSZip reads the Blob itself, so the encrypted package is not copied
-      // into an extra ArrayBuffer first.
-      const outer=await JSZip.loadAsync(rec.jwpub);
-      const contents=outer.file('contents');
-      if(!contents)throw new Error('原始包缺少 contents');
-      innerBytes=await contents.async('uint8array');
-      const mf=outer.file('manifest.json');
-      if(mf){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(await mf.async('uint8array')))}catch(e){}}
+      pkg=await openAnyPackageCompat(rec.jwpub);
+      manifest=pkg.manifest||{};
     }else if(rec.innerZip){
-      inner=await JSZip.loadAsync(rec.innerZip);
-      if(rec.manifestBytes){try{manifest=JSON.parse(new TextDecoder('utf-8').decode(rec.manifestBytes))}catch(e){}}
+      pkg=await openAnyPackageCompat(rec.innerZip);
+      manifest=pkg.manifest||{};
+      if(rec.manifestBytes&&!(manifest.publication)){
+        try{
+          const mb=rec.manifestBytes instanceof Uint8Array?rec.manifestBytes:new Uint8Array(rec.manifestBytes);
+          manifest=JSON.parse(new TextDecoder('utf-8').decode(mb));
+        }catch(e){}
+      }
     }else if(rec.db){
-      dbBytes=await rec.db.arrayBuffer();
+      dbBytes=new Uint8Array(await rec.db.arrayBuffer());
     }
     if(!dbBytes){
-      if(!inner){
-        if(!innerBytes)throw new Error('原始包缺少 SQLite');
-        inner=await JSZip.loadAsync(new Uint8Array(innerBytes));
-        innerBytes=null;
-      }
-      const preferred=manifest.publication&&manifest.publication.fileName;
-      let dbEntry=preferred?inner.file(preferred):null;
-      if(!dbEntry){for(const [name,entry] of Object.entries(inner.files)){if(!entry.dir&&/\.(db|sqlite|sqlite3)$/i.test(name)){dbEntry=entry;break}}}
-      if(!dbEntry)throw new Error('原始包内没有数据库文件');
-      dbBytes=await dbEntry.async('uint8array');
+      if(!pkg)throw new Error('原始包缺少 SQLite');
+      if(!pkg.dbEntry)throw new Error('原始包内没有数据库文件');
+      try{dbBytes=await pkg.readBytes(pkg.dbEntry,JWPUB_MAX_DB_BYTES)}
+      catch(e){throw pubMemoryError(e,pubEntryBytes(pkg.dbEntry))}
     }
-    SQL=SQL||await initSqlJs();
-    const db=new SQL.Database(dbBytes);
+    let db=null;
+    try{
+      SQL=SQL||await initSqlJs();
+      db=new SQL.Database(dbBytes);
+    }catch(e){throw pubMemoryError(e,dbBytes.length)}
     dbBytes=null;
     const pub=sourcePubMeta(db);
     const ki=await keyIv(pub);
-    const assetIndex=new Map();
-    if(inner)for(const name of Object.keys(inner.files)){if(!inner.files[name].dir)assetIndex.set(resourceKey(name),name)}
-    const entry={db,ki,bookId:key,inner,assetIndex};
+    if(pkg)for(const e of pkg.innerEntries){if(!e.dir)assetIndex.set(resourceKey(e.name),e)}
+    const entry={db,ki,bookId:key,pkg,assetIndex};
     sourceDbCache.set(key,entry);
     while(sourceDbCache.size>SOURCE_DB_CACHE_MAX){
       const [oldKey,old]=sourceDbCache.entries().next().value;
@@ -198,13 +195,11 @@ async function sourceAssetBlob(bookId,name){
   if(sourceAssetCache.has(cacheKey)){
     const v=sourceAssetCache.get(cacheKey);sourceAssetCache.delete(cacheKey);sourceAssetCache.set(cacheKey,v);return v;
   }
-  const {inner,assetIndex}=await openBookSourceDb(bookId);
-  if(!inner||!assetIndex)return null;
-  const actual=assetIndex.get(key);
-  if(!actual)return null;
-  const entry=inner.file(actual);
+  const {pkg,assetIndex}=await openBookSourceDb(bookId);
+  if(!pkg||!assetIndex)return null;
+  const entry=assetIndex.get(key);
   if(!entry)return null;
-  const blob=await entry.async('blob');
+  const blob=await pkg.readBlob(entry);
   sourceAssetCache.set(cacheKey,blob);
   while(sourceAssetCache.size>SOURCE_ASSET_CACHE_MAX)sourceAssetCache.delete(sourceAssetCache.keys().next().value);
   return blob;

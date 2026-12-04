@@ -206,6 +206,7 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 | Images missing | Verify the source JWPUB contains assets; complex fonts/layouts need device testing |
 | Books missing after upgrade | Export from the old project and restore in the new one |
 | One action is slow (tab switch, opening a book, import) | Open **More → Settings & diagnostics → System diagnostics** from the top-right menu, tap "Reset timings" in the dialog, reproduce the slow action once, then check the slowest steps in the performance list |
+| Storage numbers in diagnostics look different | "Browser total" is what the browser reports for the whole site; "App content" breaks out parsed text/media, original packages and notes. The difference is mostly database indexes, old-generation leftovers and compression overhead; run "Clean old versions and leftovers" and check again |
 | A dialog is half hidden, or its buttons sit under the keyboard or screen edge | Update to 2.7.0 or later: import, confirm, app-lock and share dialogs are positioned inside the visible area, move up when the keyboard opens and keep their buttons tappable |
 | External links do not open | By design: the offline app never goes online |
 | Large restore fails | Use a browser with `file.stream()`, or split backups |

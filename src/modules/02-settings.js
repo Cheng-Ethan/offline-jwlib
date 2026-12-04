@@ -8,7 +8,12 @@ async function copyText(text){
 function formatDiagnostics(d){
   const lines=[];
   lines.push(`应用 ${d.appVersion} · 数据库 ${d.dbName} v${d.dbVersion}`);
-  if(d.storage)lines.push(`存储：已用 ${fmtMb(d.storage.usage)} / 配额 ${fmtMb(d.storage.quota)}${d.storage.persisted?' · 已持久化':' · 未持久化'}`);
+  if(d.storage)lines.push(`浏览器统计：已用 ${fmtMb(d.storage.usage)} / 配额 ${fmtMb(d.storage.quota)}${d.storage.persisted?' · 已持久化':' · 未持久化'}`);
+  if(d.appStorage){
+    const a=d.appStorage;
+    lines.push(`应用内容：解析正文/媒体 ${fmtMb(a.parsed)} · 原始包 ${fmtMb(a.source)} · 笔记等 ${fmtMb(a.personal)} · 合计约 ${fmtMb(a.total)}`);
+    if(d.storage&&Number(d.storage.usage||0)>Number(a.total||0)*1.15+2*1024*1024)lines.push(`（浏览器统计还含数据库索引、旧版本残留和压缩开销，通常高于内容合计；差值约 ${fmtMb(Number(d.storage.usage||0)-Number(a.total||0))}。）`);
+  }
   if(d.vault)lines.push(`应用锁：${d.vault.enabled?'已启用':'未启用'} · ${d.vault.unlocked?'已解锁':'未解锁'} · ${d.vault.migrationDone?'加密迁移已完成':'加密迁移未完成'}`);
   if(d.cryptoMode)lines.push(`加密运算：${d.cryptoMode==='webcrypto'?'WebCrypto（快）':'JS 回退（慢）'}`);
   const srcs=(d.books||[]).map(b=>b.source).filter(Boolean);
@@ -25,7 +30,7 @@ function formatDiagnostics(d){
   for(const b of d.books.slice(0,30)){
     const failed=b.importReport&&Number(b.importReport.failedDocs||0);
     const enc=d.vault&&d.vault.enabled?(b.source?(b.source.kind==='unknown'?'[待确认] ':(b.source.encrypted?'[已加密] ':'[明文] ')):'[无原始包] '):'';
-    lines.push(`  ${b.legacy?'[旧格式] ':''}${enc}${b.title} · ${b.docCount||0} 篇 · ${fmtMb(b.estimatedSize)}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
+    lines.push(`  ${b.legacy?'[旧格式] ':''}${enc}${b.title} · ${b.docCount||0} 篇 · 解析 ${fmtMb(b.estimatedSize)}${b.source&&b.source.size?` · 原始包 ${fmtMb(b.source.size)}`:''}${b.hasBible?' · 圣经':''}${b.hasDatedText?' · 每日经文':''}${failed?` · 解码失败 ${failed}`:''}${Number(b.extractsMissingHtml||0)?` · 相关文章缺正文 ${b.extractsMissingHtml}`:''}`);
   }
   if(d.books.length>30)lines.push(`  …另有 ${d.books.length-30} 份`);
   const bibles=(d.books||[]).filter(b=>b.hasBible&&b.bibleCache);
