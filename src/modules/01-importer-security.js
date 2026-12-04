@@ -1,6 +1,17 @@
 async function parseJwpub(file,onProgress,opts){
+  let cleanup=null,stage='准备读取';
+  const report=msg=>{stage=String(msg||stage);try{onProgress(msg)}catch(e){}};
+  try{
+    return await parseJwpubSession(file,report,opts,s=>{cleanup=s});
+  }catch(e){
+    if(e&&!e.importStage){try{e.importStage=stage;e.message=String(e.message||e)+`（阶段：${stage}）`}catch(_e){}}
+    throw e;
+  }finally{
+    if(cleanup){try{await cleanup()}catch(e){}}
+  }
+}
+async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const captureSource=!!(opts&&opts.captureSource);
-  if(!window.initSqlJs)throw new Error('SQLite 组件未能加载，请重新打开完整的单文件 HTML。');
   onProgress('正在读取 PUB 压缩包…');
   if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
   const archive=await openJwpubArchiveCompat(file);
@@ -10,21 +21,48 @@ async function parseJwpub(file,onProgress,opts){
   onProgress('正在定位 SQLite 数据库…');
   const dbEntry=archive.dbEntry;
   if(!dbEntry)throw new Error('压缩包中没有找到数据库文件。');
-  let dbBytes=null;
-  try{dbBytes=await archive.readBytes(dbEntry,JWPUB_MAX_DB_BYTES)}
-  catch(e){throw pubMemoryError(e,pubEntryBytes(dbEntry))}
-  onProgress('正在打开数据库…');
-  let db=null;
-  try{
-    SQL=SQL||await initSqlJs();
-    db=new SQL.Database(dbBytes);
-  }catch(e){throw pubMemoryError(e,dbBytes.length)}
-  dbBytes=null;
-  const pubRows=rows(db,'Publication');
+  const manifestPub=manifest.publication||{};
+  const manifestIndex=/^index$/i.test(String(manifestPub.publicationType||''))||/^rsg$/i.test(String(manifestPub.uniqueEnglishSymbol||''));
+  const dbEntryBytes=pubEntryBytes(dbEntry);
+  const useStreamDb=manifestIndex||dbEntryBytes>48*1024*1024;
+  let db=null,dbBytes=null;
+  // Large databases are read in place. The streamed reader keeps a few pages
+  // in memory and stores the decompressed file in temporary IndexedDB chunks
+  // instead of one 190MB ArrayBuffer.
+  if(useStreamDb&&typeof openJwpubDbStream==='function'){
+    const session='db-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    let lastPaint=0;
+    try{
+      db=await openJwpubDbStream(dbEntry,session,msg=>{
+        const now=Date.now();
+        if(now-lastPaint>=300){lastPaint=now;onProgress(msg)}
+      });
+      setCleanup(()=>db&&db.cleanup?db.cleanup():null);
+    }catch(e){
+      const msg=String(e&&e.message||e||'');
+      if(/quota|storage|空间|磁盘|full/i.test(msg)){
+        throw new Error(`临时空间不足：这份资料解压后约 ${pubSizeMb(dbEntryBytes)} MB，需要同样的临时存储。请先清理不用的资料再试。`);
+      }
+      logDiag('warn','流式读取数据库失败，回退整库读取',{message:msg});
+      db=null;
+    }
+  }
+  if(!db){
+    if(!window.initSqlJs)throw new Error('SQLite 组件未能加载，请重新打开完整的单文件 HTML。');
+    try{dbBytes=await archive.readBytes(dbEntry,JWPUB_MAX_DB_BYTES)}
+    catch(e){throw pubMemoryError(e,pubEntryBytes(dbEntry))}
+    onProgress('正在打开数据库…');
+    try{
+      SQL=SQL||await initSqlJs();
+      db=new SQL.Database(dbBytes);
+    }catch(e){throw pubMemoryError(e,dbBytes.length)}
+    dbBytes=null;
+  }
+  const pubRows=await dbRowsAsync(db,'Publication');
   if(!pubRows.length)throw new Error('数据库中没有 Publication 记录。');
   const p=pubRows[0];
   const mp=manifest.publication||{};
-  const categoryRows=rows(db,'PublicationCategory');
+  const categoryRows=await dbRowsAsync(db,'PublicationCategory');
   const categoryCodes=[...new Set([...categoryRows.map(r=>String(pick(r,['Category'],'')||'')).filter(Boolean),...(Array.isArray(mp.categories)?mp.categories.map(String):[])])];
   const categorySymbol=String(pick(p,['PublicationCategorySymbol'],categoryCodes[0]||'')||'');
   const pub={
@@ -56,12 +94,12 @@ async function parseJwpub(file,onProgress,opts){
   const importGen=Date.now();
   const ki=await keyIv(pub);
   const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
-  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[]};
+  const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream)};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
   onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
-  const docRows=rows(db,'Document');
+  const docRows=await dbRowsAsync(db,'Document');
   const totalDocRows=docRows.length;
-  const documentMetadataRows=rows(db,'DocumentMetadata');
+  const documentMetadataRows=await dbRowsAsync(db,'DocumentMetadata');
   // Bible publications keep the verse text in dedicated tables, not Document.Content.
   // The index is read from the publication itself; no hard-coded versification table.
   let bibleData=null;
@@ -70,27 +108,29 @@ async function parseJwpub(file,onProgress,opts){
   // and BibleCitation rows without carrying the BibleVerse text table.
   // Index publications are imported as a compact on-demand form; their large
   // Hyperlink/BibleCitation/Extract tables are not needed at read time.
-  const hyperlinkRows=isIndexPublication?[]:rows(db,'Hyperlink');
+  const hyperlinkRows=isIndexPublication?[]:await dbRowsAsync(db,'Hyperlink');
   const hyperlinkById=new Map(hyperlinkRows.map(h=>[String(pick(h,['HyperlinkId'],'')),String(pick(h,['Link'],''))]));
-  const refPublicationRows=isIndexPublication?[]:rows(db,'RefPublication');
+  const refPublicationRows=isIndexPublication?[]:await dbRowsAsync(db,'RefPublication');
   const refPublicationById=new Map(refPublicationRows.map(r=>[String(pick(r,['RefPublicationId'],'')),r]));
-  const citationRows=isIndexPublication?[]:rows(db,'BibleCitation');
-  const bibleVerseRows=isIndexPublication?[]:rows(db,'BibleVerse');
-  const bibleChapterRows=isIndexPublication?[]:rows(db,'BibleChapter');
+  const citationRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleCitation');
+  const bibleVerseRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleVerse');
+  const bibleChapterRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleChapter');
   // Read packaged extracts as well as full documents.
-  const extractRows=isIndexPublication?[]:rows(db,'Extract');
-  const documentExtractRows=isIndexPublication?[]:rows(db,'DocumentExtract');
-  const paragraphCommentaryRows=isIndexPublication?[]:rows(db,'ParagraphCommentary');
-  const verseCommentaryRows=isIndexPublication?[]:rows(db,'VerseCommentary');
-  const datedTextRows=isIndexPublication?[]:rows(db,'DatedText');
+  const extractRows=isIndexPublication?[]:await dbRowsAsync(db,'Extract');
+  const documentExtractRows=isIndexPublication?[]:await dbRowsAsync(db,'DocumentExtract');
+  const paragraphCommentaryRows=isIndexPublication?[]:await dbRowsAsync(db,'ParagraphCommentary');
+  const verseCommentaryRows=isIndexPublication?[]:await dbRowsAsync(db,'VerseCommentary');
+  const datedTextRows=isIndexPublication?[]:await dbRowsAsync(db,'DatedText');
   let verseIndexRows=[];
   if(isIndexPublication){
     try{
-      const stmt=db.prepare('SELECT VerseCommentaryId, Label, CommentaryMepsDocumentId, BeginParagraphOrdinal FROM VerseCommentary');
-      try{while(stmt.step())verseIndexRows.push(stmt.getAsObject())}finally{stmt.free()}
-    }catch(e){verseIndexRows=rows(db,'VerseCommentary').map(r=>({VerseCommentaryId:pick(r,['VerseCommentaryId'],0),Label:pick(r,['Label'],''),CommentaryMepsDocumentId:pick(r,['CommentaryMepsDocumentId'],0),BeginParagraphOrdinal:pick(r,['BeginParagraphOrdinal'],0)}))}
+      const stmt=await dbPrepareAsync(db,'SELECT VerseCommentaryId, Label, CommentaryMepsDocumentId, BeginParagraphOrdinal FROM VerseCommentary');
+      try{while(await stmt.step())verseIndexRows.push(stmt.getAsObject())}finally{stmt.free()}
+    }catch(e){
+      verseIndexRows=(await dbRowsAsync(db,'VerseCommentary')).map(r=>({VerseCommentaryId:pick(r,['VerseCommentaryId'],0),Label:pick(r,['Label'],''),CommentaryMepsDocumentId:pick(r,['CommentaryMepsDocumentId'],0),BeginParagraphOrdinal:pick(r,['BeginParagraphOrdinal'],0)}));
+    }
   }
-  const dbTableNames=(()=>{try{const q=db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");return q.length?q[0].values.map(r=>String(r[0])):[]}catch(e){return []}})();
+  const dbTableNames=await dbTableNamesAsync(db);
   const bibleLinkRows=hyperlinkRows.filter(h=>/^jwpub:\/\/b\//i.test(String(pick(h,['Link'],''))));
   const databaseInfo={
     tables:dbTableNames,
@@ -151,9 +191,9 @@ async function parseJwpub(file,onProgress,opts){
     };
     extractIndex={};
     try{
-      const stmt=db.prepare('SELECT ExtractId, Link, Content FROM Extract');
+      const stmt=await dbPrepareAsync(db,'SELECT ExtractId, Link, Content FROM Extract');
       try{
-        while(stmt.step()){
+        while(await stmt.step()){
           const row=stmt.getAsObject();
           const link=String(pick(row,['Link'],'')||'').trim();
           const blob=bytes(pick(row,['Content'],null));
@@ -375,16 +415,16 @@ async function parseJwpub(file,onProgress,opts){
   onProgress('正在整理目录和图片…');
   // Prefer the publication's own "jwpub" view. Study Bibles also contain an
   // "alldocs" view; merging both duplicates every book and branch.
-  const publicationViews=rows(db,'PublicationView');
+  const publicationViews=await dbRowsAsync(db,'PublicationView');
   const jwView=publicationViews.find(v=>String(pick(v,['Symbol'],'')).toLowerCase()==='jwpub');
   const chosenViewId=jwView?Number(pick(jwView,['PublicationViewId'],0)):0;
-  const allViewRows=rows(db,'PublicationViewItem');
+  const allViewRows=await dbRowsAsync(db,'PublicationViewItem');
   const rawViewRows=chosenViewId?allViewRows.filter(r=>Number(pick(r,['PublicationViewId'],0))===chosenViewId):allViewRows;
   // The real schema links a TOC item to its document in
   // PublicationViewItemDocument (and mirrors it in DefaultDocumentId);
   // PublicationViewItem has no DocumentId column. Reading the wrong column made
   // every TOC node a group and flattened the table of contents.
-  const viewDocRows=rows(db,'PublicationViewItemDocument');
+  const viewDocRows=await dbRowsAsync(db,'PublicationViewItemDocument');
   const viewDocMap=new Map();
   for(const r of viewDocRows){
     const vid=normId(pick(r,['PublicationViewItemId','Id'],''));

@@ -176,17 +176,20 @@ async function inflateZipEntryToBlob(entry){
   const start=await readZipEntryDataOffset(entry);
   const compressed=entry.source.slice(start,start+entry.csize);
   const parts=[];let nativeError=null;
+  // Wrap every output chunk in its own Blob immediately. Blob storage is not a
+  // single JS ArrayBuffer, so a 200MB database no longer needs one contiguous
+  // allocation just to become addressable again.
   if(typeof DecompressionStream==='function'){
     try{
       const reader=compressed.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-      for(;;){const r=await reader.read();if(r.done)break;parts.push(r.value)}
+      for(;;){const r=await reader.read();if(r.done)break;parts.push(new Blob([r.value]))}
       return new Blob(parts);
     }catch(e){parts.length=0;nativeError=e}
   }
   const p=window.pako;
   if(!p||typeof p.Inflate!=='function')throw nativeError||new Error('内置压缩组件未能加载。');
   const inflator=new p.Inflate({raw:true,chunkSize:1024*1024});
-  inflator.onData=chunk=>parts.push(chunk);
+  inflator.onData=chunk=>parts.push(new Blob([chunk]));
   try{
     const reader=compressed.stream().getReader();
     for(;;){const r=await reader.read();if(r.done)break;inflator.push(r.value,false)}
@@ -326,15 +329,22 @@ async function readJwpubIdentity(file){
   const mp=manifest.publication||{};
   const dbEntry=archive.dbEntry;
   if(!dbEntry)throw new Error('压缩包中没有找到数据库文件。');
-  let dbBytes=null;
-  try{dbBytes=await archive.readBytes(dbEntry,JWPUB_MAX_DB_BYTES)}
-  catch(e){throw pubMemoryError(e,pubEntryBytes(dbEntry))}
-  let db=null;
-  try{SQL=SQL||await initSqlJs();db=new SQL.Database(dbBytes)}
-  catch(e){throw pubMemoryError(e,dbBytes.length)}
-  dbBytes=null;
+  const dbSize=pubEntryBytes(dbEntry);
+  let db=null,dbBytes=null;
+  if(dbSize>48*1024*1024&&typeof openJwpubDbStream==='function'){
+    const session='id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+    try{db=await openJwpubDbStream(dbEntry,session)}
+    catch(e){logDiag('warn','流式识别数据库失败，回退整库读取',{message:e&&e.message||String(e)});db=null}
+  }
+  if(!db){
+    try{dbBytes=await archive.readBytes(dbEntry,JWPUB_MAX_DB_BYTES)}
+    catch(e){throw pubMemoryError(e,dbSize)}
+    try{SQL=SQL||await initSqlJs();db=new SQL.Database(dbBytes)}
+    catch(e){throw pubMemoryError(e,dbBytes.length)}
+    dbBytes=null;
+  }
   try{
-    const p=rows(db,'Publication')[0];
+    const p=(await dbRowsAsync(db,'Publication'))[0];
     if(!p)throw new Error('数据库中没有 Publication 记录。');
     const pub={
       lang:Number(pick(p,['MepsLanguageIndex','LanguageIndex','Language'],mp.language??0)),
@@ -356,7 +366,7 @@ async function readJwpubIdentity(file){
       fileName:(file&&file.name)||'',
       dbFileName:String(mp.fileName||'')
     };
-  }finally{try{db.close()}catch(e){}}
+  }finally{try{await db.close()}catch(e){}}
 }
 // Read only the first ZIP entry (manifest.json) so a 150MB JWPUB can be
 // identified for the keep-original prompt without loading the database.
