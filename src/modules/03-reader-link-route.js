@@ -87,7 +87,7 @@ async function openExtractInReader(book,extract,anchorEl,notice='',opts={}){
   }:null;
   const popupOpts={onTitleClick:titleAction,titleDisabled:publicationLink&&!available};
   let html=extract.html;
-  if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){
+  if(!html){
     try{html=await sourceExtractHtml(book.id,extract.extractId||String(extract.id||'').split(':')[0])}catch(e){}
   }
   if(!html){
@@ -158,7 +158,7 @@ async function routeCommentaryLink(href,anchorEl){
   if(!found&&rows.length===1)found=rows[0];
   if(found){
    let html=found.html;
-   if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){try{html=await sourceCommentaryHtml(m.id,found)}catch(e){}}
+   if(!html){try{html=await sourceCommentaryHtml(m.id,found)}catch(e){}}
    await showLinkPopover(found.label||t('研究注释'),languageFallbackNotice(sourceLang,m.lang)+(html||'<p>'+t('这条注释没有可显示的正文。')+'</p>'),{...m,...(aux||{})},anchorEl);return;
   }
  }

@@ -4,7 +4,8 @@ async function showDoc(anchor=''){
   hideVerseActions();
   closeReaderToolsMenu();
   resetReaderChromeScroll();
-  bibleMode=false;setBibleToolbar(false);
+  const _doc=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
+  bibleMode=!!(_doc&&_doc.bibleChapter);setBibleToolbar(bibleMode);
   const d=currentBook.docs[currentIndex];if(!d){endPerf({ok:0});return}
   // Take the pending restore snapshot before touching the DOM. Replacing the
   // article clamps readerBody.scrollTop to the new content height, and the
@@ -179,7 +180,7 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
     }
   }
   if(html)bibleTextCacheSet(full.id,full.gen,bookNum,chapter,{...textCache,html});
-  if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){
+  if(!html){
     try{html=await sourceBibleChapterHtml(bookId,bookNum,chapter)}
     catch(e){logDiag('warn','从原始包读取圣经章节失败',{bookId,bookNum,chapter,message:e&&e.message||String(e)})}
   }
@@ -204,6 +205,7 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   const ok=await showDoc();if(!ok||epoch!==tabEpoch)return false;buildToc();
   if(verse){try{const target=$('article').querySelector(`[id^="v${bookNum}-${chapter}-${verse}-"]`);if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))}catch(e){}}
   bibleMode=true;setBibleToolbar(true);
+  try{syncPager()}catch(e){}
   return true;
 }
 async function bibleRangeHtml(bibleBook,range){
@@ -251,7 +253,7 @@ async function bibleRangeHtml(bibleBook,range){
       bibleTextCacheSet(bibleBook.id,bibleBook.gen,range.book,c,{...(cache||{}),verses});
     }
   }
-  if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){
+  if(!html){
     try{const sourceHtml=await sourceBibleRangeHtml(bibleBook.id,first,last);if(sourceHtml){html=sourceHtml}}
     catch(e){logDiag('warn','从原始包读取经文范围失败',{bookId:bibleBook.id,first,last,message:e&&e.message||String(e)})}
   }

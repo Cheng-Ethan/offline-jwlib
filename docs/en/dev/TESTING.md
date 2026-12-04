@@ -82,7 +82,9 @@ Prepare at least:
 3. note undo/redo;
 4. backup → clear → restore produces identical data;
 5. legacy v1/v2/v3 backups restore correctly;
-6. large streaming restore does not crash.
+6. large streaming restore does not crash;
+7. v3 streamed package: mixed source/parsed books, an independent backup password, a wrong password writes nothing, and restoring only personal data or only publications both work;
+8. Android/iPad system pickers do not filter by `.jwpub`, and all three PUB entry points can select a file.
 
 ### Official backup exchange
 

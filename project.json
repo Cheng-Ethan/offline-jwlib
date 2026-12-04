@@ -1,7 +1,7 @@
 {
-  "appVersion": "3.2.0",
+  "appVersion": "3.5.0",
   "moduleApiVersion": 1,
-  "backupFormat": "offline-library-library-v2",
+  "backupFormat": "offline-library-stream-v3",
   "notesBackupFormat": "offline-library-notes-v1",
   "indexedDbName": "OfflineJwLibrary",
   "indexedDbVersion": 5,
@@ -337,33 +337,43 @@
       "requiresApi": 1
     },
     {
-      "file": "05-backup.js",
+      "file": "05-backup-package.js",
       "order": 66,
       "requiresApi": 1
     },
     {
-      "file": "05-restore.js",
+      "file": "05-backup.js",
       "order": 67,
       "requiresApi": 1
     },
     {
-      "file": "05-export.js",
+      "file": "05-restore.js",
       "order": 68,
       "requiresApi": 1
     },
     {
-      "file": "05-about.js",
+      "file": "05-backup-ui.js",
       "order": 69,
       "requiresApi": 1
     },
     {
-      "file": "05-lock-ui.js",
+      "file": "05-export.js",
       "order": 70,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "05-about.js",
       "order": 71,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-lock-ui.js",
+      "order": 72,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 73,
       "requiresApi": 1
     }
   ],

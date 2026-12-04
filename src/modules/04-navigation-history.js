@@ -27,7 +27,14 @@ $('tocBtn').onclick=toggleDesktopToc;$('closeDrawer').onclick=closeDrawer;$('dra
 function bibleChapterMax(bookNum){
   const data=currentBook&&currentBook.bibleData;
   if(data&&data.chapters){let max=0;for(const k of Object.keys(data.chapters)){const p=k.split(':');if(Number(p[0])===Number(bookNum))max=Math.max(max,Number(p[1])||0)}if(max)return max}
-  return Number(currentBook&&currentBook.bookChapters&&currentBook.bookChapters[bookNum]||1)||1;
+  const direct=Number(currentBook&&currentBook.bookChapters&&currentBook.bookChapters[bookNum]||0);
+  if(direct>0)return direct;
+  const idx=currentBook&&currentBook.bibleIndex;
+  if(idx&&Array.isArray(idx.chapterKeys)){
+    let max=0;for(const k of idx.chapterKeys){const p=String(k).split(':');if(Number(p[0])===Number(bookNum))max=Math.max(max,Number(p[1])||0)}
+    if(max>0)return max;
+  }
+  return 1;
 }
 function syncPager(){
   const p=$('prevBtn'),n=$('nextBtn');if(!p||!n)return;
@@ -104,8 +111,17 @@ $('readerBody').addEventListener('touchend',e=>{
   swipeCooldown=Date.now()+500;
   if(dx<0)readerNext();else readerPrev();
 },{passive:true});
-$('fontDown').onclick=()=>{fontSize=Math.max(15,fontSize-1);$('article').style.fontSize=fontSize+'px'};
-$('fontUp').onclick=()=>{fontSize=Math.min(27,fontSize+1);$('article').style.fontSize=fontSize+'px'};
+function applyReaderFontSize(){
+  fontSize=Math.max(15,Math.min(27,Number(fontSize)||19));
+  const article=$('article');if(article)article.style.fontSize=fontSize+'px';
+  const value=$('fontSizeValue');if(value)value.textContent=String(fontSize);
+  const scale=Math.max(.9,Math.min(1.25,1+(fontSize-19)/24));
+  try{document.documentElement.style.setProperty('--bible-home-scale',scale.toFixed(3))}catch(e){}
+}
+function adjustReaderFontSize(delta){fontSize=Math.max(15,Math.min(27,(Number(fontSize)||19)+Number(delta||0)));applyReaderFontSize()}
+$('fontDown').onclick=()=>adjustReaderFontSize(-1);
+$('fontUp').onclick=()=>adjustReaderFontSize(1);
+applyReaderFontSize();
 $('bookmarkBtn').onclick=async()=>{if(bibleMode||currentIndex<0)return;const d=currentBook.docs[currentIndex],id=`${currentBook.id}:${d.id}`,old=await getOne('bookmarks',id);if(old){await reqP(tx('bookmarks','readwrite').delete(id));renderBookmarkButton(false)}else{await saveOne('bookmarks',{id,bookId:currentBook.id,docId:d.id,title:d.title,createdAt:Date.now()});renderBookmarkButton(true)}};
 $('noteBtn').onclick=()=>{if(bibleMode||currentIndex<0)return;openChapterNotes()};
 function closeReaderToolsMenu(){
@@ -124,7 +140,7 @@ $('readerMoreBtn').onclick=e=>{e.stopPropagation();toggleReaderToolsMenu()};
 $('readerReimportBtn').onclick=()=>{closeReaderToolsMenu();if(currentBook)updatePublication(currentBook)};
 $('readerShareBtn').onclick=()=>{closeReaderToolsMenu();if(currentBook)openShareMenu(currentBook,$('readerMoreBtn'))};
 function decorateReaderTools(){
-  const map={readerSearchBtn:'search',prevBtn:'swipeLeft',nextBtn:'swipeRight',bookmarkBtn:'starOn',noteBtn:'note',readerLangBtn:'language',pronunciationBtn:'language',fontDown:'minus',fontUp:'plus',readerReimportBtn:'download',readerShareBtn:'upload'};
+  const map={readerSearchBtn:'search',prevBtn:'swipeLeft',nextBtn:'swipeRight',bookmarkBtn:'starOn',noteBtn:'note',readerLangBtn:'language',pronunciationBtn:'language',readerReimportBtn:'download',readerShareBtn:'upload'};
   for(const [id,icon] of Object.entries(map)){
     const b=$(id);if(!b||b.querySelector('.btn-icon'))continue;
     const s=document.createElement('span');s.className='btn-icon';s.innerHTML=svgIcon(icon,18);

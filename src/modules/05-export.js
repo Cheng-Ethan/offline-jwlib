@@ -24,6 +24,42 @@ async function saveBlobAsFile(blob,name){
   if(isMobileWebView())return false;
   download(blob,name);return true;
 }
+async function showBackupSavePanel(file,name,info){
+  const mobile=isMobileWebView();
+  const panel=document.createElement('div');panel.id='backupSavePanel';panel.className='vv-overlay';
+  panel.style.cssText='z-index:100001;background:rgba(0,0,0,.35)';
+  const box=document.createElement('div');box.className='vv-box';box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:460px;width:100%;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
+  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('备份文件已生成');
+  const fileLabel=document.createElement('div');fileLabel.style.cssText='font-size:12px;color:#5d7079;word-break:break-all;margin-bottom:8px';fileLabel.textContent=name;
+  const sizeLabel=document.createElement('div');sizeLabel.style.cssText='font-size:12px;color:#5d7079;margin-bottom:12px';sizeLabel.textContent=`${fmtMb(Number(file.size||0))} · ${info&&info.encrypted?t('已加密'):t('未加密')}`;
+  const hint=document.createElement('div');hint.style.cssText='font-size:12px;color:#5d7079;line-height:1.5;margin-bottom:14px';
+  hint.textContent=mobile?t('在分享面板选择“存储到文件”，也可以直接发给其他设备。'):t('保存到文件后，请把备份和密码分开保管。');
+  const actions=document.createElement('div');actions.style.cssText='display:flex;flex-direction:column;gap:8px';
+  const close=()=>{panel.remove();reopenMenuAfterDialog()};
+  const mk=(label,fn,secondary)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='padding:11px 14px;border-radius:10px;border:1px solid '+(secondary?'#d8dee4':'#172026')+';background:'+(secondary?'#fff':'#172026')+';color:'+(secondary?'#172026':'#fff')+';font:inherit;font-weight:650';b.onclick=fn;actions.appendChild(b);return b};
+  const fileObj=typeof File==='function'?(file instanceof File?file:new File([file],name,{type:'application/octet-stream'})):null;
+  if(mobile){
+    mk(t('分享 / 保存…'),async()=>{
+      let can=false;try{can=!!(fileObj&&navigator.canShare&&navigator.share&&navigator.canShare({files:[fileObj]}))}catch(e){}
+      if(can){
+        close();
+        try{await navigator.share({files:[fileObj]})}
+        catch(e){if(e&&e.name!=='AbortError')say(t('无法直接分享'),t('当前容器无法分享文件，请改用桌面浏览器保存。'))}
+        return;
+      }
+      close();
+      const ok=await saveBlobAsFile(file,name);
+      if(!ok){try{download(file,name);logDiag('info','备份改用浏览器下载',{name})}catch(e){say(t('无法直接分享'),t('当前容器无法分享文件，请改用桌面浏览器保存。'))}}
+    });
+  }else{
+    mk(t('保存到文件…'),async()=>{close();await saveBlobAsFile(file,name)});
+  }
+  mk(t('关闭'),close,true);
+  panel.onclick=e=>{if(e.target===panel)close()};
+  box.append(title,fileLabel,sizeLabel,hint,actions);panel.appendChild(box);document.body.appendChild(panel);
+  setTimeout(()=>{try{actions.lastChild.focus()}catch(e){}},0);
+  logDiag('info','备份文件等待保存',{name,bytes:Number(file.size||0),encrypted:!!(info&&info.encrypted)});
+}
 function showExportPanel(blob,name,book,exact){
   closeExportPanel(false);
   const mobileShare=isMobileWebView();

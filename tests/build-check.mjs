@@ -22,7 +22,7 @@ const manifest = JSON.parse(read('project.json'));
 check('appVersion is semver', /^\d+\.\d+\.\d+$/.test(manifest.appVersion), manifest.appVersion);
 check('moduleApiVersion is 1', Number(manifest.moduleApiVersion) === 1);
 check('indexedDbVersion is 5', Number(manifest.indexedDbVersion) === 5);
-check('backupFormat is v2', manifest.backupFormat === 'offline-library-library-v2');
+check('backupFormat is v3 stream', manifest.backupFormat === 'offline-library-stream-v3');
 
 const modules = [...manifest.modules].sort((a, b) => Number(a.order) - Number(b.order));
 check('module list is not empty', modules.length > 0);

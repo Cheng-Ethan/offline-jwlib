@@ -83,11 +83,174 @@ async function refreshCanonicalAnchorsAfterRestore(){
   try{await reqP(tx('system','readwrite').delete('canonicalAnchorsV1'))}catch(e){}
   try{await ensureCanonicalAnchors()}catch(e){}
 }
+async function saveBookDocsMetadata(bookId,gen,docs){
+  if(!Array.isArray(docs)||!docs.length)return 0;
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookDocs','readwrite');
+    const store=t.objectStore('bookDocs');
+    docs.forEach((d,i)=>{
+      if(!d)return;
+      const docId=d.docId!==undefined?d.docId:d.id;
+      const key=`${bookId}:${gen}:${docId}`;
+      store.put({key,bookId,gen,docId,ord:d.ord!==undefined?d.ord:i,...d});
+    });
+    t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('保存书目元数据事务被中止'));
+  });
+  return docs.length;
+}
+async function restoreBackupPackage(file,password,selection,onProgress){
+  const sel=Object.assign({personal:true,books:true},selection||{});
+  const pkg=await readBackupPackageIndex(file,password);
+  const entries=pkg.index.entries||[];
+  const bookEntries=entries.filter(e=>e.kind==='book');
+  const metaByBook=new Map(entries.filter(e=>e.kind==='bookMeta').map(e=>[String(e.bookId),e]));
+  const personalEntry=entries.find(e=>e.kind==='userdata');
+  const idMap=new Map();
+  let bookCount=0,sourceCount=0,parsedCount=0;
+  const failed=[];
+  const total=bookEntries.length;
+  if(sel.books){
+    for(let i=0;i<bookEntries.length;i++){
+      const e=bookEntries[i];
+      const title=e.title||e.bookId||`${i+1}`;
+      if(onProgress)onProgress({phase:'book',index:i+1,total,title,source:e.mode==='source'});
+      let lastPaint=0;
+      const paint=(step,force)=>{
+        const now=Date.now();if(!force&&now-lastPaint<200)return;lastPaint=now;
+        say(t('正在恢复'),`${t('第')} ${i+1} / ${total} ${t('份资料')}\n《${title}》\n\n${t(step||'正在读取…')}`,true);
+      };
+      paint('正在读取…',true);
+      try{
+        if(e.mode==='source'){
+          const metaEntry=metaByBook.get(String(e.bookId));
+          let restoredLazy=false;
+          if(metaEntry){
+            paint('正在读取书目元数据…',true);
+            const payload=await unpackValue(JSON.parse(await readBackupEntryText(file,pkg,metaEntry)));
+            const meta=payload.meta||{};
+            const docs=Array.isArray(payload.docs)?payload.docs:[];
+            if(meta.id&&(docs.length||!Number(meta.docCount||0))){
+              const oldId=String(e.bookId||meta.id);
+              const newId=String(meta.id);
+              meta.gen=meta.gen||Date.now();
+              paint('正在读取原始包…',true);
+              const blob=await readBackupEntryBlob(file,pkg,e);
+              const fileName=e.sourceName||meta.sourceName||meta.originalFilename||`${newId}.jwpub`;
+              try{
+                paint('正在保存书目和原始包…',true);
+                await saveBookMeta(meta);
+                await saveBookDocsMetadata(newId,meta.gen,docs);
+                if(payload.aux)await reqP(tx('bookAux','readwrite').put({id:newId,gen:meta.gen,...payload.aux}));
+                await saveBookSource(newId,{jwpub:blob,name:fileName,size:Number(blob.size||0)});
+              }catch(err){
+                try{await deleteBookRecord(newId)}catch(e){}
+                throw err;
+              }
+              if(oldId!==newId){idMap.set(oldId,newId);try{await deleteBookRecord(oldId);await deleteBookSource(oldId)}catch(err2){}}
+              restoredLazy=true;
+              // Lazy source books read bodies from the package on first open.
+              try{localStorage.setItem('offlineLibrarySourceRead','1')}catch(e){}
+              sourceCount++;
+            }
+          }
+          if(!restoredLazy){
+            paint('正在读取原始包…',true);
+            const blob=await readBackupEntryBlob(file,pkg,e);
+            const fileName=e.sourceName||`${e.bookId}.jwpub`;
+            const f=typeof File==='function'?new File([blob],fileName,{type:'application/octet-stream'}):blob;
+            const b=await parseJwpub(f,msg=>paint(msg),{captureSource:true});
+            b.originalFilename=fileName;
+            const oldId=String(e.bookId||'');
+            if(oldId&&String(b.id)!==oldId){idMap.set(oldId,String(b.id));try{await deleteBookRecord(oldId);await deleteBookSource(oldId)}catch(err2){}}
+            await saveBook(b);
+            try{
+              if(b.source)await saveBookSource(b.id,b.source);
+              else await saveBookSource(b.id,{jwpub:blob,name:fileName,size:Number(blob.size||0)});
+            }catch(err){
+              try{await deleteBookRecord(b.id)}catch(e){}
+              throw err;
+            }
+            const meta=await getBookMeta(b.id);
+            if(meta&&e.meta){
+              for(const k of ['categoryId','categoryPath','categorySource','favorite','usageCount','lastOpenedAt','originalFilename','manifestName'])if(e.meta[k]!==undefined)meta[k]=e.meta[k];
+              await saveBookMeta(meta);
+            }
+            sourceCount++;
+          }
+        }else{
+          paint('正在读取解析正文…',true);
+          const text=await readBackupEntryText(file,pkg,e);
+          const full=await unpackValue(JSON.parse(text));
+          if(full&&!full.id)full.id=e.bookId;
+          const oldId=String(full&&full.id||e.bookId||'');
+          const map=buildRestoreIdMap([full]);
+          map.forEach((v,k)=>idMap.set(k,v));
+          if(String(oldId)!==String(full.id)){idMap.set(oldId,String(full.id));try{await deleteBookRecord(oldId);await deleteBookSource(oldId)}catch(err2){}}
+          if(!full.categoryPath)full.categoryPath=classifyPublication(full);
+          paint('正在写回正文和图片…',true);
+          await persistBook(full);
+          parsedCount++;
+        }
+        bookCount++;
+      }catch(err){
+        failed.push(`${title}：${err&&err.message||String(err)}`);
+        logDiag('error','恢复出版物失败',{id:e.bookId,mode:e.mode,message:err&&err.message||String(err)});
+      }finally{
+        // Release the current book before starting the next one. Parsed books
+        // can otherwise stay reachable through caches while the next large
+        // package is being decrypted.
+        try{bookLoadCache.clear();sourceDocCache.clear();sourceAssetCache.clear()}catch(err2){}
+        try{allBooksCache=null}catch(err2){}
+      }
+      await new Promise(r=>setTimeout(r,0));
+    }
+  }
+  if(sel.personal&&personalEntry){
+    say(t('正在恢复'),`${t('个人数据')}\n\n${t('正在写入笔记、标签和划线…')}`,true);
+    const text=await readBackupEntryText(file,pkg,personalEntry);
+    const data=await unpackValue(JSON.parse(text));
+    const notes=data.notes||[],tags=data.tags||[],highlights=data.highlights||[],marks=data.bookmarks||[],history=data.history||[],categories=data.categories||[];
+    remapUserDataIds(idMap,notes,highlights,marks,history);
+    for(const tg of tags)await saveOne('tags',tg);
+    for(const n of notes)await saveOne('notes',n);
+    for(const h of highlights)await saveOne('highlights',h);
+    for(const m of marks)await saveOne('bookmarks',m);
+    for(const h of history)await saveOne('history',h);
+    for(const c of categories)await saveOne('categories',c);
+    const system=await unpackValue(data.system||[]);
+    const localData=await unpackValue(data.localStorage||{});
+    for(const rec of system)await saveOne('system',rec);
+    for(const [k,v] of Object.entries(localData||{}))try{localStorage.setItem(k,String(v))}catch(e){}
+    applyRestoredSettings();
+  }
+  if(lockEnabled()&&vaultKey){try{await finishVaultEncryption()}catch(e){logDiag('warn','恢复后补加密失败',{message:e&&e.message||String(e)})}}
+  invalidateNotesCache();
+  try{await loadReaderCache()}catch(e){}
+  await refreshCanonicalAnchorsAfterRestore();
+  allBooksCache=null;
+  await renderBooks();
+  return {format:pkg.index.format,bookCount,sourceCount,parsedCount,failed,personal:!!(sel.personal&&personalEntry),entries};
+}
+async function restoreBackupPackageSummary(file,password,header,headBytes){
+  const pkg=await readBackupPackageIndex(file,password,header,headBytes);
+  const entries=pkg.index.entries||[];
+  const books=entries.filter(e=>e.kind==='book');
+  return {
+    header:pkg.header,index:pkg.index,
+    books:books.length,
+    sources:books.filter(e=>e.mode==='source').length,
+    parsed:books.filter(e=>e.mode==='parsed').length,
+    personal:entries.some(e=>e.kind==='userdata'),
+    bytes:Number(file.size||0),
+    entries
+  };
+}
 function startRestore(mode){restoreMode=mode==='notes'?'notes':'library';try{$('backupInput').value=''}catch(e){};$('backupInput').click()}
-$('backupInput').onchange=async e=>{
+async function restoreLegacyBackupFile(f,mode){
+  restoreMode=mode==='notes'?'notes':'library';
   let restoreFormat='';
   try{
-    let f=e.target.files[0];if(!f){reopenMenuAfterDialog();return}
+    if(!f){reopenMenuAfterDialog();return}
     pendingVaultInstall=null;
     if(await isVaultBackup(f)){
       const decrypted=await decryptVaultBackupFile(f);
@@ -95,6 +258,7 @@ $('backupInput').onchange=async e=>{
       f=decrypted;
     }
     const libraryFormats=['offline-library-backup-v1','offline-library-backup-v2','offline-library-backup-v3','offline-library-library-v1','offline-library-library-v2'];
+    if(restoreMode==='library'){let head='';try{head=await f.slice(0,4096).text()}catch(e){};if(/"format"\s*:\s*"offline-library-notes-v1"/.test(head))restoreMode='notes'}
     if(restoreMode==='notes'){
       let head='';try{head=await f.slice(0,4096).text()}catch(err){}
       if(!/"format"\s*:\s*"offline-library-notes-v1"/.test(head))throw new Error('这是图书馆备份，请使用“恢复整个图书馆”。');
@@ -127,14 +291,8 @@ $('backupInput').onchange=async e=>{
         const oldId=full.id;
         const map=buildRestoreIdMap([full]);map.forEach((v,k)=>idMap.set(k,v));
         if(!full.categoryPath)full.categoryPath=classifyPublication(full);
-        // Source-first books have no parsed body. Save the package first so a
-        // failed package write cannot leave an empty, unreadable book behind.
-        if(source){
-          try{await saveBookSource(full.id,source)}
-          catch(err){throw new Error(`第 ${bookIndex} 本原始包恢复失败：${err&&err.message||String(err)}`)}
-        }
-        try{await persistBook(full)}
-        catch(err){if(source){try{await deleteBookSource(full.id)}catch(e){}};throw err}
+        if(source){try{await saveBookSource(full.id,source)}catch(err){throw new Error(`第 ${bookIndex} 本原始包恢复失败：${err&&err.message||String(err)}`)}}
+        try{await persistBook(full)}catch(err){if(source){try{await deleteBookSource(full.id)}catch(e){}};throw err}
         if(source){sourceCount++;await markBookSource(full.id,{name:source.name,size:source.size,state:sourceStateOfRecord(source)})}
         if(String(oldId)!==String(full.id))await deleteBookSource(oldId);
         bookCount++;
@@ -161,6 +319,10 @@ $('backupInput').onchange=async e=>{
     modalReturnToMenu=true;
     say('恢复完成',`恢复/合并出版物 ${bookCount} 本${sourceCount?`（含原始包 ${sourceCount} 个）`:''}、笔记 ${notes.length} 条、标签 ${tags.length} 个、划线 ${highlights.length} 条、书签 ${marks.length} 条、阅读记录 ${history.length} 条；界面设置/语言包/阅读位置已恢复。`);
     logDiag('info','恢复备份',{format:restoreFormat,books:bookCount,sources:sourceCount,notes:notes.length,tags:tags.length,highlights:highlights.length,system:system.length,localStorage:Object.keys(localData||{}).length});
-  }catch(err){modalReturnToMenu=true;say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}finally{e.target.value=''}
+  }catch(err){modalReturnToMenu=true;say('恢复失败',err.message||String(err));logDiag('error','恢复备份失败',{message:err.message||String(err),format:restoreFormat})}
+}
+$('backupInput').onchange=async e=>{
+  const f=e.target.files&&e.target.files[0];
+  try{await restoreLegacyBackupFile(f,restoreMode)}finally{e.target.value=''}
 };
 $('backupInput').addEventListener('cancel',()=>{try{$('backupInput').value=''}catch(e){};reopenMenuAfterDialog()});

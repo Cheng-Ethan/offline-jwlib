@@ -94,7 +94,7 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   if(daily){
     const d=await getBookDoc(daily.book.id,daily.doc.id);
     let dailyHtml=d?d.html:'';
-    if(!dailyHtml&&(sourceFirstEnabled()||sourceReadEnabled())&&d&&d.datedTextId){
+    if(!dailyHtml&&d&&d.datedTextId){
       try{dailyHtml=await sourceDatedTextHtml(daily.book.id,d.datedTextId)}catch(e){}
     }
     const summary=d?extractDailyVerse(dailyHtml):{date:'',verse:''};
@@ -155,6 +155,65 @@ $('librarySubtitle').textContent=t('今日经文、收藏和最近导入。');
   }
   else{const e=document.createElement('div');e.className='section-empty';e.innerHTML='<strong>'+t('还没有资料')+'</strong><p>'+t('导入 PUB 后会显示在这里。')+'</p>';recentPanel.appendChild(e)}
 }
+let bibleHeaderMenuClose=null;
+function closeBibleHeaderMenus(){
+  if(bibleHeaderMenuClose){const f=bibleHeaderMenuClose;bibleHeaderMenuClose=null;try{f()}catch(e){}}
+  for(const id of ['bibleVersionPop','bibleHomeMenu']){const el=document.getElementById(id);if(el)el.remove()}
+}
+function attachBibleMenuClose(menu,anchor){
+  let armed=false;
+  const close=()=>{
+    menu.remove();bibleHeaderMenuClose=null;
+    document.removeEventListener('click',onDoc,true);
+    document.removeEventListener('keydown',onKey,true);
+  };
+  const onDoc=e=>{if(!armed)return;if(menu.contains(e.target)||anchor.contains(e.target))return;close()};
+  const onKey=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};
+  setTimeout(()=>{armed=true;document.addEventListener('click',onDoc,true);document.addEventListener('keydown',onKey,true)},0);
+  bibleHeaderMenuClose=close;
+}
+function openBibleVersionPop(anchor,versions,onPick,onMove){
+  closeBibleHeaderMenus();
+  const menu=document.createElement('div');menu.id='bibleVersionPop';menu.className='book-action-menu bible-version-pop';menu.setAttribute('role','menu');
+  const render=()=>{
+    menu.innerHTML='';
+    const title=document.createElement('div');title.className='book-action-title';title.textContent=t('语言版本');menu.appendChild(title);
+    versions.forEach((v,idx)=>{
+      const row=document.createElement('div');row.className='bible-version-row';
+      const b=document.createElement('button');b.type='button';b.className='bible-version-item'+(String(v.id)===String(currentBibleId)?' active':'');b.textContent=`${v.displayTitle||v.title} · ${langLabel(v.lang)}`;
+      if(idx===0){const tag=document.createElement('span');tag.className='bible-version-tag';tag.textContent=t('首选');b.appendChild(tag)}
+      b.onclick=()=>{const chosen=v;closeBibleHeaderMenus();onPick(chosen)};
+      row.appendChild(b);
+      const move=dir=>{const j=idx+dir;if(j<0||j>=versions.length)return;[versions[idx],versions[j]]=[versions[j],versions[idx]];onMove(versions.slice());render();positionBookMenu(menu,anchor)};
+      const up=document.createElement('button');up.type='button';up.className='bible-order-btn';up.innerHTML=svgIcon('up',14);up.disabled=idx===0;up.title=t('上移');up.setAttribute('aria-label',t('上移'));up.onclick=e=>{e.stopPropagation();move(-1)};
+      const down=document.createElement('button');down.type='button';down.className='bible-order-btn';down.innerHTML=svgIcon('down',14);down.disabled=idx===versions.length-1;down.title=t('下移');down.setAttribute('aria-label',t('下移'));down.onclick=e=>{e.stopPropagation();move(1)};
+      row.append(up,down);menu.appendChild(row);
+    });
+  };
+  render();document.body.appendChild(menu);positionBookMenu(menu,anchor);attachBibleMenuClose(menu,anchor);
+}
+function openBibleActionsMenu(anchor,versions,target){
+  closeBibleHeaderMenus();
+  const menu=document.createElement('div');menu.id='bibleHomeMenu';menu.className='book-action-menu bible-home-menu';menu.setAttribute('role','menu');
+  const close=()=>closeBibleHeaderMenus();
+  const add=(label,fn,icon)=>{const b=document.createElement('button');b.type='button';b.className='book-action';b.innerHTML=svgIcon(icon,18)+'<span></span>';b.lastChild.textContent=t(label);b.onclick=()=>{close();fn()};menu.appendChild(b);return b};
+  add('重新导入当前译本',()=>updatePublication(target),'download');
+  add('分享 / 保存当前译本…',()=>openShareMenu(target,anchor),'upload');
+  const reading=document.createElement('div');reading.className='book-action-title';reading.textContent=t('阅读显示');menu.appendChild(reading);
+  const fontRow=document.createElement('div');fontRow.className='book-action bible-font-row';
+  const fontLabel=document.createElement('span');fontLabel.className='bible-font-label';fontLabel.textContent=t('字号');
+  const minus=document.createElement('button');minus.type='button';minus.className='bible-font-btn';minus.textContent='A−';minus.title=t('缩小字号');minus.setAttribute('aria-label',t('缩小字号'));
+  const value=document.createElement('span');value.className='bible-font-value';value.textContent=String(fontSize);
+  const plus=document.createElement('button');plus.type='button';plus.className='bible-font-btn';plus.textContent='A+';plus.title=t('放大字号');plus.setAttribute('aria-label',t('放大字号'));
+  minus.onclick=()=>{adjustReaderFontSize(-1);value.textContent=String(fontSize)};
+  plus.onclick=()=>{adjustReaderFontSize(1);value.textContent=String(fontSize)};
+  fontRow.append(fontLabel,minus,value,plus);menu.appendChild(fontRow);
+  const pinyin=document.createElement('button');pinyin.type='button';pinyin.className='book-action bible-pinyin-row';pinyin.setAttribute('data-pinyin-toggle','');pinyin.setAttribute('aria-pressed',pronunciationOn?'true':'false');
+  pinyin.innerHTML=svgIcon('language',18)+'<span class="bible-pinyin-label">'+t('拼音')+'</span><span class="bible-pinyin-note">'+t('正文生效')+'</span><span class="settings-switch" aria-hidden="true"></span>';
+  pinyin.onclick=()=>{setPinyin(!pronunciationOn);pinyin.setAttribute('aria-pressed',pronunciationOn?'true':'false')};
+  menu.appendChild(pinyin);
+  document.body.appendChild(menu);positionBookMenu(menu,anchor);attachBibleMenuClose(menu,anchor);
+}
 async function renderBibleHome(books){
   $('libraryTitle').textContent=t('圣经');$('librarySubtitle').textContent='';
   const versions=orderedBibles(books);
@@ -166,32 +225,22 @@ async function renderBibleHome(books){
   let target=versions.find(v=>v.id===currentBibleId)||versions.find(v=>v.id===saved)||versions[0];
   currentBibleId=target.id;
   const panel=sectionPanel('','',{hideTitle:true});
+  panel.classList.add('bible-home-panel');
   const head=panel.querySelector('.section-panel-head');
-  if(versions.length>1){
-    const menuBtn=document.createElement('button');menuBtn.className='section-help-btn';menuBtn.innerHTML=svgIcon('more',18);menuBtn.title=t('切换/排序圣经译本');menuBtn.setAttribute('aria-label',t('切换圣经译本'));
-    const menu=document.createElement('div');menu.className='bible-version-menu';menu.style.display='none';
-    versions.forEach((v,idx)=>{
-      const row=document.createElement('div');row.className='bible-version-row';
-      const b=document.createElement('button');b.className='bible-version-item'+(v.id===target.id?' active':'');b.textContent=`${v.displayTitle||v.title} · ${langLabel(v.lang)}`;
-      if(idx===0){const tag=document.createElement('span');tag.className='bible-version-tag';tag.textContent=t('首选');b.appendChild(tag)}
-      b.onclick=()=>{currentBibleId=v.id;try{localStorage.setItem('offlineLibraryBibleId',v.id)}catch(e){};bibleSelectedBook=null;bibleSection='正文';renderSection()};
-      row.appendChild(b);
-      const move=(dir)=>{const ids=versions.map(x=>x.id);const j=idx+dir;if(j<0||j>=ids.length)return;[ids[idx],ids[j]]=[ids[j],ids[idx]];saveBibleOrderIds(ids);renderSection()};
-      const up=document.createElement('button');up.className='bible-order-btn';up.innerHTML=svgIcon('up',14);up.disabled=idx===0;up.title=t('上移');up.setAttribute('aria-label',t('上移'));up.onclick=e=>{e.stopPropagation();move(-1)};
-      const down=document.createElement('button');down.className='bible-order-btn';down.innerHTML=svgIcon('down',14);down.disabled=idx===versions.length-1;down.title=t('下移');down.setAttribute('aria-label',t('下移'));down.onclick=e=>{e.stopPropagation();move(1)};
-      row.append(up,down);menu.appendChild(row);
-    });
-    menuBtn.onclick=e=>{e.stopPropagation();menu.style.display=menu.style.display==='none'?'block':'none'};
-    setTimeout(()=>document.addEventListener('click',()=>{try{menu.style.display='none'}catch(e){}},{once:true}),0);
-    head.appendChild(menuBtn);panel.appendChild(menu);
-  }
-  const cur=document.createElement('div');cur.className='sub bible-current';cur.textContent=`${target.displayTitle||target.title} · ${langLabel(target.lang)}`;
   head.classList.add('bible-panel-head');
-  const helpBtn=head.querySelector('.section-help-btn');
-  if(helpBtn)head.insertBefore(cur,helpBtn);else head.appendChild(cur);
+  const currentTarget=()=>versions.find(v=>String(v.id)===String(currentBibleId))||target;
+  const trigger=document.createElement('button');trigger.type='button';trigger.className='bible-version-trigger';trigger.setAttribute('aria-haspopup','menu');trigger.title=t('切换语言版本');trigger.setAttribute('aria-label',t('切换语言版本'));
+  const triggerName=document.createElement('span');triggerName.className='bible-version-name';triggerName.textContent=`${target.displayTitle||target.title} · ${langLabel(target.lang)}`;
+  const triggerChevron=document.createElement('span');triggerChevron.className='bible-version-chevron';triggerChevron.innerHTML=svgIcon('down',16);
+  trigger.append(triggerName,triggerChevron);
+  trigger.onclick=e=>{e.stopPropagation();if(document.getElementById('bibleVersionPop')){closeBibleHeaderMenus();return}openBibleVersionPop(trigger,versions,v=>{currentBibleId=v.id;try{localStorage.setItem('offlineLibraryBibleId',v.id)}catch(err){};bibleSelectedBook=null;bibleSection='正文';renderSection()},ordered=>saveBibleOrderIds(ordered.map(x=>x.id)))};
+  head.appendChild(trigger);
   const searchBtn=document.createElement('button');searchBtn.className='section-help-btn bible-search-btn';searchBtn.title=t('搜索');searchBtn.setAttribute('aria-label',t('搜索'));searchBtn.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg>';
-  searchBtn.onclick=e=>{e.stopPropagation();openReaderSearch({kind:'bible',bookId:target.id,tab:'bible'})};
-  if(helpBtn)head.insertBefore(searchBtn,helpBtn);else head.appendChild(searchBtn);
+  searchBtn.onclick=e=>{e.stopPropagation();openReaderSearch({kind:'bible',bookId:currentTarget().id,tab:'bible'})};
+  head.appendChild(searchBtn);
+  const menuBtn=document.createElement('button');menuBtn.className='section-help-btn';menuBtn.innerHTML=svgIcon('more',18);menuBtn.title=t('圣经选项');menuBtn.setAttribute('aria-label',t('圣经选项'));menuBtn.setAttribute('aria-haspopup','menu');
+  menuBtn.onclick=e=>{e.stopPropagation();if(document.getElementById('bibleHomeMenu')){closeBibleHeaderMenus();return}openBibleActionsMenu(menuBtn,versions,currentTarget())};
+  head.appendChild(menuBtn);
   const full=await loadBibleIndexBook(target.id);
   if(!full){say('无法打开圣经','找不到该出版物的数据。');return;}
   const structure=full.bibleStructure||null;

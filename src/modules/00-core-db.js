@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.2.0';
+const APP_VERSION='3.5.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -93,7 +93,7 @@ function restoreFocus(el){if(el&&document.contains(el))focusSafely(el)}
 // inside the dialog cannot chain to the home/reader underneath. The observer
 // keeps this in sync with the many open/close paths instead of touching each
 // handler. Inner scroll areas also use overscroll-behavior:contain in CSS.
-const SCROLL_LOCK_OVERLAYS=['modal','diagModal','settingsModal','helpModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
+const SCROLL_LOCK_OVERLAYS=['modal','diagModal','settingsModal','backupModal','helpModal','choiceModal','confirmModal','importDialog','annotationEditor','drawer','annotationsPanel','historyPanel','readerSearchPanel','linkPopover','imageViewer','lockScreen'];
 function overlayScrollLockTarget(id){
   const el=document.getElementById(id);
   if(!el||el.hidden)return false;

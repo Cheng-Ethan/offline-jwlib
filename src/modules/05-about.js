@@ -1,6 +1,7 @@
 // Shared download helper, update notes and the About dialog.
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.5.0 · 流式备份/独立备份密码/圣经首页菜单/紧凑阅读控件',
   '3.2.0 · 备份与恢复独立图标/关闭子面板回到原菜单',
   '3.1.0 · 高亮颜色更亮更柔和/记住上次颜色',
   '3.0.0 · 官方笔记导入导出/自动日夜主题',

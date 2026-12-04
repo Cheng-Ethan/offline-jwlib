@@ -99,22 +99,14 @@ function showSystemMenu(anchor,view){
   const reopen=(next)=>{closeBookActions();showSystemMenu(anchor,next)};
   // A dialog remembers the menu level it came from; closing it restores that level.
   const fromMenu=(label,fn)=>()=>{menuReturnState={anchor,view:view||'',label};fn()};
-  if(view==='backup'){
-    add('备份笔记',fromMenu('备份笔记',()=>backupNotes()),'notesBackup');
-    add('恢复笔记',fromMenu('恢复笔记',()=>startRestore('notes')),'notesRestore');
-    add('备份整个图书馆',fromMenu('备份整个图书馆',()=>backupLibrary()),'libraryBackup');
-    add('恢复整个图书馆',fromMenu('恢复整个图书馆',()=>startRestore('library')),'libraryRestore');
-    add('导入官方笔记',fromMenu('导入官方笔记',()=>jwlImportFlow()),'officialImport');
-    add('导出为官方格式',fromMenu('导出为官方格式',()=>jwlExportDialog()),'officialExport');
-    add('返回',()=>reopen(''),'left');
-  }else if(view==='settings'){
+  if(view==='settings'){
     add('阅读与存储设置',fromMenu('阅读与存储设置',()=>openSettingsModal()),'settings');
     add('系统诊断',fromMenu('系统诊断',()=>openSystemDiagnostics()),'search');
     add('关于',fromMenu('关于',()=>showAbout()),'info');
     add('返回',()=>reopen(''),'left');
   }else{
-    add('导入 PUB',fromMenu('导入 PUB',()=>$('fileInput').click()),'plus');
-    add('备份与恢复',()=>reopen('backup'),'download');
+    add('导入 PUB',fromMenu('导入 PUB',async()=>{const files=await pickLocalFiles({multiple:true,kind:'pub'});if(files.length)await openImportDialog(files);else reopenMenuAfterDialog()}),'plus');
+    add('备份与恢复',fromMenu('备份与恢复',()=>openBackupPanel()),'download');
     add('使用说明',fromMenu('使用说明',()=>showHelp()),'help');
     add('设置与诊断',()=>reopen('settings'),'settings');
   }

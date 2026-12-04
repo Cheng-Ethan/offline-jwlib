@@ -130,3 +130,40 @@ async function getBookDoc(bookId,docId){
   }catch(e){}
   return null;
 }
+
+// Backup helper for source-backed books: keep navigation metadata and one
+// record per document, but never the document body or media. The reader can
+// fetch each body from the stored JWPUB on demand, so restore does not need to
+// run the whole importer again.
+async function loadBookMetadataForSource(id){
+  const meta=await getBookMeta(id)||await reqP(tx('books').get(id));
+  if(!meta)return null;
+  const gen=meta.gen;
+  const docs=[];
+  await new Promise((res,rej)=>{
+    const t=idb.transaction('bookDocs','readonly');
+    const idx=t.objectStore('bookDocs').index('byBook');
+    const req=idx.openCursor(IDBKeyRange.only(id));
+    req.onsuccess=e=>{
+      const c=e.target.result;if(!c){res();return}
+      const v=c.value||{};
+      if(gen===undefined||v.gen===undefined||v.gen===gen){
+        const {key,bookId,gen:g,html,cipher,content,rawHtml,...rest}=v;
+        docs.push(rest);
+      }
+      c.continue();
+    };
+    req.onerror=()=>rej(req.error);
+  });
+  docs.sort((a,b)=>{const av=a.ord!==undefined?a.ord:Number(a.id),bv=b.ord!==undefined?b.ord:Number(b.id);return (Number.isFinite(av)?av:0)-(Number.isFinite(bv)?bv:0)});
+  let aux=null;
+  if(!meta.hasBible&&!meta.bibleIndex){try{aux=await getBookAux(id,gen)}catch(e){}}
+  if(aux){
+    const light={};
+    if(Array.isArray(aux.extracts))light.extracts=aux.extracts.map(({html,content,cipher,...e})=>e);
+    if(Array.isArray(aux.commentaries))light.commentaries=aux.commentaries.map(({html,content,cipher,...c})=>c);
+    if(Array.isArray(aux.datedTexts))light.datedTexts=aux.datedTexts;
+    aux=Object.keys(light).length?light:null;
+  }
+  return {meta,docs,aux};
+}

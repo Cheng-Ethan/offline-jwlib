@@ -18,11 +18,13 @@ Import happens entirely locally: ZIP read (with repair for a missing central dir
 
 | Section | Content |
 |---|---|
-| Bible | JWPUB files with detected Bible data; book/chapter TOC. The page starts directly with translations and tabs, without repeating the section title |
+| Bible | JWPUB files with detected Bible data; book/chapter TOC. The current translation bar fills the available width, with the translation list on its arrow, then search and the three-dot menu |
 | Publications | Keeps the category cards and browse-by-category layout; search filters by category, language and favourites; favourite, recategorise and delete |
 | Daily Text | Date-based documents generated from `DatedText`; content comes from the publication |
 | Meetings | Meeting workbooks, programs and convention material |
 | More | Import PUB, backup & restore, help, settings & diagnostics |
+
+The Bible home three-dot menu can re-import or share the currently selected translation and adjust text size and pinyin. Text size changes the book/chapter text immediately; pinyin applies to the article text. Switching and reordering translations is under the arrow in the translation bar and never pushes the page content down.
 
 Reading & storage settings and system diagnostics open as dialogs; closing them returns you to the page you were on and reopens the same menu level. About shows the version and update notes, and Help is split into short sections by topic.
 
@@ -66,7 +68,7 @@ The Daily Text reader stays minimal: no bottom action bar; paging is labelled pr
 - Bookmarks save reading positions.
 - History keeps recent reads and scroll positions.
 
-> This data is stored unencrypted by default, and exported backups are unencrypted too. With the **app lock** on, notes, tags, highlights, bookmarks, history, categories, original file names, original packages and backups are encrypted; titles, table of contents and annotation positions remain plaintext. See section 5.
+> This data is stored unencrypted by default. With the **app lock** on, notes, tags, highlights, bookmarks, history, categories, original file names and original packages are encrypted; titles, table of contents and annotation positions remain plaintext. Exported backups can use a separate backup password and do not need the app-lock password. See sections 5 and 6.
 
 ## 5. App lock and recovery code
 
@@ -89,15 +91,24 @@ Enable it in **More → Settings & diagnostics → Reading & storage settings �
 
 ### Export
 
-In **More → Backup & restore**:
+In **More → Backup & restore**, everything is in one screen. Use the **Backup / Restore** switch at the top; the X in the corner closes it and returns to the More menu.
 
-After opening any item, closing a confirmation, cancelling the file picker or dismissing a result returns to the same Backup & restore menu so you can pick another action; only **Back** goes up to the More menu.
+**Backup**:
 
-- **Backup library** → `offline-library-library-v2.json`: all publications, assets, notes, tags, highlights, bookmarks, history, categories, UI settings, language packs and reading positions. Books with an original package include the original JWPUB too, so the backup can approach twice the library size.
-- **Backup notes** → `offline-library-notes-v1.json`: notes, tags and highlights only.
-- **Export as official format** → writes this app's notes, tags, highlights and bookmarks into a `.jwlibrary` backup exported by the official app, ready to restore there. See below.
+- Choose what to include: personal data, publications and original PUB packages. Uncheck publications to back up notes only.
+- Personal data covers notes, tags, highlights, bookmarks, history, categories, study answers, playlists and UI settings, bundled into one compressed entry.
+- Books with an original package store the original JWPUB and navigation metadata; restore no longer re-parses them, and their bodies are read from the package when opened. Books without one store the parsed text and images.
+- Set a **backup password** separately from the app-lock password. When sharing a backup, give only the backup password, never the app-lock password.
+- The backup is compressed with gzip as it is written, then encrypted in chunks of about 1 MB. The result is one file, usually `.olvault` (encrypted) or `.olbak` (unencrypted).
+- While it runs, the progress shows **item X of N** and the current step. When it finishes, a **Share / Save** panel opens. On Android you can save to Files or share it; on desktop you can choose a location.
+- **Export as official format** stays in the **Exchange with the official app** section on the same screen.
 
-A confirmation appears above roughly 150 MB. The actual file is larger than the estimate because of Base64 encoding.
+**Restore**:
+
+- After choosing a backup, the app reads its index and shows what the file actually contains before you select personal data and/or publications.
+- Encrypted backups ask for the backup password. A wrong password changes nothing on this device.
+- Books with an original package store the package and navigation metadata; their bodies are read from the package when opened. Books without one are written back from parsed content.
+- Restore merges or overwrites records by ID and does not clear other books. Failed books are listed in the result while the rest continue.
 
 ### Exchange notes with the official app
 
@@ -139,14 +150,11 @@ On a publication card or in the reader top-right menu choose **Re-import**, then
 
 On mobile the system share sheet opens first. If the official app is not listed, choose **Save to Files**, then share/open it to the official app from the Files app. Desktop browsers save to Downloads. Closing the share/save panel or cancelling the system share sheet returns to the share menu instead of dismissing it.
 
-Books imported before this feature lack the package; the share menu asks for one re-import. The original file can be deleted again afterwards. The package uses extra space and is included in full backups, so a backup can approach twice the library size.
+Books imported before this feature lack the package; the share menu asks for one re-import. The original file can be deleted again afterwards. The package uses extra space and is included in full backups; the new hybrid backup stores only the original package and metadata for those books, so the backup usually stays close to the package total.
 
 ### Restore
 
-- Full library: accepts `offline-library-backup-v1/v2/v3` and `offline-library-library-v1/v2`; merges/overwrites by publication ID, remaps legacy IDs so notes stay aligned, and restores original packages from v2 backups.
-- Notes: only accepts `offline-library-notes-v1`.
-
-Full-library restore uses `file.stream()`; unsupported browsers show an error — use desktop Chrome. Restore is not atomic, so back up current data first.
+See section 6, **Backup and restore**. Legacy `offline-library-*` backups can still be chosen in the new panel and are read in compatibility mode; current backups use the v3 streamed package and show their index before restoring.
 
 See [../dev/BACKUP_FORMAT.md](../dev/BACKUP_FORMAT.md).
 
@@ -154,7 +162,7 @@ See [../dev/BACKUP_FORMAT.md](../dev/BACKUP_FORMAT.md).
 
 Imports automatically remove old generations and leftovers from failed imports. You can also run **More → Settings & diagnostics → Reading & storage settings → Clean old versions and leftovers**. Only records no current book references are removed; current books and notes are kept.
 
-## 6. Language and categories
+## 7. Language and categories
 
 ### UI language
 
@@ -189,7 +197,7 @@ Use a publication card's ⋯ menu to move or create categories. Custom categorie
 
 Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 
-## 7. Common issues
+## 8. Common issues
 
 | Symptom | Action |
 |---|---|
@@ -204,7 +212,7 @@ Rule format: [../dev/PLUGINS.md](../dev/PLUGINS.md).
 
 See [FAQ.md](FAQ.md) and [../dev/TESTING.md](../dev/TESTING.md).
 
-## 8. Dig for gems and the Research Guide
+## 9. Dig for gems and the Research Guide
 
 While reading the Bible, tap a verse to open the verse toolbar. The diamond button on the left is **Dig for gems**:
 
@@ -224,7 +232,7 @@ A lean book is marked "Offline rebuild" and cannot be exported as a JWPUB. To sh
 
 Files over 50MB ask whether to keep the original package before import; smaller files keep it by default. You can turn off **Keep original package for sharing** in Settings.
 
-## 9. Appearance: automatic day/night theme
+## 10. Appearance: automatic day/night theme
 
 By default the app follows the system light/dark setting. If the system itself is set to automatic or sunset-based switching, the app changes with it; the app only reads the appearance preference the system exposes.
 

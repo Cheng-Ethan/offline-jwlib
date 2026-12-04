@@ -25,7 +25,7 @@ async function writeBase64(u8,sink,onBytes,state){
   const block=u8.subarray(i,Math.min(i+BLOCK,u8.length));
   let bin='';
   for(let j=0;j<block.length;j+=0x8000)bin+=String.fromCharCode(...block.subarray(j,Math.min(j+0x8000,block.length)));
-  sink.write(btoa(bin));
+  await sink.write(btoa(bin));
   if(onBytes)onBytes(block.length);
   if(Date.now()-state.lastYield>60){await tick();state.lastYield=Date.now()}
  }
@@ -36,48 +36,48 @@ async function writeBlobBase64(blob,sink,onBytes,state){
   const block=new Uint8Array(await blob.slice(i,Math.min(i+BLOCK,blob.size)).arrayBuffer());
   let bin='';
   for(let j=0;j<block.length;j+=0x8000)bin+=String.fromCharCode(...block.subarray(j,Math.min(j+0x8000,block.length)));
-  sink.write(btoa(bin));
+  await sink.write(btoa(bin));
   if(onBytes)onBytes(block.length);
   if(Date.now()-state.lastYield>60){await tick();state.lastYield=Date.now()}
  }
 }
 async function writePackedValue(v,sink,onBytes,state){
  if(v instanceof Blob){
-  sink.write('{"__offlineType":"Blob","mime":'+JSON.stringify(v.type||'')+',"data":"');
+  await sink.write('{"__offlineType":"Blob","mime":'+JSON.stringify(v.type||'')+',"data":"');
   await writeBlobBase64(v,sink,onBytes,state);
-  sink.write('"}');return;
+  await sink.write('"}');return;
  }
  if(v instanceof ArrayBuffer){
-  sink.write('{"__offlineType":"ArrayBuffer","data":"');
+  await sink.write('{"__offlineType":"ArrayBuffer","data":"');
   await writeBase64(new Uint8Array(v),sink,onBytes,state);
-  sink.write('"}');return;
+  await sink.write('"}');return;
  }
  if(ArrayBuffer.isView(v)){
-  sink.write('{"__offlineType":'+JSON.stringify(v.constructor.name)+',"data":"');
+  await sink.write('{"__offlineType":'+JSON.stringify(v.constructor.name)+',"data":"');
   await writeBase64(new Uint8Array(v.buffer,v.byteOffset,v.byteLength),sink,onBytes,state);
-  sink.write('"}');return;
+  await sink.write('"}');return;
  }
  if(v===null||typeof v==='number'||typeof v==='boolean'||typeof v==='string'){
   if(typeof v==='string'&&onBytes&&v.length>512)onBytes(v.length*2);
-  sink.write(typeof v==='number'&&!Number.isFinite(v)?'null':JSON.stringify(v));return;
+  await sink.write(typeof v==='number'&&!Number.isFinite(v)?'null':JSON.stringify(v));return;
  }
  if(Array.isArray(v)){
-  sink.write('[');
-  for(let i=0;i<v.length;i++){if(i)sink.write(',');await writePackedValue(v[i],sink,onBytes,state);if(Date.now()-state.lastYield>50){await tick();state.lastYield=Date.now()}}
-  sink.write(']');return;
+  await sink.write('[');
+  for(let i=0;i<v.length;i++){if(i)await sink.write(',');await writePackedValue(v[i],sink,onBytes,state);if(Date.now()-state.lastYield>50){await tick();state.lastYield=Date.now()}}
+  await sink.write(']');return;
  }
  if(typeof v==='object'){
-  sink.write('{');let first=true;
+  await sink.write('{');let first=true;
   for(const [k,x] of Object.entries(v)){
    if(x===undefined||typeof x==='function'||typeof x==='symbol')continue;
-   if(!first)sink.write(',');first=false;
-   sink.write(JSON.stringify(k)+':');
+   if(!first)await sink.write(',');first=false;
+   await sink.write(JSON.stringify(k)+':');
    await writePackedValue(x,sink,onBytes,state);
    if(Date.now()-state.lastYield>50){await tick();state.lastYield=Date.now()}
   }
-  sink.write('}');return;
+  await sink.write('}');return;
  }
- sink.write('null');
+ await sink.write('null');
 }
 async function unpackValue(v){
   if(Array.isArray(v)){const out=[];for(const x of v)out.push(await unpackValue(x));return out}

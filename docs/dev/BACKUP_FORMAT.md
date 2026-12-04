@@ -9,14 +9,17 @@
 | `offline-library-library-v2` | 导出 + 恢复 | 当前完整备份格式，每本可带原始包 |
 | `offline-library-library-v1` | 仅恢复 | 旧完整备份格式，不含原始包 |
 | `offline-library-notes-v1` | 导出 + 恢复 | 当前笔记备份格式 |
-| `offline-library-vault-v1` | 导出 + 恢复 | 应用锁启用后的 `.olvault` 加密备份外层 |
+| `offline-library-vault-v1` | 仅恢复 | 旧版 `.olvault`：整包 AES-GCM |
+| `offline-library-stream-v3` | 导出 + 恢复 | 当前流式包：逐条目 gzip + 分块 AES-GCM + 末尾加密索引 |
 | `offline-library-backup-v1` | 仅恢复 | 历史完整备份 |
 | `offline-library-backup-v2` | 仅恢复 | 历史完整备份，含二进制打包 |
 | `offline-library-backup-v3` | 仅恢复 | 历史完整备份 |
 
-导出文件均为 `application/json`。完整备份文件名固定为 `offline-library-library-v2.json`，笔记备份为 `offline-library-notes-v1.json`。
+当前完整备份和笔记备份使用 `offline-library-stream-v3` 流式包，扩展名为 `.olvault`（加密）或 `.olbak`（不加密）。旧 `offline-library-library-v2` / `offline-library-notes-v1` 仍可作为旧版备份读取。
 
-## 2. 笔记备份
+## 2. 旧版笔记备份（仅读取）
+
+> 当前导出不再写这个格式；它只用于兼容旧文件。当前导出见 3.3。
 
 ```json
 {
@@ -31,7 +34,9 @@
 
 恢复时只接受该格式，且会直接写回 `notes` / `tags` / `highlights` store，然后刷新规范锚点。
 
-## 3. 完整备份
+## 3. 旧版完整备份（仅读取）
+
+> 当前导出不再写这个格式；它只用于兼容旧文件。当前导出见 3.3。
 
 顶层结构（由 `backupLibrary()` 流式写出）：
 
@@ -86,9 +91,30 @@ v2 在每本 `book` 上增加可选字段 `__source`，内容为 `OfflineJwLibra
 "OLVAULT1\n" + 4 字节头部长度 + JSON 头部 + AES-GCM 密文
 ```
 
-头部包含 `format: "offline-library-vault-v1"`、`appVersion`、`createdAt` 和 `lock`（与本地 `offlineLibraryLock` 相同的 salt / iterations / wrapped DEK / recovery 信息）。密文使用当前数据密钥加密，恢复时输入密码或恢复码；新设备恢复成功后会安装同一应用锁。整个文件加密，因此大备份在低内存设备上需要更多内存。
+头部包含 `format: "offline-library-vault-v1"`、`appVersion`、`createdAt` 和 `lock`（与本地 `offlineLibraryLock` 相同的 salt / iterations / wrapped DEK / recovery 信息）。密文使用当前数据密钥加密，恢复时输入密码或恢复码；新设备恢复成功后会安装同一应用锁。**这是旧格式**：整个文件一次性 AES-GCM，大备份在低内存设备上需要更多内存，新版本只保留读取。
+
+### 3.3 流式包 v3
+
+当前备份使用 `OLBAK3\n` 开头的自定义包，不采用 ZIP 密码：
+
+```text
+"OLBAK3\n" + 4 字节头部长度 + JSON 头部
++ 条目 1（6 字节头 + 分块数据 + 0 长度结束）
++ 条目 2 ...
++ 加密/压缩后的索引 + 4 字节索引长度
+```
+
+- 每个条目单独 gzip 压缩；原始 JWPUB 条目用 `store` 直接保存，不再 Base64。
+- 有原始包的书还会写一个 `bookMeta` 条目（书目、目录、文档标题等导航元数据）；恢复时不再重新解析整包，正文在打开时从原始包读取。
+- 加密时每个条目按约 1 MB 分块 AES-GCM（压缩输出块可能更小），IV 随机，AAD 绑定 `fileId + 条目 ID + 块序号`。
+- 索引包含条目类型、书名/数量、偏移、块数、压缩方式和大小；索引本身也 gzip + 加密，因此条目名不会以明文出现。
+- 备份密码通过 PBKDF2（310000 次）派生，独立于应用锁密码；头部只保存 salt/iterations，不保存密码。
+- 写入和恢复都只保留当前条目的一块，内存峰值与整馆大小无关。
+- 加密包扩展名 `.olvault`；不加密包 `.olbak`。
 
 ## 4. 恢复流程
+
+v3 包：读取头部和末尾索引 → 逐条目解密/解压 → 有原始包的书恢复原始包、书目/文档元数据，正文打开时按需从原始包读取（元数据缺失时才回退到重新解析）；没有原始包的书直接 `persistBook()` → 恢复个人数据并重映射 ID → 刷新规范锚点。旧版 JSON 仍走下面的流式读取流程。
 
 ```text
 选择文件

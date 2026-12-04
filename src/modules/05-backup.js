@@ -1,4 +1,4 @@
-// Backup creation: notes, library and encrypted-vault backups.
+// Backup creation: personal data and the hybrid library package.
 let restoreMode='library';
 // Old backups contain the previous lang_symbol_year_issue book ids. Rewrite
 // them to the stable id before saving so notes/highlights still line up.
@@ -52,23 +52,6 @@ async function decryptVaultBackupFile(file){
   if(!lockEnabled())pendingVaultInstall={lock:header.lock,raw:unlocked.raw};
   return new Blob([plain],{type:'application/json'});
 }
-async function saveBackupBlob(raw,plainName){
-  if(!(lockEnabled()&&vaultKey)){download(raw,plainName);return}
-  const cipher=await encryptVaultBytes(new Uint8Array(await raw.arrayBuffer()),'backup');
-  const header={format:'offline-library-vault-v1',appVersion:APP_VERSION,createdAt:new Date().toISOString(),lock:lockMeta()};
-  const hb=new TextEncoder().encode(JSON.stringify(header));
-  const len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,hb.length);
-  download(new Blob([VAULT_BACKUP_MAGIC,len,hb,cipher],{type:'application/octet-stream'}),plainName.replace(/\.json$/,'')+'.olvault');
-}
-async function backupNotes(){
-  try{
-    const [notes,tags,highlights]=await Promise.all([getAllUser('notes'),getAllUser('tags'),getAllUser('highlights')]);
-    const data={format:'offline-library-notes-v1',appVersion:APP_VERSION,createdAt:new Date().toISOString(),notes:notes||[],tags:tags||[],highlights:highlights||[]};
-    await saveBackupBlob(new Blob([JSON.stringify(data)],{type:'application/json'}),'offline-library-notes-v1.json');
-    logDiag('info','导出笔记备份',{notes:(notes||[]).length,tags:(tags||[]).length,highlights:(highlights||[]).length});
-    reopenMenuAfterDialog();
-  }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出笔记备份失败',{message:err.message||String(err)})}
-}
 const RESTORE_DERIVED_SYSTEM_IDS=new Set(['canonicalAnchorsV1','migratedV3','migratedStableIds','categoryIdsV1','lockMeta','lockedNamesSealedV1','vaultMigrationFlag']);
 function snapshotLocalStorage(){
   const out={};
@@ -101,51 +84,154 @@ function applyRestoredSettings(){
     applyI18n();
   }catch(e){logDiag('warn','恢复界面设置失败',{message:e&&e.message||String(e)})}
 }
-async function backupLibrary(){
+function backupDateName(){
+  const d=new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function backupPackageName(opts,encrypted){
+  const ext=encrypted?'olvault':'olbak';
+  if(opts.books===false)return `offline-library-notes-${backupDateName()}.${ext}`;
+  return `offline-library-backup-${backupDateName()}.${ext}`;
+}
+async function collectUserDataBundle(){
+  const [notes,tags,highlights,bookmarks,history,categories,system,localStorageData]=await Promise.all([
+    getAllUser('notes'),getAllUser('tags'),getAllUser('highlights'),getAllUser('bookmarks'),
+    getAllUser('history'),getAllUser('categories'),snapshotSystemStore(),snapshotLocalStorage()
+  ]);
+  return {
+    format:'offline-library-userdata-v1',appVersion:APP_VERSION,createdAt:new Date().toISOString(),
+    notes:notes||[],tags:tags||[],highlights:highlights||[],bookmarks:bookmarks||[],
+    history:history||[],categories:categories||[],system:system||[],localStorage:localStorageData||{}
+  };
+}
+async function backupEstimate(opts){
+  const metas=opts.books===false?[]:await allBooks();
+  const sourceBytes=opts.books!==false&&opts.sources!==false?await bookSourceTotalBytes():0;
+  const bookBytes=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0);
+  return {metas,sourceBytes,bookBytes,est:bookBytes+sourceBytes,count:metas.length};
+}
+async function exportBackup(opts={}){
+  const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||'')};
+  const endPerf=perfStart('导出备份',{personal:options.personal?1:0,books:options.books?1:0,sources:options.sources?1:0});
   try{
-    const metas=await allBooks();
-    const sourceBytes=await bookSourceTotalBytes();
-    const est=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0)+sourceBytes;
-    const sourceMb=Math.round(sourceBytes/1048576);
-    if(est>150*1048576&&!(await askConfirm(t('备份整个图书馆'),`此设备上的资料约 ${Math.round(est/1048576)} MB${sourceMb?`（其中原始包约 ${sourceMb} MB）`:''}，导出完整备份可能较慢或失败。`,'继续'))){reopenMenuAfterDialog();return}
-    let done=0,lastPaint=0,bookCount=0,sourceCount=0;
-    const paint=(label,force)=>{
+    if(lockEnabled()&&!vaultKey)throw new Error(t('应用锁已锁定，请先解锁再备份。'));
+    const {metas,sourceBytes,est,count}=await backupEstimate(options);
+    let done=0,lastPaint=0,bookCount=0,sourceCount=0,parsedCount=0;
+    let currentIndex=0,currentTitle='',currentStep='正在准备备份…';
+    const paint=(step,force)=>{
+      if(step)currentStep=step;
       const now=Date.now();
       if(!force&&now-lastPaint<250)return;
       lastPaint=now;
-      const pct=est>0?Math.min(100,Math.round(done/est*100)):0;
-      say('正在备份图书馆',`${label}\n\n计划：${metas.length} 份出版物${sourceCount?`（含 ${sourceCount} 个原始包）`:''}，约 ${fmtMb(est)}\n已打包：${fmtMb(done)} / ${fmtMb(est)}（${pct}%）\n以上体积为估算值，实际文件会因 Base64 编码而更大。`);
+      const target=est>0?Math.min(est,done):done;
+      const pct=est>0?Math.min(100,Math.round(target/est*100)):0;
+      const head=currentIndex>0
+        ?`${t('第')} ${currentIndex} / ${metas.length} ${t('份资料')}\n${currentTitle?`《${currentTitle}》\n`:''}`
+        :`${currentTitle||t('正在准备…')}\n`;
+      const plan=options.books?`${t('共')} ${metas.length} ${t('份资料')}${sourceCount?` · ${t('已打包原始包')} ${sourceCount} ${t('个')}`:''}`:`${t('仅个人数据')}`;
+      say(t('正在备份'),`${head}\n${t(currentStep)}\n\n${plan}\n${t('已写入')}：${fmtMb(done)}${est>0?` / ${fmtMb(est)}（${pct}%）`:''}\n${t('备份会边写边压缩，实际文件通常更小。')}`,true);
     };
-    paint('正在读取笔记、标签和划线…',true);
-    await tick();
-    const [notes,tags,highlights,marks,history,categories,system,localStorageData]=await Promise.all([getAllUser('notes'),getAllUser('tags'),getAllUser('highlights'),getAllUser('bookmarks'),getAllUser('history'),getAllUser('categories'),snapshotSystemStore(),snapshotLocalStorage()]);
-    const sink=createJsonSink(),state={lastYield:Date.now()};
-    sink.write('{"format":"offline-library-library-v2","appVersion":'+JSON.stringify(APP_VERSION)+',"createdAt":'+JSON.stringify(new Date().toISOString())+',"books":[');
-    for(let i=0;i<metas.length;i++){
-      const m=metas[i];
-      paint(`正在读取：${m.title||m.id}（${i+1}/${metas.length}）`,true);
-      const full=await loadBook(m.id,{assets:true,skipExtractAssets:true});
-      if(!full)continue;
-      try{const src=await getBookSource(m.id);if(src){full.__source=src;sourceCount++}}catch(e){}
-      const label=`正在打包：${full.title||m.id}（${i+1}/${metas.length}）${full.__source?'，含原始包':''}`;
-      paint(label,true);
-      if(bookCount)sink.write(',');
-      await writePackedValue(full,sink,b=>{done+=b;paint(label)},state);
-      bookCount++;
-      await tick();
+    paint('正在准备备份…',true);await tick();
+    const writer=await createBackupPackageWriter({
+      password:options.password,
+      counts:{books:options.books?count:0,personal:options.personal?1:0},
+      onProgress:bytes=>{done=bytes;paint(currentStep)}
+    });
+    const state={lastYield:Date.now()};
+    if(options.books){
+      for(let i=0;i<metas.length;i++){
+        const m=metas[i];
+        const title=m.displayTitle||m.title||m.id;
+        currentIndex=i+1;currentTitle=title;currentStep='正在读取原始包…';paint(currentStep,true);
+        let src=null;
+        if(options.sources&&m.hasSource){
+          try{src=await getBookSource(m.id)}catch(e){logDiag('warn','备份时读取原始包失败，改用解析内容',{id:m.id,message:e&&e.message||String(e)})}
+        }
+        const raw=src&&(src.jwpub instanceof Blob?src.jwpub:(src.file instanceof Blob?src.file:null));
+        if(raw){
+          currentStep='正在打包原始包…';paint(currentStep,true);
+          // Metadata first: it is small and lets restore rebuild navigation
+          // without running the full importer over the package.
+          let light=null;
+          try{light=await loadBookMetadataForSource(m.id)}catch(e){logDiag('warn','备份时读取书目元数据失败',{id:m.id,message:e&&e.message||String(e)})}
+          if(light){
+            await writer.beginEntry(4,{kind:'bookMeta',bookId:String(m.id),title},'gzip');
+            await writePackedValue(light,writer,()=>{},state);
+            await writer.endEntry();
+          }
+          await writer.beginEntry(3,{
+            kind:'book',mode:'source',bookId:String(m.id),title,
+            sourceName:src.name||m.sourceName||m.originalFilename||`${m.id}.jwpub`,
+            sourceSize:Number(src.size||raw.size||m.sourceSize||0),
+            meta:backupPkgPickMeta(m),hasMeta:!!light
+          },'store');
+          await writer.writeStoredBlob(raw);
+          await writer.endEntry();
+          sourceCount++;bookCount++;
+        }else{
+          currentStep='正在读取正文和图片…';paint(currentStep,true);
+          const full=await loadBook(m.id,{assets:true,skipExtractAssets:true});
+          if(!full){logDiag('warn','备份跳过无法读取的出版物',{id:m.id});continue}
+          currentStep='正在打包正文和图片…';paint(currentStep,true);
+          await writer.beginEntry(2,{
+            kind:'book',mode:'parsed',bookId:String(m.id),title,
+            docCount:(full.docs||[]).length,assetCount:(full.assets||[]).length,
+            meta:backupPkgPickMeta(m)
+          },'gzip');
+          await writePackedValue(full,writer,()=>{},state);
+          await writer.endEntry();
+          parsedCount++;bookCount++;
+        }
+        await tick();
+      }
     }
-    const tail=[['notes',notes],['tags',tags],['highlights',highlights],['bookmarks',marks],['history',history],['categories',categories],['system',system],['localStorage',localStorageData]];
-    sink.write(']');
-    for(const [name,value] of tail){
-      sink.write(','+JSON.stringify(name)+':');
-      await writePackedValue(value||[],sink,()=>{},state);
+    if(options.personal){
+      currentIndex=0;currentTitle='个人数据';currentStep='正在读取笔记、标签和划线…';paint(currentStep,true);
+      const data=await collectUserDataBundle();
+      currentStep='正在打包个人数据…';paint(currentStep,true);
+      await writer.beginEntry(1,{
+        kind:'userdata',
+        counts:{
+          notes:(data.notes||[]).length,tags:(data.tags||[]).length,highlights:(data.highlights||[]).length,
+          bookmarks:(data.bookmarks||[]).length,history:(data.history||[]).length,categories:(data.categories||[]).length
+        }
+      },'gzip');
+      await writePackedValue(data,writer,()=>{},state);
+      await writer.endEntry();
     }
-    sink.write('}');
-    paint(`正在生成备份文件（${metas.length} 份出版物、${sourceCount} 个原始包、${(notes||[]).length} 条笔记）…`,true);
-    await tick();
-    await saveBackupBlob(new Blob(sink.parts(),{type:'application/json'}),'offline-library-library-v2.json');
+    currentStep='正在写入备份索引…';paint(currentStep,true);
+    const out=await writer.finish();
     try{$('modal').style.display='none'}catch(e){}
-    logDiag('info','导出图书馆备份',{format:'offline-library-library-v2',books:bookCount,sources:sourceCount,notes:(notes||[]).length,tags:(tags||[]).length,highlights:(highlights||[]).length,estimatedBytes:est});
-    reopenMenuAfterDialog();
-  }catch(err){modalReturnToMenu=true;say('备份失败',err.message||String(err));logDiag('error','导出图书馆备份失败',{message:err.message||String(err)})}
+    const name=backupPackageName(options,writer.encrypted);
+    logDiag('info','导出备份',{
+      format:BACKUP_PKG_FORMAT,encrypted:writer.encrypted,books:bookCount,sources:sourceCount,parsed:parsedCount,
+      notes:options.personal?1:0,bytes:out.size
+    });
+    endPerf({books:bookCount,sources:sourceCount,bytes:out.size});
+    await deliverBackupOutput(out.blob,name,{
+      books:bookCount,sources:sourceCount,parsed:parsedCount,
+      personal:options.personal,encrypted:writer.encrypted
+    });
+  }catch(err){
+    modalReturnToMenu=true;
+    say(t('备份失败'),err&&err.message||String(err));
+    logDiag('error','导出备份失败',{message:err&&err.message||String(err)});
+    endPerf({ok:0});
+  }
+}
+async function deliverBackupOutput(blob,name,info){
+  const file=typeof File==='function'?new File([blob],name,{type:'application/octet-stream'}):blob;
+  await showBackupSavePanel(file,name,info);
+}
+// Kept as thin wrappers for old callers/tests. The unified panel calls
+// exportBackup() directly with its own password.
+async function backupLibrary(){
+  const password=prompt(t('为此备份设置密码（留空则不加密）'));
+  if(password===null){reopenMenuAfterDialog();return}
+  await exportBackup({personal:true,books:true,sources:true,password});
+}
+async function backupNotes(){
+  const password=prompt(t('为此备份设置密码（留空则不加密）'));
+  if(password===null){reopenMenuAfterDialog();return}
+  await exportBackup({personal:true,books:false,sources:false,password});
 }

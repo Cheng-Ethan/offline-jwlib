@@ -45,6 +45,19 @@ async function getBookSource(id){
     delete out.jwpubEnc;
     return out;
   }
+  if(rec.jwpubEncChunks){
+    if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
+    const parts=[];
+    for(let i=0;i<rec.jwpubEncChunks.length;i++){
+      const c=rec.jwpubEncChunks[i];
+      const data=c instanceof Blob?new Uint8Array(await c.arrayBuffer()):new Uint8Array(c);
+      const plain=await decryptBytesWithKey(data,vaultKey,'source:'+id+':'+i);
+      parts.push(new Blob([plain]));
+    }
+    const out={...rec,name,jwpub:new Blob(parts,{type:'application/octet-stream'}),importedAt:rec.importedAt||Date.now()};
+    delete out.jwpubEncChunks;
+    return out;
+  }
   return name===rec.name?rec:{...rec,name};
 }
 
@@ -62,8 +75,14 @@ async function saveBookSource(id,source){
   if(jwpub){
     const base={id,name,size:Number(source.size||0)||jwpub.size,importedAt:source.importedAt||Date.now()};
     if(vaultKey){
-      const bytes=new Uint8Array(await jwpub.arrayBuffer());
-      rec={...base,name:await sealVaultString(name,'source:'+id),jwpubEnc:await encryptVaultBytes(bytes,'source:'+id)};
+      // Encrypt the package in 1 MB pieces so the page never holds a whole
+      // 100-300 MB package as an ArrayBuffer plus its ciphertext at once.
+      const chunks=[];
+      for(let off=0;off<jwpub.size;off+=1024*1024){
+        const part=new Uint8Array(await jwpub.slice(off,Math.min(off+1024*1024,jwpub.size)).arrayBuffer());
+        chunks.push(new Blob([await encryptBytesWithKey(part,vaultKey,'source:'+id+':'+chunks.length)]));
+      }
+      rec={...base,name:await sealVaultString(name,'source:'+id),jwpubEncChunks:chunks};
     }else{
       rec={...base,jwpub};
     }
@@ -123,7 +142,7 @@ function sourceStateOf(meta){
 }
 
 function sourceStateOfRecord(rec){
-  return rec?(rec.jwpubEnc?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none'))):'none';
+  return rec?((rec.jwpubEnc||rec.jwpubEncChunks)?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none'))):'none';
 }
 
 async function persistSourceState(id,state){

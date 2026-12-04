@@ -44,8 +44,7 @@
     <div class="sub" id="librarySubtitle">今日经文、收藏和最近导入。</div>
     <div id="sectionDashboard" class="section-dashboard" aria-live="polite"></div>
     <div class="content-lang-bar" id="contentLangBar"></div>
-    <input id="fileInput" type="file" accept=".jwpub,.pub,application/octet-stream" multiple hidden>
-    <input id="backupInput" type="file" accept=".json,.olvault,application/json,application/octet-stream" hidden>
+    <input id="backupInput" type="file" hidden>
     <input id="languagePackInput" type="file" accept=".json,application/json" hidden>
     <div class="crumbs" id="breadcrumbs" style="display:none"></div>
     <div class="library-heading"><h2 id="listHeading" data-i18n="按类型浏览">按类型浏览</h2><span class="sub" id="count"></span><button class="section-help-btn" id="librarySearchBtn" data-i18n-title="搜索" title="搜索" aria-label="搜索" data-i18n-aria-label="搜索" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></svg></button></div>
@@ -78,14 +77,19 @@
   </div>
   <div class="reader-tools-menu" id="readerToolsMenu" role="menu" aria-label="阅读设置" data-i18n-aria-label="阅读设置">
     <button type="button" class="reader-tool" id="readerSearchBtn" role="menuitem"><span data-i18n="搜索">搜索</span></button>
-    <button type="button" class="reader-tool" id="prevBtn" role="menuitem"><span id="prevBtnLabel" data-i18n="上一章">上一章</span></button>
-    <button type="button" class="reader-tool" id="nextBtn" role="menuitem"><span id="nextBtnLabel" data-i18n="下一章">下一章</span></button>
+    <div class="reader-tool-row">
+      <button type="button" class="reader-tool reader-tool-half" id="prevBtn" role="menuitem"><span id="prevBtnLabel" data-i18n="上一章">上一章</span></button>
+      <button type="button" class="reader-tool reader-tool-half" id="nextBtn" role="menuitem"><span id="nextBtnLabel" data-i18n="下一章">下一章</span></button>
+    </div>
     <button type="button" class="reader-tool" id="bookmarkBtn" role="menuitem" aria-pressed="false"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.8 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.9l5.8-.8z"/></svg></span><span data-i18n="书签">书签</span></button>
     <button type="button" class="reader-tool" id="noteBtn" role="menuitem"><span class="btn-icon"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5h13v10.2l-4.8 4.8H5.5z"/><path d="M18.5 14.7h-4.8v4.8"/><path d="M12 8.4v4.8M9.6 10.8h4.8"/></svg></span><span data-i18n="笔记">笔记</span></button>
     <button type="button" class="reader-tool" id="readerLangBtn" role="menuitem" style="display:none"><span data-i18n="语言版本">语言版本</span></button>
     <button type="button" class="reader-tool" id="pronunciationBtn" role="menuitem" data-pinyin-toggle aria-pressed="false"><span data-i18n="拼音">拼音</span></button>
-    <button type="button" class="reader-tool" id="fontDown" role="menuitem"><span data-i18n="缩小字号">缩小字号</span></button>
-    <button type="button" class="reader-tool" id="fontUp" role="menuitem"><span data-i18n="放大字号">放大字号</span></button>
+    <div class="reader-font-row">
+      <button type="button" class="reader-tool reader-font-btn" id="fontDown" role="menuitem" aria-label="缩小字号" data-i18n-aria-label="缩小字号" title="缩小字号" data-i18n-title="缩小字号"><span>A−</span></button>
+      <span class="reader-font-value" id="fontSizeValue" aria-live="polite">19</span>
+      <button type="button" class="reader-tool reader-font-btn" id="fontUp" role="menuitem" aria-label="放大字号" data-i18n-aria-label="放大字号" title="放大字号" data-i18n-title="放大字号"><span>A+</span></button>
+    </div>
     <div class="reader-tool-sep" role="separator"></div>
     <button type="button" class="reader-tool" id="readerReimportBtn" role="menuitem"><span data-i18n="重新导入">重新导入</span></button>
     <button type="button" class="reader-tool" id="readerShareBtn" role="menuitem"><span data-i18n="分享">分享</span></button>
@@ -203,6 +207,7 @@
 <div class="modal" id="diagModal" role="dialog" aria-modal="true" aria-labelledby="diagTitle"><div class="modalbox diag-modalbox"><button class="iconbtn modal-close" id="diagClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="diagTitle" data-i18n="系统诊断">系统诊断</h2><div id="diagBody"></div><div class="modal-actions"><button class="btn" id="diagOk" data-i18n="关闭">关闭</button></div></div></div>
 <div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="modalbox help-modalbox"><button class="iconbtn modal-close" id="helpClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="helpTitle" data-i18n="使用说明">使用说明</h2><div id="helpBody" class="help-body"></div><div class="modal-actions"><button class="btn" id="helpOk" data-i18n="知道了">知道了</button></div></div></div>
 <div class="modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><div class="modalbox settings-modalbox"><button class="iconbtn modal-close" id="settingsClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="settingsTitle" data-i18n="阅读与存储设置">阅读与存储设置</h2><div id="settingsBody"></div><div class="modal-actions"><button class="btn" id="settingsOk" data-i18n="关闭">关闭</button></div></div></div>
+<div class="modal" id="backupModal" role="dialog" aria-modal="true" aria-labelledby="backupTitle"><div class="modalbox backup-modalbox"><button class="iconbtn modal-close" id="backupClose" aria-label="关闭" data-i18n-aria-label="关闭"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="backupTitle" data-i18n="备份与恢复">备份与恢复</h2><div id="backupBody"></div></div></div>
 
 <section class="lock-screen" id="lockScreen" hidden>
   <div class="lock-box">

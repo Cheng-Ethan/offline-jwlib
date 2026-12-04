@@ -9,14 +9,17 @@
 | `offline-library-library-v2` | export + restore | Current full backup, each book may carry its original package |
 | `offline-library-library-v1` | restore only | Legacy full backup without original packages |
 | `offline-library-notes-v1` | export + restore | Current notes backup |
-| `offline-library-vault-v1` | export + restore | Encrypted `.olvault` envelope when app lock is enabled |
+| `offline-library-vault-v1` | restore only | Legacy `.olvault`: one whole-file AES-GCM blob |
+| `offline-library-stream-v3` | export + restore | Current streamed package: per-entry gzip + chunked AES-GCM + encrypted index |
 | `offline-library-backup-v1` | restore only | Legacy full backup |
 | `offline-library-backup-v2` | restore only | Legacy full backup with binary packing |
 | `offline-library-backup-v3` | restore only | Legacy full backup |
 
-Exports are `application/json`. The full backup filename is fixed to `offline-library-library-v2.json`; the notes backup uses `offline-library-notes-v1.json`.
+Current full and notes backups use the `offline-library-stream-v3` streamed package with an `.olvault` (encrypted) or `.olbak` (unencrypted) extension. Legacy `offline-library-library-v2` / `offline-library-notes-v1` files remain readable as older backups.
 
-## 2. Notes backup
+## 2. Legacy notes backup (read only)
+
+> Current exports no longer write this format; it is kept for reading old files. See 3.3 for current exports.
 
 ```json
 {
@@ -31,7 +34,9 @@ Exports are `application/json`. The full backup filename is fixed to `offline-li
 
 Restore accepts only this format, writes back to `notes` / `tags` / `highlights`, then refreshes canonical anchors.
 
-## 3. Full backup
+## 3. Legacy full backup (read only)
+
+> Current exports no longer write this format; it is kept for reading old files. See 3.3 for current exports.
 
 Top-level structure (streamed by `backupLibrary()`):
 
@@ -86,9 +91,30 @@ When the app lock is enabled, full and notes backups are written as `.olvault` f
 "OLVAULT1\n" + 4-byte header length + JSON header + AES-GCM ciphertext
 ```
 
-The header holds `format: "offline-library-vault-v1"`, `appVersion`, `createdAt` and `lock` (the same salt / iterations / wrapped DEK / recovery data as `offlineLibraryLock`). The ciphertext uses the current data key. Restore asks for the password or recovery code; a new device installs the same lock after a successful restore. The whole file is encrypted, so large backups need more memory on low-memory devices.
+The header holds `format: "offline-library-vault-v1"`, `appVersion`, `createdAt` and `lock` (the same salt / iterations / wrapped DEK / recovery data as `offlineLibraryLock`). The ciphertext uses the current data key. Restore asks for the password or recovery code; a new device installs the same lock after a successful restore. **This is the legacy format**: one whole-file AES-GCM operation, which needs more memory for large backups. The new version keeps read support only.
+
+### 3.3 Streamed package v3
+
+Current backups use a custom package beginning with `OLBAK3\n`, deliberately not a password-protected ZIP:
+
+```text
+"OLBAK3\n" + 4-byte header length + JSON header
++ entry 1 (6-byte header + framed chunks + zero-length terminator)
++ entry 2 ...
++ encrypted/compressed index + 4-byte index length
+```
+
+- Each entry is gzip-compressed separately; raw JWPUB entries use `store` and are no longer Base64-encoded.
+- Source-backed books also get a `bookMeta` entry (book, table of contents and document-title metadata). Restore no longer re-parses the whole package; bodies are read on demand.
+- When encrypted, each entry is split into AES-GCM chunks of about 1 MB (compressed output chunks can be smaller) with a random IV and AAD bound to `fileId + entry ID + chunk index`.
+- The index records entry type, title/counts, offset, chunk count, compression and sizes. The index itself is gzip-compressed and encrypted, so entry names never appear in plaintext.
+- The backup password is derived with PBKDF2 (310000 iterations) and is independent of the app-lock password; only the salt/iterations go in the header.
+- Writing and restoring keep only one chunk of the current entry in memory, so peak memory is independent of library size.
+- Encrypted packages use `.olvault`; unencrypted packages use `.olbak`.
 
 ## 4. Restore flow
+
+v3 package: read the header and the index at the end → decrypt/decompress entry by entry → for source-backed books restore the package plus book/document metadata and read bodies on demand (fall back to re-parsing only when metadata is missing); for parsed books call `persistBook()` → restore personal data and remap IDs → refresh canonical anchors. Legacy JSON still follows the streamed flow below.
 
 ```text
 pick file

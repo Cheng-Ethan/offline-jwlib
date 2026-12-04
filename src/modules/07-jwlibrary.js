@@ -32,8 +32,8 @@ function jwlPickedFile(accept){
     document.body.appendChild(input);input.click();
   });
 }
-async function jwlImportFlow(){
-  const file=await jwlPickedFile();
+async function jwlImportFlow(picked){
+  const file=picked||await jwlPickedFile();
   if(!file){reopenMenuAfterDialog();return}
   try{
     say(t('导入官方笔记'),t('正在读取备份…'),true);

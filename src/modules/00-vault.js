@@ -128,9 +128,9 @@ async function setVaultTimeout(minutes){
   meta.timeout=Math.max(1,Number(minutes)||5);await persistLockMeta(meta);
 }
 
-async function encryptBytesWithKey(bytes,key,aad){const iv=randomBytes(12);const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad?new TextEncoder().encode(aad):undefined},key,bytes);const out=new Uint8Array(12+cipher.byteLength);out.set(iv);out.set(new Uint8Array(cipher),12);return out}
+async function encryptBytesWithKey(bytes,key,aad){const iv=randomBytes(12);const ad=aad?(aad instanceof Uint8Array?aad:new TextEncoder().encode(aad)):undefined;const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:ad},key,bytes);const out=new Uint8Array(12+cipher.byteLength);out.set(iv);out.set(new Uint8Array(cipher),12);return out}
 
-async function decryptBytesWithKey(data,key,aad){if(data.length<13)throw new Error('密文无效');const iv=data.subarray(0,12),cipher=data.subarray(12);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:aad?new TextEncoder().encode(aad):undefined},key,cipher))}
+async function decryptBytesWithKey(data,key,aad){if(data.length<13)throw new Error('密文无效');const iv=data.subarray(0,12),cipher=data.subarray(12);const ad=aad?(aad instanceof Uint8Array?aad:new TextEncoder().encode(aad)):undefined;return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:ad},key,cipher))}
 
 async function encryptVaultBytes(bytes,aad){if(!vaultKey)throw new Error('应用锁未解锁。');return encryptBytesWithKey(bytes,vaultKey,aad)}
 
@@ -160,7 +160,7 @@ async function encryptExistingSources(onProgress){
   for(let i=0;i<ids.length;i++){
     const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(ids[i]));
     if(!rec)continue;
-    if(rec.jwpubEnc){await persistSourceState(rec.id,'encrypted');continue}
+    if(rec.jwpubEnc||rec.jwpubEncChunks){await persistSourceState(rec.id,'encrypted');continue}
     if(!rec.jwpub){await persistSourceState(rec.id,'legacy');skipped.push({id:rec.id,name:rec.name||rec.id});continue}
     await saveBookSource(rec.id,{...rec,jwpub:rec.jwpub});
     n++;
@@ -255,7 +255,7 @@ async function sourceRecordsMap(){
       req.onsuccess=e=>{
         const c=e.target.result;if(!c){res();return}
         const r=c.value||{};
-        map.set(String(r.id),{id:r.id,size:Number(r.size||0),jwpubEnc:!!r.jwpubEnc,jwpub:!!r.jwpub,innerZip:!!r.innerZip,db:!!r.db});
+        map.set(String(r.id),{id:r.id,size:Number(r.size||0),jwpubEnc:!!r.jwpubEnc,jwpubEncChunks:!!r.jwpubEncChunks,jwpub:!!r.jwpub,innerZip:!!r.innerZip,db:!!r.db});
         c.continue();
       };
       req.onerror=()=>rej(req.error);

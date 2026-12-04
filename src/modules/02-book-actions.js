@@ -34,26 +34,20 @@ function openShareMenu(book,anchor){
   add(t('返回'),()=>openBookActions(book,anchor),'left');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
 }
-function supplementBookSource(book){
-  const input=document.createElement('input');
-  input.type='file';input.accept='.jwpub,.pub,application/zip';input.style.display='none';
-  document.body.appendChild(input);
-  input.onchange=async()=>{
-    const f=input.files&&input.files[0];if(!f){input.remove();return}
-    try{
-      say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
-      let info=await readJwpubManifestIdentity(f);
-      if(!info)info=await readJwpubIdentity(f);
-      if(!samePublicationIdentity(book,info))throw new Error(t('这不是同一本出版物，无法补充原始包。'));
-      await saveBookSource(book.id,{file:f,name:f.name,size:f.size});
-      const meta=await getBookMeta(book.id);
-      if(meta){meta.derived=false;await saveBookMeta(meta)}
-      say(t('补充原始包'),t('已补充原始包，现在可以导出分享。'));
-      try{renderSection()}catch(e){}
-    }catch(err){say(t('补充原始包失败'),err.message||String(err))}
-    finally{input.remove()}
-  };
-  input.click();
+async function supplementBookSource(book){
+  const files=await pickLocalFiles({multiple:false,kind:'pub'});
+  const f=files[0];if(!f)return;
+  try{
+    say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
+    let info=await readJwpubManifestIdentity(f);
+    if(!info)info=await readJwpubIdentity(f);
+    if(!samePublicationIdentity(book,info))throw new Error(t('这不是同一本出版物，无法补充原始包。'));
+    await saveBookSource(book.id,{file:f,name:f.name,size:f.size});
+    const meta=await getBookMeta(book.id);
+    if(meta){meta.derived=false;await saveBookMeta(meta)}
+    say(t('补充原始包'),t('已补充原始包，现在可以导出分享。'));
+    try{renderSection()}catch(e){}
+  }catch(err){say(t('补充原始包失败'),err.message||String(err))}
 }
 async function removeBookSource(book){
   if(lockEnabled()){say(t('删除原始包（释放空间）'),t('应用锁启用期间不能删除原始包；原始包是加密的数据来源。'));return}
@@ -89,46 +83,40 @@ function samePublicationIdentity(book,info){
   const symbols=[book.symbol,book.uniqueSymbol,book.uniqueEnglishSymbol,book.englishSymbol].filter(Boolean).map(String);
   return symbols.includes(String(info.symbol||''))||symbols.includes(String(info.uniqueEnglishSymbol||''));
 }
-function updatePublication(book){
-  const input=document.createElement('input');
-  input.type='file';input.accept='.jwpub,.pub,application/zip';input.style.display='none';
-  document.body.appendChild(input);
-  input.onchange=async()=>{
-    const f=input.files&&input.files[0];if(!f){input.remove();return}
-    try{
-      say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
-      let info=await readJwpubManifestIdentity(f);
-      if(!info)info=await readJwpubIdentity(f);
-      const targetTitle=String(book.displayTitle||book.title||'');
-      const fileTitle=String(info.displayTitle||info.title||info.fileName||'');
-      const currentFile=String(book.originalFilename||book.sourceName||book.manifestName||'');
-      const selectedFile=String(info.fileName||f.name||'');
-      if(!samePublicationIdentity(book,info)){
-        try{$('modal').style.display='none'}catch(e){}
-        say(t('文件不匹配'),`${t('当前资料')}：${targetTitle}\n${t('当前文件')}：${currentFile||'—'}\n\n${t('所选资料')}：${fileTitle}\n${t('所选文件')}：${selectedFile||'—'}\n\n${t('请选择同一出版物的 JWPUB 文件。')}`);
-        return;
-      }
+async function updatePublication(book){
+  const files=await pickLocalFiles({multiple:false,kind:'pub'});
+  const f=files[0];if(!f)return;
+  try{
+    say(t('正在检查文件'),t('正在读取出版物信息…'),true);await tick();
+    let info=await readJwpubManifestIdentity(f);
+    if(!info)info=await readJwpubIdentity(f);
+    const targetTitle=String(book.displayTitle||book.title||'');
+    const fileTitle=String(info.displayTitle||info.title||info.fileName||'');
+    const currentFile=String(book.originalFilename||book.sourceName||book.manifestName||'');
+    const selectedFile=String(info.fileName||f.name||'');
+    if(!samePublicationIdentity(book,info)){
       try{$('modal').style.display='none'}catch(e){}
-      const nameNote=fileTitle&&fileTitle!==targetTitle?`${t('所选文件名称为')}《${fileTitle}》，${t('与当前资料')}《${targetTitle}》${t('名称不同，但出版物 ID 一致。')}\n\n`:'';
-      const fileNote=`${t('当前文件')}：${currentFile||'—'}\n${t('所选文件')}：${selectedFile||'—'}\n\n`;
-      if(!(await askConfirm(t('重新导入'),`${nameNote}${fileNote}${t('将用所选文件重新导入')}《${targetTitle}》。${t('笔记、标签、划线、书签和阅读历史会保留。')}`,t('重新导入'))))return;
-      await importFiles([f],{overwriteNames:new Set([f.name])});
-      invalidateLockPlainCache();updateLockIndicators(true);
-      if($('reader').style.display==='block'&&currentBook&&String(currentBook.id)===String(book.id)){
-        const oldDocId=currentBook.docs&&currentBook.docs[currentIndex]&&currentBook.docs[currentIndex].id;
-        const fresh=await loadBook(book.id);
-        if(fresh){
-          currentBook=fresh;
-          const ix=fresh.docs?fresh.docs.findIndex(d=>String(d.id)===String(oldDocId)):-1;
-          currentIndex=ix>=0?ix:0;
-          await showDoc();
-          buildToc();
-        }
+      say(t('文件不匹配'),`${t('当前资料')}：${targetTitle}\n${t('当前文件')}：${currentFile||'—'}\n\n${t('所选资料')}：${fileTitle}\n${t('所选文件')}：${selectedFile||'—'}\n\n${t('请选择同一出版物的 JWPUB 文件。')}`);
+      return;
+    }
+    try{$('modal').style.display='none'}catch(e){}
+    const nameNote=fileTitle&&fileTitle!==targetTitle?`${t('所选文件名称为')}《${fileTitle}》，${t('与当前资料')}《${targetTitle}》${t('名称不同，但出版物 ID 一致。')}\n\n`:'';
+    const fileNote=`${t('当前文件')}：${currentFile||'—'}\n${t('所选文件')}：${selectedFile||'—'}\n\n`;
+    if(!(await askConfirm(t('重新导入'),`${nameNote}${fileNote}${t('将用所选文件重新导入')}《${targetTitle}》。${t('笔记、标签、划线、书签和阅读历史会保留。')}`,t('重新导入'))))return;
+    await importFiles([f],{overwriteNames:new Set([f.name])});
+    invalidateLockPlainCache();updateLockIndicators(true);
+    if($('reader').style.display==='block'&&currentBook&&String(currentBook.id)===String(book.id)){
+      const oldDocId=currentBook.docs&&currentBook.docs[currentIndex]&&currentBook.docs[currentIndex].id;
+      const fresh=await loadBook(book.id);
+      if(fresh){
+        currentBook=fresh;
+        const ix=fresh.docs?fresh.docs.findIndex(d=>String(d.id)===String(oldDocId)):-1;
+        currentIndex=ix>=0?ix:0;
+        await showDoc();
+        buildToc();
       }
-    }catch(err){try{$('modal').style.display='none'}catch(e){};say(t('重新导入失败'),err.message||String(err))}
-    finally{input.remove()}
-  };
-  input.click();
+    }
+  }catch(err){try{$('modal').style.display='none'}catch(e){};say(t('重新导入失败'),err.message||String(err))}
 }
 function promptReimportForShare(book){
   // Reuse the identity-checked re-import flow so an unrelated file cannot be
