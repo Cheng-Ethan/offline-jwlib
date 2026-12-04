@@ -39,6 +39,7 @@ async function bootApp(){
     else if(sectionViews.home)await activateTab('home',false,{});
     step();
     appBooted=true;
+    try{scheduleBibleCache(1200)}catch(e){}
     try{sessionStorage.removeItem('offlineLibraryDbRecoveryAt');sessionStorage.removeItem('offlineLibraryDbRecoveryCount')}catch(e){}
     updateLockIndicators(true);
     // Never block the first screen with the app-lock setup. A new project or a
@@ -71,6 +72,7 @@ document.addEventListener('visibilitychange',()=>{
     if(!importBusy&&Date.now()-lockHiddenAt>=mins*60000)lockNow();
     if(!importBusy)lockHiddenAt=0;
   }
+  try{scheduleBibleCache(1200)}catch(e){}
 });
 (async()=>{
   applyI18n();bindLockUI();

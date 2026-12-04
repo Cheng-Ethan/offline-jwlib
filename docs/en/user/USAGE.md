@@ -9,6 +9,7 @@
 3. Select one or more `.jwpub` / `.pub` files. Batch import is supported.
 4. In the confirmation dialog you can tick files individually, use Select all, or Select all new; ticking an already imported file overwrites and re-parses it.
 5. Open material from the Bible / Publications / Daily Text / Meetings sections.
+6. The exclamation mark in the home header means Bible chapters are being cached in the background. Tap it for progress; it disappears when everything is cached. Closing the window does not stop caching; it resumes next time.
 
 After opening the selection dialog from **More → Import PUB**, cancelling or closing it returns to the More menu instead of dismissing the menu too.
 

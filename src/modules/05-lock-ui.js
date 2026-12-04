@@ -100,6 +100,7 @@ async function enterAppFromLockCore(){
   const btn=$('lockUnlock');if(btn)btn.disabled=false;
   if(!appBooted){await bootApp();return}
   try{await loadReaderCache();await renderBooks();updateLockIndicators(true)}catch(e){say(t('无法解锁'),e.message||String(e))}
+  try{scheduleBibleCache(800)}catch(e){}
 }
 function bindLockUI(){
   const unlock=$('lockUnlock'),recovery=$('lockUseRecovery'),reset=$('lockReset');
@@ -154,7 +155,10 @@ function bindLockUI(){
     await resetAllAppData();
   };
   for(const id of ['lockPassword','lockRecovery']){const el=$(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter')unlock.click()})}
-  const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=()=>showPlaintextBooksPanel();
+  const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=()=>{
+    if(typeof bibleCacheSummary!=='undefined'&&bibleCacheSummary.pending>0)showBibleCacheStatus();
+    else showPlaintextBooksPanel();
+  };
 }
 async function enableVault(password,timeout,onProgress){
   if(lockEnabled()&&!vaultKey)throw new Error(t('应用锁已启用，请先解锁'));
@@ -242,6 +246,22 @@ async function showPlaintextBooksPanel(){
 async function updateLockIndicators(force){
   try{
     const badge=$('lockWarnBtn'),countEl=$('lockWarnCount'),banner=$('lockBanner');
+    const cachePending=typeof bibleCacheSummary!=='undefined'&&Number(bibleCacheSummary.pending||0)>0;
+    if(cachePending){
+      if(badge){
+        badge.hidden=false;badge.dataset.cache='1';
+        badge.title=`正在缓存圣经章节：已缓存 ${bibleCacheSummary.cached} / ${bibleCacheSummary.total} 章`;
+        badge.setAttribute('aria-label',badge.title);
+      }
+      if(countEl)countEl.textContent=Number(bibleCacheSummary.pending)>99?'99+':String(bibleCacheSummary.pending);
+      if(banner)banner.hidden=true;
+      return;
+    }
+    if(badge)badge.dataset.cache='';
+    if(badge){
+      badge.title=t('未加密的出版物');
+      badge.setAttribute('aria-label',t('未加密的出版物'));
+    }
     if(lockEnabled()){
       const list=await getPlaintextBooks(force);
       if(badge)badge.hidden=!list.length;

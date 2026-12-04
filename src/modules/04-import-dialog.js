@@ -6,6 +6,7 @@ async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
+ try{if(typeof holdBibleCache==='function')holdBibleCache(10*60*1000)}catch(e){}
  const total=files.length;
  let currentFile=null,currentTitle='',currentStage='正在准备…';
  const paintImport=(stage,force)=>{
@@ -93,6 +94,7 @@ async function importFiles(files,opts={}){
    }
    endSave({ok:1});
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
+   try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(1000,true)}catch(e){}
    if(lockEnabled()&&!sourceSaved){
      // The app lock relies on the sealed original package. A new book without
      // it would only have plaintext/derived data, so cancel it cleanly.
@@ -133,6 +135,8 @@ async function importFiles(files,opts={}){
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
+ try{if(typeof holdBibleCache==='function')holdBibleCache(4000,true)}catch(e){}
+ try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(4500,true)}catch(e){}
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
  if(lockEnabled()&&vaultKey&&lockHiddenAt){

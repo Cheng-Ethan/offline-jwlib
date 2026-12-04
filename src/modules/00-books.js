@@ -69,8 +69,8 @@ async function decryptBookCipher(book,blob){
 async function getBookAsset(bookId,gen,name){
   try{return await reqP(tx('bookAssets').get(`${bookId}:${gen}:${String(name)}`))}catch(e){return null}
 }
-async function putBookAssetRaw(bookId,gen,name,blob){
-  const rec={key:`${bookId}:${gen}:${String(name)}`,bookId,gen,name:String(name),blob};
+async function putBookAssetRaw(bookId,gen,name,blob,extra){
+  const rec={key:`${bookId}:${gen}:${String(name)}`,bookId,gen,name:String(name),blob,...(extra||{})};
   await new Promise((res,rej)=>{
     const t=idb.transaction('bookAssets','readwrite');
     t.objectStore('bookAssets').put(rec);
@@ -132,6 +132,21 @@ function buildBookMeta(book,gen,docs,assets){
   const bibleIndex=book.bibleData?{bookNames:book.bibleData.bookNames||{},chapterKeys:Object.keys(book.bibleData.chapterIndex||book.bibleData.chapters||{})}:(rest.bibleIndex||null);
   return {...rest,bibleIndex,id:book.id,gen,docCount:docs?docs.length:Number(rest.docCount||0),assetCount:assets?assets.length:Number(rest.assetCount||0),estimatedSize,dailyDocs,extractLinks,commentaryIds,hasBible:!!book.bibleData||!!rest.hasBible,hasExtracts:!!(book.extracts&&book.extracts.length)||!!rest.hasExtracts,extractsMissingHtml,hasCommentaries:!!(book.commentaries&&book.commentaries.length)||!!rest.hasCommentaries,hasDatedText:!!(dailyDocs.length)||!!rest.hasDatedText,bibleVersions,verseIndexCount,extractCount,extractBytes:Number(book.extractBytes||0),hasVerseIndex:!!verseIndexCount||!!rest.hasVerseIndex,derived:!!book.derived};
 }
+async function deleteBookGenRecords(bookId,gen){
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction(['bookDocs','bookAssets'],'readwrite');
+      for(const name of ['bookDocs','bookAssets']){
+        const idx=t.objectStore(name).index('byBook');
+        const req=idx.openCursor(IDBKeyRange.only(bookId));
+        req.onsuccess=e=>{const c=e.target.result;if(!c)return;if(c.value&&c.value.gen===gen)t.objectStore(name).delete(c.primaryKey);c.continue()};
+      }
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理导入残留事务被中止'));
+    });
+    const aux=await reqP(tx('bookAux').get(bookId));
+    if(aux&&aux.gen===gen)await reqP(tx('bookAux','readwrite').delete(bookId));
+  }catch(e){}
+}
 async function persistBook(book,opts={}){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
   const id=book.id;
@@ -170,22 +185,67 @@ async function persistBook(book,opts={}){
     if(meta.usageCount===undefined&&previous.usageCount!==undefined)meta.usageCount=previous.usageCount;
     if(meta.lastOpenedAt===undefined&&previous.lastOpenedAt!==undefined)meta.lastOpenedAt=previous.lastOpenedAt;
   }
-  const stores=['books','bookMeta'];
-  if(docs)stores.push('bookDocs');
-  if(assets||(bibleSplit&&bibleSplit.records.length))stores.push('bookAssets');
-  if(hasAux)stores.push('bookAux');
   const sealedMeta=await sealUserRecord('bookMeta',meta);
-  const t=idb.transaction(stores,'readwrite');
-  t.objectStore('bookMeta').put(sealedMeta);
-  t.objectStore('books').put(sealedMeta);
-  if(docs)docs.forEach((d,ord)=>{const docId=String(d.id);t.objectStore('bookDocs').put({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord,...d});});
-  if(assets)for(const a of assets){const name=String(a.name);t.objectStore('bookAssets').put({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:a.blob});}
-  if(bibleSplit)for(const rec of bibleSplit.records){
-    const name=bibleChapterAssetName(rec.book,rec.chapter);
-    t.objectStore('bookAssets').put({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:packBibleChapterBlob(rec)});
+  const DOC_BATCH=32,ASSET_BATCH_BYTES=8*1024*1024,ASSET_BATCH_MAX=24;
+  const writeDocsBatch=async list=>{
+    if(!list.length)return;
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookDocs','readwrite'),s=t.objectStore('bookDocs');
+      for(const r of list)s.put(r);
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('保存正文事务被中止'));
+    });
+    await tick();
+  };
+  const writeAssetBatch=async list=>{
+    if(!list.length)return;
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite'),s=t.objectStore('bookAssets');
+      for(const r of list)s.put(r);
+      t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('保存图片事务被中止'));
+    });
+    await tick();
+  };
+  try{
+    if(docs)for(let i=0;i<docs.length;i+=DOC_BATCH){
+      const list=[];
+      for(let j=i;j<Math.min(i+DOC_BATCH,docs.length);j++){
+        const d=docs[j],docId=String(d.id);
+        list.push({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord:j,...d});
+      }
+      await writeDocsBatch(list);
+    }
+    let assetQueue=[],assetBytes=0;
+    const flushAssets=async()=>{if(!assetQueue.length)return;const q=assetQueue;assetQueue=[];assetBytes=0;await writeAssetBatch(q)};
+    if(assets)for(const a of assets){
+      const name=String(a.name),size=Number(a.blob&&a.blob.size||0);
+      assetQueue.push({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:a.blob});
+      assetBytes+=size;
+      if(assetQueue.length>=ASSET_BATCH_MAX||assetBytes>=ASSET_BATCH_BYTES)await flushAssets();
+    }
+    if(bibleSplit)for(const rec of bibleSplit.records){
+      const name=bibleChapterAssetName(rec.book,rec.chapter),blob=packBibleChapterBlob(rec);
+      assetQueue.push({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob});
+      assetBytes+=Number(blob.size||0);
+      if(assetQueue.length>=ASSET_BATCH_MAX||assetBytes>=ASSET_BATCH_BYTES)await flushAssets();
+    }
+    await flushAssets();
+    const stores=['books','bookMeta'];
+    if(hasAux)stores.push('bookAux');
+    const t=idb.transaction(stores,'readwrite');
+    t.objectStore('bookMeta').put(sealedMeta);
+    t.objectStore('books').put(sealedMeta);
+    if(hasAux)t.objectStore('bookAux').put(aux);
+    await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('存储空间不足或数据库事务被中止'))});
+    await tick();
+    if(allBooksCache){
+      const i=allBooksCache.findIndex(b=>String(b&&b.id)===String(meta.id));
+      if(i>=0)allBooksCache[i]={...allBooksCache[i],...meta};
+      else allBooksCache.push({...meta});
+    }
+  }catch(err){
+    await deleteBookGenRecords(id,gen);
+    throw err;
   }
-  if(hasAux)t.objectStore('bookAux').put(aux);
-  await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('存储空间不足或数据库事务被中止'))});
   bookLoadCache.delete(String(id));
   try{await purgeOldGenerations(id,gen)}catch(e){console.warn('清理旧版本记录失败',e)}
   return meta;
