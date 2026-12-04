@@ -44,8 +44,9 @@ src/index.template.html
 | `00-source-strip.js` | `strip*` 清理：原始包成为唯一来源后移除已解析正文与资源 |
 | `00-diagnostics.js` | 事件日志、计时、长任务观察与 `buildDiagnostics()` |
 | `00-daily.js` | 每日经文的日期键、日期标签与系列识别 |
-| `01-importer-archive.js` | JWPUB 体积上限、ZIP 魔数校验、损坏 ZIP 重建、归档身份读取 |
-| `01-importer-security.js` | JWPUB/SQLite 解析、文档解码与导入容错 |
+| `01-importer-archive.js` | JWPUB 体积上限、ZIP 魔数校验、损坏 ZIP 重建、流式 ZIP 成员读取与归档身份读取 |
+| `01-sqlite-stream.js` | 大体积 SQLite 按页读取：Blob/IndexedDB 分块、记录解码、简化 SQL 查询，避免整库进入内存 |
+| `01-importer-security.js` | JWPUB/SQLite 解析、文档解码与导入容错；大库自动走按页读取 |
 | `02-publication-catalog.js` | 分类规则、分类路径、自定义分类与分类管理 |
 | `02-book-actions.js` | 书架卡片、封面、单本动作与导出/分享菜单 |
 | `02-navigation.js` | 栏目切换、返回位置、界面语言与内容语言菜单、圣经书卷/章节辅助 |
@@ -219,7 +220,7 @@ applyI18n()
 5. 生成目录、`bibleStructure`、按日期的每日经文文档，抽取图片/字体等资源。
 6. `persistBook()` 写入 IndexedDB，并生成导入报告。
 
-保护阈值（见 `01-importer-security.js` 顶部）：单文件 ≤ 380 MB、内部文件 ≤ 8000、单文档 ≤ 48 MB、失败率上限 0.6。
+保护阈值（见 `01-importer-security.js` 顶部）：单文件 ≤ 380 MB、内部文件 ≤ 8000、单文档 ≤ 48 MB、失败率上限 0.6。数据库条目超过 48 MB 时改用 `01-sqlite-stream.js` 按页读取。
 
 ## 6. 阅读与安全边界
 

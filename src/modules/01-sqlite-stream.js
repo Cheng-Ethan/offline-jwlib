@@ -496,7 +496,17 @@ async function openJwpubDbStream(entry,session,onProgress){
     return openStreamingSqlite(sqliteBlobStore(blob));
   }
   if(onProgress)onProgress('正在流式解压数据库…');
-  const store=await inflateZipEntryToIdbStore(raw,session,onProgress);
+  let store=null;
+  try{
+    store=await inflateZipEntryToIdbStore(raw,session,onProgress);
+  }catch(e){
+    const msg=String(e&&e.message||e||'');
+    try{await sqliteTempCleanup(session)}catch(_e){}
+    if(/quota|storage|空间|磁盘|full/i.test(msg))throw e;
+    logDiag('warn','临时分块存储失败，改用内存分块',{message:msg});
+    const blob=await inflateZipEntryToBlob(raw);
+    return openStreamingSqlite(sqliteBlobStore(blob));
+  }
   try{
     const db=await openStreamingSqlite(store);
     const close=db.close;

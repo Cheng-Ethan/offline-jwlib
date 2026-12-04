@@ -44,8 +44,9 @@ src/index.template.html
 | `00-source-strip.js` | `strip*` cleanup: remove parsed bodies and assets once the original package is the source of truth |
 | `00-diagnostics.js` | Event log, timings, long-task observer and `buildDiagnostics()` |
 | `00-daily.js` | Daily-text date keys, labels and series detection |
-| `01-importer-archive.js` | JWPUB size limits, ZIP magic checks, damaged-ZIP repair and archive identity reads |
-| `01-importer-security.js` | JWPUB/SQLite parsing, document decoding and import tolerance |
+| `01-importer-archive.js` | JWPUB size limits, ZIP magic checks, damaged-ZIP repair, streaming ZIP member reads and archive identity |
+| `01-sqlite-stream.js` | Page-by-page reads for large SQLite databases: Blob/IndexedDB chunks, record decoding and a small SQL subset, so the whole DB never enters memory |
+| `01-importer-security.js` | JWPUB/SQLite parsing, document decoding and import tolerance; large databases use the streaming reader |
 | `02-publication-catalog.js` | Category rules, paths, custom categories and category management |
 | `02-book-actions.js` | Library cards, covers and per-book action/export/share menus |
 | `02-navigation.js` | Section switching, return positions, UI/content language menus, Bible book/chapter helpers |
@@ -216,7 +217,7 @@ Legacy IDs looked like `lang_symbol_year[_issue]`, so notes drifted when a publi
 5. TOC, `bibleStructure`, dated-text documents and assets are generated.
 6. `persistBook()` writes IndexedDB and produces an import report.
 
-Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal files, 48 MB per document, failure ratio 0.6.
+Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal files, 48 MB per document, failure ratio 0.6. Database entries above 48 MB use the page-by-page reader in `01-sqlite-stream.js`.
 
 ## 6. Reader and security boundary
 
