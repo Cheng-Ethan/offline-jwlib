@@ -647,6 +647,9 @@ html[data-theme="dark"] .publication-content .hl *{color:#1c2326!important}
 @media(pointer:coarse){
   .iconbtn,.book-more,.section-help-btn,.note-more,.study-add-note,.study-add-tag button{min-width:44px;min-height:44px}
   .context-actions .ctx-action{width:44px;height:44px}
+  /* iOS Safari zooms the page when a focused field uses less than 16px. Keep
+     every text entry point at 16px on touch devices so the screen stays put. */
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,1em)}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
