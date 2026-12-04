@@ -345,3 +345,12 @@ Object.assign(I18N.en,{
   '剩余':'Remaining',
   '关闭窗口不会停止缓存；应用打开时会在空闲时继续。':'Closing this window does not stop caching; it continues while the app is open and idle.'
 });
+
+Object.assign(I18N.en,{
+  '后台整理':'Indexing in background',
+  '正在整理':'Indexing',
+  '正在整理…':'Indexing…',
+  '整理失败':'Indexing failed',
+  '原始包已保存，正在后台整理目录和正文。请稍候再打开这本书。':'The original package is saved. Its contents are being indexed in the background; try opening this book again shortly.',
+  '本':''
+});

@@ -106,7 +106,11 @@ async function collectUserDataBundle(){
 }
 async function backupEstimate(opts){
   const metas=opts.books===false?[]:await allBooks();
-  const sourceBytes=opts.books!==false&&opts.sources!==false?await bookSourceTotalBytes():0;
+  let sourceBytes=0;
+  if(opts.books!==false){
+    if(opts.sources!==false)sourceBytes=await bookSourceTotalBytes();
+    else sourceBytes=metas.reduce((n,m)=>n+(m.sourceBacked&&m.hasSource?Number(m.sourceSize||0):0),0);
+  }
   const bookBytes=metas.reduce((n,m)=>n+Number(m.estimatedSize||0),0);
   return {metas,sourceBytes,bookBytes,est:bookBytes+sourceBytes,count:metas.length};
 }
@@ -190,7 +194,7 @@ async function exportBackup(opts={}){
         const title=m.displayTitle||m.title||m.id;
         currentIndex=i+1;currentTitle=title;currentStep='正在读取原始包…';paint(currentStep,true);
         let src=null;
-        if(options.sources&&m.hasSource){
+        if((options.sources||m.sourceBacked)&&m.hasSource){
           try{src=await getBookSource(m.id)}catch(e){logDiag('warn','备份时读取原始包失败，改用解析内容',{id:m.id,message:e&&e.message||String(e)})}
         }
         const raw=src&&(src.jwpub instanceof Blob?src.jwpub:(src.file instanceof Blob?src.file:null));

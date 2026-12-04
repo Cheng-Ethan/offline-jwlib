@@ -40,6 +40,7 @@ async function bootApp(){
     step();
     appBooted=true;
     try{scheduleBibleCache(1200)}catch(e){}
+    try{scheduleImportQueue(800)}catch(e){}
     try{sessionStorage.removeItem('offlineLibraryDbRecoveryAt');sessionStorage.removeItem('offlineLibraryDbRecoveryCount')}catch(e){}
     updateLockIndicators(true);
     // Never block the first screen with the app-lock setup. A new project or a
@@ -73,6 +74,7 @@ document.addEventListener('visibilitychange',()=>{
     if(!importBusy)lockHiddenAt=0;
   }
   try{scheduleBibleCache(1200)}catch(e){}
+  try{scheduleImportQueue(1000)}catch(e){}
 });
 (async()=>{
   applyI18n();bindLockUI();

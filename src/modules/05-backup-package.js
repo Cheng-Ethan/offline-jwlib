@@ -45,7 +45,7 @@ async function backupPkgDecrypt(key,bytes,fileId,kind,id,index){
 }
 function backupPkgPickMeta(meta,extra){
   const out={};
-  for(const k of ['id','title','displayTitle','lang','symbol','year','issue','categoryId','categoryPath','categorySource','favorite','usageCount','lastOpenedAt','originalFilename','manifestName','sourceName','sourceSize','hasSource','sourceState','publicationType','uniqueEnglishSymbol','englishSymbol','docCount','assetCount','estimatedSize','gen','hasBible','hasExtracts','hasCommentaries','hasDatedText','derived'])if(meta&&meta[k]!==undefined)out[k]=meta[k];
+  for(const k of ['id','title','displayTitle','lang','symbol','year','issue','categoryId','categoryPath','categorySource','favorite','usageCount','lastOpenedAt','originalFilename','manifestName','sourceName','sourceSize','hasSource','sourceState','sourceBacked','bibleSourceOnly','publicationType','uniqueEnglishSymbol','englishSymbol','docCount','assetCount','estimatedSize','gen','hasBible','hasExtracts','hasCommentaries','hasDatedText','derived'])if(meta&&meta[k]!==undefined)out[k]=meta[k];
   return Object.assign(out,extra||{});
 }
 async function createBackupPackageWriter(opts={}){

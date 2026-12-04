@@ -152,8 +152,17 @@ async function persistBook(book,opts={}){
   const id=book.id;
   if(book.rawDatabase&&Array.isArray(book.extracts)&&book.extracts.some(e=>!e.html))book=await enrichLegacyExtracts(book);
   const gen=book.gen||book.importedAt||Date.now();
-  const docs=Array.isArray(book.docs)?book.docs:null;
-  const assets=Array.isArray(book.assets)?book.assets:null;
+  let docs=Array.isArray(book.docs)?book.docs:null;
+  let assets=Array.isArray(book.assets)?book.assets:null;
+  const sourceBacked=!!(opts&&opts.sourceBacked);
+  if(sourceBacked){
+    if(docs)docs=docs.map(d=>({...d,html:'',rawHtml:'',cipher:null}));
+    assets=[];
+    if(Array.isArray(book.extracts))book={...book,extracts:book.extracts.map(({html,content,cipher,...e})=>e)};
+    if(Array.isArray(book.commentaries))book={...book,commentaries:book.commentaries.map(({html,content,cipher,...c})=>c)};
+    if(Array.isArray(book.datedTexts))book={...book,datedTexts:book.datedTexts.map(({html,content,...d})=>d)};
+    book={...book,sourceBacked:true,extractBytes:0};
+  }
   // New imports (and old backups) bring whole-Bible verse bodies. Store them
   // as one asset per chapter and keep only the index in bookAux.
   let bibleSplit=null;

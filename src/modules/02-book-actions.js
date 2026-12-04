@@ -156,7 +156,7 @@ async function bookCoverUrl(book){
     try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name}`))}catch(e){}
     if(!rec){try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name.toLowerCase()}`))}catch(e){}}
     let blob=rec&&rec.blob;
-    if(!blob&&(sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
+    if(!blob&&(sourceBackedOf(book)||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
     if(!blob)return '';
     try{return URL.createObjectURL(blob)}catch(e){return ''}
   })();
@@ -175,7 +175,7 @@ function makeBookCard(b){
   const cover=document.createElement('div');cover.className='cover';cover.innerHTML=svgIcon('book',20);applyBookCover(b,cover);
   const block=document.createElement('div');block.className='book-title-block';
   const h=document.createElement('h3');h.textContent=b.displayTitle||b.title||t('未命名出版物');
-  const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
+  const file=document.createElement('small');file.className='source-file';file.textContent=langLabel(b.lang)+' · '+sourceFileName(b.originalFilename||b.manifestName||t('原始文件未知'))+(b.indexing?' · '+t('正在整理…'):b.indexingError?' · '+t('整理失败'):'')+(b.derived&&!b.hasSource?' · '+t('离线重建'):'');
   block.append(h,file);
   const lockState=lockStateOf(b),lockLabel=lockState?lockSourceStateLabel(lockState):null;
   if(lockLabel){const badge=document.createElement('small');badge.className='book-lock-state '+lockLabel.cls;badge.textContent=lockLabel.text;block.appendChild(badge)}main.append(cover,block);

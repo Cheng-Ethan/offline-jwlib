@@ -99,7 +99,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
     manifestRaw:manifest
   };
   const isIndexPublication=/^index$/i.test(String(pub.publicationType||''))||/^rsg$/i.test(String(pub.uniqueEnglishSymbol||''));
-  const importGen=Date.now();
+  const importGen=Number(opts&&opts.gen)||Date.now();
   const ki=await keyIv(pub);
   const contentKey={keyHex:Array.from(ki.key).map(x=>x.toString(16).padStart(2,'0')).join(''),ivHex:Array.from(ki.iv).map(x=>x.toString(16).padStart(2,'0')).join('')};
   const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbInflate:db&&db.inflateMode||'',dbOpenMs:db&&db.openMs||0};

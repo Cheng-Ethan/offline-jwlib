@@ -12,6 +12,14 @@ async function openBookCore(id){
   try{navScroll[primarySection]=window.scrollY||0}catch(e){}
   closeLinkPopover();showReaderNav(origin||primarySection);bibleMode=false;setBibleToolbar(false);
   currentBook=await loadBook(id);if(!currentBook||epoch!==tabEpoch)return;
+  if(currentBook.indexing){
+    say(t('正在整理'),t('原始包已保存，正在后台整理目录和正文。请稍候再打开这本书。'));
+    return;
+  }
+  if(currentBook.indexingError){
+    say(t('整理失败'),String(currentBook.indexingError));
+    return;
+  }
   if(currentBook.hasBible)currentBibleId=currentBook.id;
   const meta=await getBookMeta(id);
   if(epoch!==tabEpoch)return;

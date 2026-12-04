@@ -45,7 +45,7 @@ async function openPublicationReference(href,anchorEl,opts={}){
     const exact=await findExactExtract(pub,href,currentDocId,anchorPid);
     if(exact){
       let html=exact.extract.html;
-      if(!html&&(sourceFirstEnabled()||sourceReadEnabled())){
+      if(!html&&(sourceBackedOf(exact.book)||sourceBackedOf(exact.meta)||sourceFirstEnabled()||sourceReadEnabled())){
         const targetBook=exact.book||exact.meta;
         try{html=await sourceExtractHtml(targetBook&&targetBook.id,exact.extract.extractId||String(exact.extract.id||'').split(':')[0])}catch(e){}
       }

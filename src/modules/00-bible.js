@@ -333,25 +333,17 @@ function scheduleBibleSplit(){
 // idle. It scans existing cache assets on every start, so it resumes naturally
 // after a reload without a large persisted queue.
 let bibleCachePlan=null,bibleCacheTimer=null,bibleCacheRunning=false;
-let bibleCacheLastActivity=0,bibleCacheHoldUntil=0;
+let bibleCacheHoldUntil=0;
 const bibleCacheSummary={total:0,cached:0,pending:0};
-if(typeof document!=='undefined')document.addEventListener('pointerdown',()=>{bibleCacheLastActivity=Date.now()},{passive:true,capture:true});
 
 function bibleCacheBusy(){
+  // Background caching only stops for the app lock, a hidden tab, or an active
+  // import. Readers, dialogs and normal taps do not pause it.
   if(Date.now()<bibleCacheHoldUntil)return true;
   if(typeof importBusy!=='undefined'&&importBusy)return true;
+  if(typeof importQueueBusy!=='undefined'&&importQueueBusy)return true;
   if(lockEnabled()&&!vaultKey)return true;
   if(typeof document!=='undefined'&&document.visibilityState==='hidden')return true;
-  const reader=document.getElementById('reader');
-  if(reader&&reader.style.display==='block')return true;
-  if(Date.now()-bibleCacheLastActivity<1200)return true;
-  const ids=['backupModal','settingsModal','diagModal','importDialog','choiceModal','confirmModal'];
-  for(const id of ids){const el=document.getElementById(id);if(el&&(el.style.display==='flex'||el.classList.contains('show')))return true}
-  const m=document.getElementById('modal');
-  if(m&&m.style.display==='flex'){
-    const title=document.getElementById('modalTitle');
-    if(!title||title.textContent!==t('正在缓存圣经章节'))return true;
-  }
   return false;
 }
 function bibleCacheStatusText(){
@@ -431,7 +423,13 @@ function scheduleBibleCache(delay=1200,rebuild=false){
   if(bibleCacheTimer||bibleCacheRunning)return;
   if(lockEnabled()&&!vaultKey)return;
   if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
-  bibleCacheTimer=setTimeout(()=>{bibleCacheTimer=null;runBibleCacheSlice()},Math.max(200,Number(delay)||0));
+  bibleCacheTimer=setTimeout(()=>{
+    bibleCacheTimer=null;
+    try{
+      if(typeof requestIdleCallback==='function')requestIdleCallback(()=>runBibleCacheSlice(),{timeout:2000});
+      else runBibleCacheSlice();
+    }catch(e){runBibleCacheSlice()}
+  },Math.max(200,Number(delay)||0));
 }
 function holdBibleCache(ms=4000,replace=false){
   const until=Date.now()+Math.max(0,Number(ms)||0);

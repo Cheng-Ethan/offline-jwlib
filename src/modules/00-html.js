@@ -178,7 +178,7 @@ function assetNamesInHtml(html){
   return [...set];
 }
 
-async function loadAssetsForHtml(bookId,gen,html){
+async function loadAssetsForHtml(bookId,gen,html,sourceBacked){
   const names=assetNamesInHtml(html);
   const out=[];
   for(const name of names){
@@ -186,7 +186,7 @@ async function loadAssetsForHtml(bookId,gen,html){
     try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name}`))}catch(e){}
     if(!rec){try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name.toLowerCase()}`))}catch(e){}}
     if(rec)out.push({name:rec.name,blob:rec.blob});
-    else if(sourceFirstEnabled()||sourceReadEnabled()){
+    else if(sourceBacked||sourceFirstEnabled()||sourceReadEnabled()){
       try{const blob=await sourceAssetBlob(bookId,name);if(blob)out.push({name,blob})}catch(e){}
     }
   }

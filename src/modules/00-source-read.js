@@ -36,6 +36,7 @@ class ContentCache{
 const sourceDocCache=new ContentCache(CONTENT_CACHE_LIMIT);
 
 function sourceReadEnabled(){try{return localStorage.getItem('offlineLibrarySourceRead')==='1'}catch(e){return false}}
+function sourceBackedOf(book){return !!(book&&book.sourceBacked)}
 
 function setSourceRead(on){try{localStorage.setItem('offlineLibrarySourceRead',on?'1':'0')}catch(e){}}
 

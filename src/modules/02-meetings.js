@@ -129,7 +129,7 @@ async function renderMeetings(books){
   if(idx<0)idx=currentIndex;
   const week=data.weeks[idx];
   meetingWeekDocId=week.doc.id;
-  if(!week.doc.html&&sourceFirstEnabled()){try{week.doc.html=await sourceDocHtml(data.book.id,week.doc.id)}catch(e){}}
+  if(!week.doc.html&&(sourceBackedOf(data.book)||sourceFirstEnabled())){try{week.doc.html=await sourceDocHtml(data.book.id,week.doc.id)}catch(e){}}
   const weekLabel=meetingDateRangeLabel(week.doc.title,week.range.start,week.range.end);
   const panel=sectionPanel(t('传道与生活聚会'),'');
   const bar=document.createElement('button');bar.type='button';bar.className='meeting-collapse-bar';bar.innerHTML=`<span class="mc-date">${safeText(weekLabel)}</span><span class="mc-arrow">${meetingsExpanded?svgIcon('up',16):svgIcon('down',16)}</span>`;bar.onclick=()=>{meetingsExpanded=!meetingsExpanded;renderSection()};panel.appendChild(bar);

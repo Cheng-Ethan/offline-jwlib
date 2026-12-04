@@ -4,6 +4,7 @@ let importStagingFiles=[];
 const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
+ let queued=0;
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
  try{if(typeof holdBibleCache==='function')holdBibleCache(10*60*1000)}catch(e){}
@@ -43,6 +44,32 @@ async function importFiles(files,opts={}){
      const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
+   if(keepSource&&ident&&ident.id&&Number(f.size||0)>=50*1024*1024){
+     const gen=Date.now(),id=String(ident.id);
+     const meta={
+       id,gen,title:String(ident.title||ident.displayTitle||f.name),displayTitle:String(ident.displayTitle||ident.title||f.name),
+       lang:Number(ident.lang||0),symbol:String(ident.symbol||''),year:Number(ident.year||0),issue:Number(ident.issue||0),
+       publicationType:String(ident.publicationType||''),uniqueEnglishSymbol:String(ident.uniqueEnglishSymbol||''),englishSymbol:String(ident.englishSymbol||''),
+       originalFilename:f.name,manifestName:String(ident.fileName||f.name),hasSource:true,sourceName:f.name,sourceSize:Number(f.size||0),
+       sourceState:'unknown',importedAt:gen,indexing:true,indexingStartedAt:gen,docCount:0,assetCount:0,estimatedSize:0,
+       isIndex:!!isIndex,derived:!!derived
+     };
+     const old=await getBookMeta(id)||await reqP(tx('books').get(id));
+     if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${meta.displayTitle}》已经导入。是否用这个文件覆盖？笔记、标签、划线、书签和阅读历史会保留。`))){
+       skipped.push(`${meta.displayTitle}（${f.name}）`);continue;
+     }
+     paintImport('正在保存原始包…');
+     const srcRec=await saveBookSource(id,{file:f,name:f.name,size:f.size});
+     if(!srcRec)throw new Error('原始包保存失败');
+     meta.sourceState=sourceStateOfRecord(srcRec);
+     meta.categoryPath=classifyPublication(meta);
+     await saveBookMeta(meta);
+     await enqueueImportBook({bookId:id,gen,sourceBacked:!isIndex,bible:/bible|圣经/i.test(String(ident.publicationType||'')),createdAt:Date.now(),attempts:0});
+     queued++;
+     ok.push(`${meta.displayTitle}（${f.name}）（${t('后台整理')}）`);
+     logDiag('info','已保存原始包，排队整理',{id,file:f.name,index:isIndex,size:f.size});
+     continue;
+   }
    const endParse=perfStart('导入：解析文件');
    try{b=await parseJwpub(f,msg=>paintImport(msg),{captureSource:keepSource})}
    catch(parseErr){endParse({ok:0});throw parseErr}
@@ -79,13 +106,14 @@ async function importFiles(files,opts={}){
      }catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
      endSourceSave({ok:sourceSaved?1:0});
    }
+   const sourceBackedSave=sourceSaved&&!b.isIndex&&(!!b.bibleData||Number((b.source&&b.source.size)||f.size||0)>50*1024*1024);
    paintImport('正在保存正文和图片…');
    const endSave=perfStart('导入：保存数据');
-   try{await saveBook(b,{sourceBackedBible:sourceSaved&&!!b.bibleData})}catch(saveErr){
+   try{await saveBook(b,{sourceBackedBible:sourceBackedSave&&!!b.bibleData,sourceBacked:sourceBackedSave})}catch(saveErr){
      const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
      if(/quota/i.test(msg)){
        await new Promise(r=>setTimeout(r,1800));
-       try{await saveBook(b,{sourceBackedBible:sourceSaved&&!!b.bibleData})}
+       try{await saveBook(b,{sourceBackedBible:sourceBackedSave&&!!b.bibleData,sourceBacked:sourceBackedSave})}
        catch(retryErr){if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}};endSave({ok:0});throw retryErr}
      }else{
        if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}}
@@ -137,8 +165,9 @@ async function importFiles(files,opts={}){
  importBusy=false;
  try{if(typeof holdBibleCache==='function')holdBibleCache(4000,true)}catch(e){}
  try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(4500,true)}catch(e){}
+ try{if(typeof scheduleImportQueue==='function')scheduleImportQueue(1200)}catch(e){}
  await renderBooks();
- say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
+ say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
  if(lockEnabled()&&vaultKey&&lockHiddenAt){
    const mins=Number((lockMeta()||{}).timeout||5);
    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
@@ -184,3 +213,84 @@ $('importConfirm').onclick=async()=>{
   if(m&&m.style.display==='flex')modalReturnToMenu=true;else reopenMenuAfterDialog();
  }catch(e){reopenMenuAfterDialog();throw e}
 };
+
+// Background import queue for large source-backed books. The foreground only
+// stores the original package and a placeholder metadata record; the queue
+// parses the database, writes TOC/body metadata and marks the book ready.
+let importQueueBusy=false,importQueueTimer=null;
+const IMPORT_QUEUE_ID='importQueueV1';
+async function readImportQueue(){
+  try{const rec=await reqP(tx('system').get(IMPORT_QUEUE_ID));return rec&&Array.isArray(rec.items)?rec.items:[]}catch(e){return []}
+}
+async function writeImportQueue(items){
+  try{
+    if(!items.length)await reqP(tx('system','readwrite').delete(IMPORT_QUEUE_ID));
+    else await reqP(tx('system','readwrite').put({id:IMPORT_QUEUE_ID,items,updatedAt:Date.now()}));
+  }catch(e){}
+}
+async function enqueueImportBook(item){
+  const items=await readImportQueue();
+  if(!items.some(x=>String(x.bookId)===String(item.bookId)))items.push(item);
+  items.sort((a,b)=>(a.bible?1:0)-(b.bible?1:0)||Number(a.createdAt||0)-Number(b.createdAt||0));
+  await writeImportQueue(items);
+  scheduleImportQueue(600);
+}
+async function runImportQueueSlice(){
+  if(importQueueBusy||importBusy)return;
+  const items=await readImportQueue();
+  if(!items.length)return;
+  const item=items[0];
+  importQueueBusy=true;
+  let remove=true,error='';
+  try{
+    const meta=await getBookMeta(item.bookId);
+    if(!meta||!meta.indexing){return}
+    const src=await getBookSource(item.bookId);
+    const file=src&&(src.jwpub instanceof Blob?src.jwpub:(src.file instanceof Blob?src.file:null));
+    if(!file)throw new Error('原始包不可用，无法整理');
+    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false});
+    if(String(b.id)!==String(item.bookId))throw new Error('整理后的出版物 ID 与原始包不一致');
+    b.hasSource=true;
+    b.sourceName=meta.sourceName||b.sourceName||b.originalFilename||'';
+    b.sourceSize=Number(meta.sourceSize||0)||Number(src.size||0);
+    b.sourceState=meta.sourceState||sourceStateOfRecord(src);
+    b.importedAt=meta.importedAt||b.importedAt;
+    b.originalFilename=meta.originalFilename||b.originalFilename;
+    b.manifestName=meta.manifestName||b.manifestName;
+    await saveBook(b,{sourceBacked:!!item.sourceBacked,sourceBackedBible:!!item.sourceBacked&&!!b.bibleData});
+    try{bookLoadCache.delete(String(item.bookId))}catch(e){}
+    remove=true;
+    logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length});
+  }catch(e){
+    error=String(e&&e.message||e||'');
+    remove=false;
+    const attempts=Number(item.attempts||0)+1;
+    item.attempts=attempts;
+    if(attempts>=3)remove=true;
+    try{
+      const meta=await getBookMeta(item.bookId);
+      if(meta){
+        meta.indexing=false;meta.indexingError=error;meta.indexingAttempts=attempts;
+        await saveBookMeta(meta);
+      }
+    }catch(_e){}
+    logDiag('warn','后台整理出版物失败',{id:item.bookId,message:error,attempts});
+  }finally{
+    importQueueBusy=false;
+    const latest=await readImportQueue();
+    const rest=latest.filter(x=>String(x.bookId)!==String(item.bookId));
+    if(!remove)rest.push(item);
+    rest.sort((a,b)=>(a.bible?1:0)-(b.bible?1:0)||Number(a.createdAt||0)-Number(b.createdAt||0));
+    await writeImportQueue(rest);
+    try{await renderBooks()}catch(e){}
+    if(rest.length)scheduleImportQueue(900);
+    try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(1200,true)}catch(e){}
+  }
+}
+function scheduleImportQueue(delay=800){
+  if(importQueueTimer||importQueueBusy)return;
+  if(typeof importBusy!=='undefined'&&importBusy)return;
+  if(lockEnabled()&&!vaultKey)return;
+  if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
+  importQueueTimer=setTimeout(()=>{importQueueTimer=null;runImportQueueSlice()},Math.max(200,Number(delay)||0));
+}
