@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
 2. 按 `modules.order` 拼接 `src/modules/*.js`；
 3. 替换模板占位符；
 4. **覆盖前**把旧 HTML 备份到 `rollback/offline_library_<时间戳>.html`；
-5. 写出 `offline_library.html` 和 `dist/offline_library.html`。
+5. 写出 `offline_library.html` 和 `dist/offline_library.html`；如果本机存在 `~/files/`，同时更新 `~/files/offline_library.html`（Sitecase/工作区使用的副本）。
 
 ### Node：`node build.mjs`
 

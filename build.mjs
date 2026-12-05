@@ -2,6 +2,7 @@
 // exactly like build.ps1, but runs on any OS with Node.js (no npm install).
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { fileURLToPath } from 'url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,16 @@ const write = (rel, data) => {
 };
 write('offline_library.html', out);
 write('dist/offline_library.html', out);
+// Convenience publish target used by this workspace/Sitecase. Only active when
+// the directory exists, so other machines are unaffected.
+try{
+  const publishDir=path.join(os.homedir(),'files');
+  if(fs.existsSync(publishDir)){
+    const publishFile=path.join(publishDir,'offline_library.html');
+    fs.copyFileSync(path.join(root,'offline_library.html'),publishFile);
+    console.log('Published:',publishFile);
+  }
+}catch(e){console.warn('Could not publish external copy:',e.message)}
 console.log('Build complete:', path.join(root, 'offline_library.html'));
 console.log('Version:', manifest.appVersion);
 console.log('Size:', Buffer.byteLength(out), 'bytes');

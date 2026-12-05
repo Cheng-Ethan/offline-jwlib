@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0build.ps1"
 2. concatenates `src/modules/*.js` in `modules.order`;
 3. replaces template placeholders;
 4. **backs up the old HTML** to `rollback/offline_library_<timestamp>.html` before overwriting;
-5. writes `offline_library.html` and `dist/offline_library.html`.
+5. writes `offline_library.html` and `dist/offline_library.html`; if `~/files/` exists on this machine, it also updates `~/files/offline_library.html` (the copy used by Sitecase/this workspace).
 
 ### Node: `node build.mjs`
 

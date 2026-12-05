@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
+import os from 'os';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
@@ -57,6 +58,15 @@ if (exists('offline_library.html') && exists('dist/offline_library.html')) {
   check('built HTML has no external script src', !/<script[^>]+src=["']https?:/i.test(main));
   check('built HTML has no external stylesheet link', !/<link[^>]+href=["']https?:/i.test(main));
   check('built HTML has no external image src', !/<img[^>]+src=["']https?:/i.test(main));
+}
+
+// The workspace/Sitecase copy lives outside the repo. When that directory
+// exists, fail the build checks if it was left on an older build.
+const publishedFile = path.join(os.homedir(), 'files', 'offline_library.html');
+if (fs.existsSync(publishedFile)) {
+  const published = fs.readFileSync(publishedFile, 'utf8');
+  check('published ~/files copy matches main HTML', sha(published) === sha(read('offline_library.html')));
+  check('published ~/files copy has current version meta', published.includes(`name="offline-library-version" content="${manifest.appVersion}"`));
 }
 
 if (failed) {
