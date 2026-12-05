@@ -80,7 +80,7 @@ src/index.template.html
 | `03-reader-dig.js` | Index extract lookup and the verse/paragraph dig panel |
 | `04-bible-toc.js` | Bible table of contents: book/chapter numbers, names and TOC rendering |
 | `04-import-dialog.js` | Import dialog: file staging, overwrite selection, import progress and button |
-| `04-import-queue.js` | Background indexing queue for large source-backed publications with resume support |
+| `04-import-queue.js` | Background indexing queue with light/heavy lanes, small-first ordering and resume support |
 | `04-reader-up.js` | Reader up stack: section snapshots, TOC levels and exit-to-section |
 | `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |

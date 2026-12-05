@@ -65,7 +65,7 @@ async function importFiles(files,opts={}){
      meta.categoryPath=classifyPublication(meta);
      await saveBookMeta(meta);
      const queuedBible=/bible|圣经/i.test(String(ident.publicationType||''));
-     await enqueueImportBook({bookId:id,gen,sourceBacked:!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,createdAt:Date.now(),attempts:0});
+     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),sourceBacked:!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,createdAt:Date.now(),attempts:0});
      queued++;
      ok.push(`${meta.displayTitle}（${f.name}）（${t('后台整理')}）`);
      logDiag('info','已保存原始包，排队整理',{id,file:f.name,index:isIndex,size:f.size});

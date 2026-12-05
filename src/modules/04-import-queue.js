@@ -1,35 +1,92 @@
-// Background import queue for large source-backed books. The foreground only
-// stores the original package and a placeholder metadata record; the queue
-// parses the database, writes TOC/body metadata and marks the book ready.
-let importQueueBusy=false,importQueueTimer=null;
+// Background import queue. Full imports are staged as source + placeholder
+// metadata in the foreground; this module parses them one by one. Two lanes
+// keep a large/book parser and a small/book parser from blocking each other;
+// both still yield between IndexedDB batches.
 const IMPORT_QUEUE_ID='importQueueV1';
-async function readImportQueue(){
-  try{const rec=await reqP(tx('system').get(IMPORT_QUEUE_ID));return rec&&Array.isArray(rec.items)?rec.items:[]}catch(e){return []}
+const IMPORT_QUEUE_LANES=['light','heavy'];
+let importQueueBusy=false,importQueueTimer=null,importQueueCache=null,importQueueLoad=null;
+const importQueueWrite=[];let importQueueWriteBusy=false;
+let importQueueRunning={light:false,heavy:false};
+
+function importQueueSort(items){
+  const now=Date.now();
+  return items.sort((a,b)=>{
+    const aa=(now-Number(a.createdAt||0))>15*60000?0:1;
+    const bb=(now-Number(b.createdAt||0))>15*60000?0:1;
+    return aa-bb||(a.heavy?1:0)-(b.heavy?1:0)||Number(a.size||0)-Number(b.size||0)||Number(a.createdAt||0)-Number(b.createdAt||0);
+  });
 }
-async function writeImportQueue(items){
+async function readImportQueue(){
+  if(importQueueCache)return importQueueCache.map(x=>({...x}));
+  if(!importQueueLoad)importQueueLoad=(async()=>{
+    let items=[];
+    try{const rec=await reqP(tx('system').get(IMPORT_QUEUE_ID));if(rec&&Array.isArray(rec.items))items=rec.items}catch(e){}
+    for(const item of items)item.running=false;
+    importQueueCache=importQueueSort(items);
+    return importQueueCache;
+  })();
+  await importQueueLoad;
+  return importQueueCache.map(x=>({...x}));
+}
+async function persistImportQueue(){
+  if(!importQueueCache)return;
+  const snapshot=importQueueCache.map(x=>({...x}));
+  importQueueWrite.push(snapshot);
+  if(importQueueWriteBusy)return;
+  importQueueWriteBusy=true;
   try{
-    if(!items.length)await reqP(tx('system','readwrite').delete(IMPORT_QUEUE_ID));
-    else await reqP(tx('system','readwrite').put({id:IMPORT_QUEUE_ID,items,updatedAt:Date.now()}));
-  }catch(e){}
+    while(importQueueWrite.length){
+      const items=importQueueWrite.shift();
+      try{
+        if(!items.length)await reqP(tx('system','readwrite').delete(IMPORT_QUEUE_ID));
+        else await reqP(tx('system','readwrite').put({id:IMPORT_QUEUE_ID,items,updatedAt:Date.now()}));
+      }catch(e){}
+    }
+  }finally{importQueueWriteBusy=false}
 }
 async function enqueueImportBook(item){
-  const items=await readImportQueue();
-  if(!items.some(x=>String(x.bookId)===String(item.bookId)))items.push(item);
-  items.sort((a,b)=>(a.bible?1:0)-(b.bible?1:0)||Number(a.createdAt||0)-Number(b.createdAt||0));
-  await writeImportQueue(items);
+  await readImportQueue();
+  item.running=false;
+  item.size=Number(item.size||0);
+  item.heavy=item.heavy!==undefined?!!item.heavy:(!!item.sourceBacked||!!item.bible||item.size>50*1024*1024);
+  const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
+  if(i>=0)importQueueCache[i]={...importQueueCache[i],...item};
+  else importQueueCache.push(item);
+  importQueueSort(importQueueCache);
+  await persistImportQueue();
   try{updateLockIndicators(true)}catch(e){}
-  scheduleImportQueue(600);
+  scheduleImportQueue(300);
 }
-async function runImportQueueSlice(){
-  if(importQueueBusy||importBusy)return;
-  const items=await readImportQueue();
-  if(!items.length)return;
-  const item=items[0];
-  importQueueBusy=true;
+async function pickImportQueueItem(lane){
+  await readImportQueue();
+  const item=importQueueCache.find(x=>!x.running&&!!x.heavy===(lane==='heavy'));
+  if(!item)return null;
+  item.running=lane;
+  await persistImportQueue();
+  return {...item};
+}
+async function finishImportQueueItem(item,remove,error){
+  await readImportQueue();
+  const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
+  if(i>=0){
+    if(remove)importQueueCache.splice(i,1);
+    else{
+      importQueueCache[i].running=false;
+      importQueueCache[i].attempts=Number(item.attempts||importQueueCache[i].attempts||0);
+      importQueueCache[i].lastError=error||'';
+    }
+  }
+  importQueueSort(importQueueCache);
+  await persistImportQueue();
+  try{await updateLockIndicators(true)}catch(e){}
+  try{await renderBooks()}catch(e){}
+  try{if($('reader').style.display!=='block')await renderSection()}catch(e){}
+}
+async function processImportQueueItem(item){
   let remove=true,error='';
   try{
     const meta=await getBookMeta(item.bookId);
-    if(!meta||!meta.indexing){return}
+    if(!meta||!meta.indexing)return {remove:true,error:''};
     const src=await getBookSource(item.bookId);
     const file=src&&(src.jwpub instanceof Blob?src.jwpub:(src.file instanceof Blob?src.file:null));
     if(!file)throw new Error('原始包不可用，无法整理');
@@ -44,7 +101,6 @@ async function runImportQueueSlice(){
     b.manifestName=meta.manifestName||b.manifestName;
     await saveBook(b,{sourceBacked:!!item.sourceBacked,sourceBackedBible:!!item.sourceBacked&&!!b.bibleData});
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
-    remove=true;
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length});
   }catch(e){
     error=String(e&&e.message||e||'');
@@ -60,28 +116,38 @@ async function runImportQueueSlice(){
       }
     }catch(_e){}
     logDiag('warn','后台整理出版物失败',{id:item.bookId,message:error,attempts});
+  }
+  return {remove,error};
+}
+async function runImportQueueLane(lane){
+  if(importQueueRunning[lane]||importBusy)return;
+  importQueueRunning[lane]=true;updateImportQueueBusy();
+  let item=null;
+  try{
+    item=await pickImportQueueItem(lane);
+    if(!item)return;
+    const r=await processImportQueueItem(item);
+    await finishImportQueueItem(item,r.remove,r.error);
+  }catch(e){
+    if(item)await finishImportQueueItem(item,false,String(e&&e.message||e||''));
   }finally{
-    importQueueBusy=false;
-    const latest=await readImportQueue();
-    const rest=latest.filter(x=>String(x.bookId)!==String(item.bookId));
-    if(!remove)rest.push(item);
-    rest.sort((a,b)=>(a.bible?1:0)-(b.bible?1:0)||Number(a.createdAt||0)-Number(b.createdAt||0));
-    await writeImportQueue(rest);
+    importQueueRunning[lane]=false;updateImportQueueBusy();
     try{await updateLockIndicators(true)}catch(e){}
-    try{await renderBooks()}catch(e){}
-    try{if($('reader').style.display!=='block')await renderSection()}catch(e){}
-    if(rest.length)scheduleImportQueue(900);
     try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
+    if(importQueueCache&&importQueueCache.length)scheduleImportQueue(700);
   }
 }
+function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light)}
 function scheduleImportQueue(delay=800){
-  if(importQueueTimer||importQueueBusy)return;
-  if(typeof importBusy!=='undefined'&&importBusy)return;
+  if(importQueueTimer)return;
+  if(importBusy)return;
   if(lockEnabled()&&!vaultKey)return;
   if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
-  importQueueTimer=setTimeout(()=>{importQueueTimer=null;runImportQueueSlice()},Math.max(200,Number(delay)||0));
+  importQueueTimer=setTimeout(()=>{
+    importQueueTimer=null;
+    for(const lane of IMPORT_QUEUE_LANES)runImportQueueLane(lane);
+  },Math.max(200,Number(delay)||0));
 }
-
 function showImportQueueStatus(){
   readImportQueue().then(async items=>{
     const metas=await allBooks().catch(()=>[]);
@@ -89,7 +155,7 @@ function showImportQueueStatus(){
     const lines=[`${items.length} ${t('本待整理')}`,''];
     for(const item of items){
       const m=byId.get(String(item.bookId))||{};
-      const state=m.indexingError?t('整理失败'):m.indexing?t('排队中/整理中'):t('已完成');
+      const state=item.running?t('正在整理'):m.indexingError?t('整理失败'):m.indexing?t('排队中'):t('已完成');
       lines.push(`《${m.displayTitle||m.title||item.bookId}》：${state}${item.attempts?` · ${t('尝试')} ${item.attempts}`:''}`);
     }
     lines.push('','关闭窗口不会停止后台整理；完成后书库和当前栏目会自动刷新。');
