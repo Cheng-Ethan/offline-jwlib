@@ -245,4 +245,6 @@ Under **More → Settings & diagnostics → Reading & storage settings → Appea
 - **Light**: always light;
 - **Dark**: always dark.
 
+After a theme switch or when new content opens, the app checks text against its background. Some imported publications carry their own colours, and older content may hard-code a colour that is nearly invisible in the new theme; the app automatically moves that text to a readable lightness while keeping its hue, so you do not have to fix it by hand.
+
 The app never uses an IP address to guess a location, never asks for location permission and never goes online. Sunrise/sunset mode only approximates from the system time zone. The last decision is restored immediately when the file is reopened. The choice stays on this device.

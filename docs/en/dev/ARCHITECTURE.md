@@ -83,7 +83,7 @@ src/index.template.html
 | `04-import-queue.js` | Background indexing queue with light/heavy lanes, small-first ordering and resume support |
 | `04-reader-up.js` | Reader up stack: section snapshots, TOC levels and exit-to-section |
 | `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
-| `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
+| `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group, automatic text/background contrast correction |
 | `07-jwlibrary-text.js` | Text/date/locale and Location-key helpers for official backups, plus size/colour constants |
 | `07-jwlibrary-zip.js` | ZIP central-directory copying, CRC table, member reads and a streaming ZIP writer; official `.jwlibrary` members are read and copied through Blob slices |
 | `07-jwlibrary-sqlite.js` | Small sql.js helpers: open a database, run statements and write Locations |

@@ -192,8 +192,192 @@ function applyTheme() {
       if (themeMode() === 'solar') applyTheme();
     }, 60000);
   }
+  try { if (typeof scheduleContrastGuard === 'function') scheduleContrastGuard(); } catch (e) {}
   return theme;
 }
+
+// ---- Automatic contrast guard -------------------------------------------
+// The tokens above are the source of truth, but imported publications can
+// carry their own inline colours and an element can still end up with dark
+// ink on a dark background (or the reverse). After each theme change and each
+// content render, measure the real text/background pair. Only when it misses
+// the WCAG threshold, move the text lightness away from the background while
+// keeping its hue, so the fix blends in instead of replacing the design.
+const CONTRAST_NORMAL = 4.5;
+const CONTRAST_LARGE = 3;
+const contrastFixed = [];
+let contrastTimer = 0;
+let contrastLastRun = 0;
+let contrastObserver = null;
+
+function parseCssColor(value) {
+  const s = String(value || '').trim();
+  if (!s || s === 'transparent') return null;
+  let m = s.match(/^rgba?\(([^)]+)\)$/i);
+  if (m) {
+    const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(Number);
+    if (p.length < 3 || p.some(n => !Number.isFinite(n))) return null;
+    return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+  }
+  m = s.match(/^#([0-9a-f]{3,8})$/i);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3 || h.length === 4) h = h.split('').map(c => c + c).join('');
+    if (h.length !== 6 && h.length !== 8) return null;
+    const n = parseInt(h.slice(0, 6), 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1 };
+  }
+  return null;
+}
+function compositeColor(fg, bg) {
+  const a = Math.max(0, Math.min(1, fg.a));
+  return { r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a), a: 1 };
+}
+function relativeLuminance(c) {
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+function contrastRatio(a, b) {
+  const l1 = relativeLuminance(a), l2 = relativeLuminance(b);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+function rgbToHsl(c) {
+  const r = c.r / 255, g = c.g / 255, b = c.b / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s, l };
+}
+function hslToRgb(h, s, l) {
+  h = ((h % 360) + 360) % 360 / 360;
+  if (s === 0) { const v = Math.round(l * 255); return { r: v, g: v, b: v, a: 1 }; }
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue = t => {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  return { r: Math.round(hue(h + 1 / 3) * 255), g: Math.round(hue(h) * 255), b: Math.round(hue(h - 1 / 3) * 255), a: 1 };
+}
+function contrastReadableColor(fg, bg, need) {
+  if (!fg || !bg) return null;
+  if (contrastRatio(compositeColor(fg, bg), bg) >= need - 0.01) return null;
+  const hsl = rgbToHsl(fg);
+  const lighten = relativeLuminance(bg) < 0.5;
+  let lo = lighten ? hsl.l : 0;
+  let hi = lighten ? 1 : hsl.l;
+  let best = null;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    const candidate = hslToRgb(hsl.h, hsl.s, mid);
+    if (contrastRatio(candidate, bg) >= need - 0.01) {
+      best = candidate;
+      if (lighten) hi = mid; else lo = mid;
+    } else if (lighten) lo = mid; else hi = mid;
+  }
+  if (best) return best;
+  // Mid-tone backgrounds can make both ends fail; pick whichever end wins.
+  const white = { r: 255, g: 255, b: 255, a: 1 }, black = { r: 0, g: 0, b: 0, a: 1 };
+  return contrastRatio(white, bg) >= contrastRatio(black, bg) ? white : black;
+}
+function effectiveBackgroundColor(el) {
+  const stack = [];
+  for (let n = el; n; n = n.parentElement) {
+    let cs;
+    try { cs = getComputedStyle(n); } catch (e) { return null; }
+    // A gradient or photo makes the real backdrop unknowable, so leave it be.
+    if (cs.backgroundImage && cs.backgroundImage !== 'none') return null;
+    const c = parseCssColor(cs.backgroundColor);
+    if (c && c.a > 0) { stack.push(c); if (c.a >= 0.999) break; }
+  }
+  let out = stack.length ? stack.pop() : { r: 255, g: 255, b: 255, a: 1 };
+  while (stack.length) out = compositeColor(stack.pop(), out);
+  return out;
+}
+function directTextOf(el) {
+  let text = '';
+  const nodes = el.childNodes || [];
+  for (let i = 0; i < nodes.length; i++) if (nodes[i].nodeType === 3) text += nodes[i].nodeValue || '';
+  text = text.trim();
+  if (!text && /^(input|textarea)$/i.test(el.tagName || '')) text = String(el.value || el.placeholder || '').trim();
+  return text;
+}
+function runContrastGuard() {
+  if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return;
+  // Undo the previous pass first so a second pass measures the original design.
+  for (const item of contrastFixed) {
+    try {
+      if (item.color) item.el.style.setProperty('color', item.color, item.priority);
+      else item.el.style.removeProperty('color');
+    } catch (e) {}
+  }
+  contrastFixed.length = 0;
+  const all = document.body.getElementsByTagName('*');
+  for (let i = 0; i < all.length; i++) {
+    const el = all[i];
+    const tag = String(el.tagName || '').toUpperCase();
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') continue;
+    if (!directTextOf(el)) continue;
+    let cs;
+    try { cs = getComputedStyle(el); } catch (e) { continue; }
+    if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+    if (cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color) continue;
+    if (!el.getClientRects || el.getClientRects().length === 0) continue;
+    let cumulative = 1;
+    for (let n = el; n; n = n.parentElement) {
+      const o = Number(getComputedStyle(n).opacity);
+      if (Number.isFinite(o)) cumulative *= o;
+      if (cumulative < 0.75) break;
+    }
+    if (cumulative < 0.75) continue;
+    const fg = parseCssColor(cs.color);
+    const bg = effectiveBackgroundColor(el);
+    if (!fg || fg.a < 0.05 || !bg) continue;
+    const size = parseFloat(cs.fontSize) || 16;
+    const weight = parseInt(cs.fontWeight, 10) || 400;
+    const need = size >= 24 || (size >= 18.66 && weight >= 700) ? CONTRAST_LARGE : CONTRAST_NORMAL;
+    const fixed = contrastReadableColor({ ...fg, a: fg.a * cumulative }, bg, need);
+    if (!fixed) continue;
+    contrastFixed.push({ el, color: el.style.getPropertyValue('color'), priority: el.style.getPropertyPriority('color') });
+    el.style.setProperty('color', `rgb(${fixed.r}, ${fixed.g}, ${fixed.b})`, 'important');
+  }
+}
+function scheduleContrastGuard() {
+  if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return;
+  if (contrastTimer) return;
+  const run = () => { contrastTimer = 0; contrastLastRun = Date.now(); try { runContrastGuard(); } catch (e) {} };
+  try {
+    // A render loop can fire many mutations per second. Keep one pass before
+    // the next paint but do not rescan more than about four times a second.
+    const wait = 250 - (Date.now() - contrastLastRun);
+    if (wait > 0) contrastTimer = setTimeout(run, wait);
+    else if (typeof requestAnimationFrame === 'function') contrastTimer = requestAnimationFrame(run);
+    else contrastTimer = setTimeout(run, 80);
+  } catch (e) { contrastTimer = 0; }
+}
+function installContrastGuard() {
+  if (typeof document === 'undefined' || !document.body) return;
+  try {
+    if (typeof MutationObserver === 'function' && !contrastObserver) {
+      contrastObserver = new MutationObserver(list => {
+        for (const m of list) if (m.type === 'childList' || m.type === 'characterData') { scheduleContrastGuard(); return; }
+      });
+      contrastObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+  } catch (e) {}
+  scheduleContrastGuard();
+}
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installContrastGuard, { once: true });
+  else installContrastGuard();
+}
+
 function themeModeLabel(mode) {
   return mode === 'light' ? t('浅色') : mode === 'dark' ? t('深色') : mode === 'solar' ? t('日出日落') : t('跟随系统');
 }

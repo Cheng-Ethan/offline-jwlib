@@ -17,7 +17,7 @@ function applyPinyinDom(root){
         rt.style.setProperty('display',display,'important');
         rt.style.setProperty('font-size','0.62em','important');
         rt.style.setProperty('line-height','1.05','important');
-        rt.style.setProperty('color','#5d7079','important');
+        rt.style.setProperty('color','var(--muted)','important');
       }else{
         rt.style.setProperty('display','none','important');
       }

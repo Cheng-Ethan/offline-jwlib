@@ -8,7 +8,7 @@
 
 - `tests/build-check.mjs`: version, module concatenation, template placeholders and main/`dist` hash equality;
 - `tests/module-check.mjs`: sequential module order, opening/closing IIFE, duplicate top-level names and empty modules;
-- `tests/theme-check.mjs`: theme defaults, solar approximation, polar day/night, automatic-mode cache;
+- `tests/theme-check.mjs`: theme defaults, solar approximation, polar day/night, automatic-mode cache, contrast maths and automatic colour correction;
 - `tests/jwlibrary-check.mjs`: stable GUIDs, word-index/character-offset conversion, location keys, colour mapping and module order.
 
 **There is no browser E2E suite yet**, and no real `.jwlibrary` fixture is committed; [`验证记录.md`](../../../验证记录.md) is a one-off 0.4.0-era record, not a repeatable suite.

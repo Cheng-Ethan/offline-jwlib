@@ -83,7 +83,7 @@ src/index.template.html
 | `04-import-queue.js` | 后台整理队列：轻重两车道、小文件优先、断点续传 |
 | `04-reader-up.js` | 阅读器返回栈：栏目快照、目录层级与退出到栏目 |
 | `04-navigation-history.js` | 侧栏、翻页/滑动、字号、书签与阅读器工具菜单 |
-| `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组 |
+| `06-theme.js` | 自动日夜主题、时区坐标、日出日落近似、设置面板里的“外观”分组、文字与背景对比度自动校正 |
 | `07-jwlibrary-text.js` | 官方备份的文本/日期/语言与 Location 键辅助，及体积/颜色常量 |
 | `07-jwlibrary-zip.js` | ZIP 中央目录复制、CRC 表、成员读取与流式 ZIP 写出；官方 `.jwlibrary` 按 Blob 成员读取和复制 |
 | `07-jwlibrary-sqlite.js` | sql.js 小工具：打开数据库、执行语句与 Location 写入 |
