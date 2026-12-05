@@ -156,9 +156,9 @@ function bindLockUI(){
     await resetAllAppData();
   };
   for(const id of ['lockPassword','lockRecovery']){const el=$(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter')unlock.click()})}
-  const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=()=>{
-    if(typeof bibleCacheSummary!=='undefined'&&bibleCacheSummary.pending>0)showBibleCacheStatus();
-    else showPlaintextBooksPanel();
+  const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=async()=>{
+    let items=[];try{items=await readImportQueue()}catch(e){}
+    if(items.length)showImportQueueStatus();else showPlaintextBooksPanel();
   };
 }
 async function enableVault(password,timeout,onProgress){
@@ -247,14 +247,14 @@ async function showPlaintextBooksPanel(){
 async function updateLockIndicators(force){
   try{
     const badge=$('lockWarnBtn'),countEl=$('lockWarnCount'),banner=$('lockBanner');
-    const cachePending=typeof bibleCacheSummary!=='undefined'&&Number(bibleCacheSummary.pending||0)>0;
-    if(cachePending){
+    let queue=[];try{queue=await readImportQueue()}catch(e){}
+    if(queue.length){
       if(badge){
-        badge.hidden=false;badge.dataset.cache='1';
-        badge.title=`正在缓存圣经章节：已缓存 ${bibleCacheSummary.cached} / ${bibleCacheSummary.total} 章`;
+        badge.hidden=false;
+        badge.title=`正在整理 ${queue.length} 本资料`;
         badge.setAttribute('aria-label',badge.title);
       }
-      if(countEl)countEl.textContent=Number(bibleCacheSummary.pending)>99?'99+':String(bibleCacheSummary.pending);
+      if(countEl)countEl.textContent=queue.length>99?'99+':String(queue.length);
       if(banner)banner.hidden=true;
       return;
     }

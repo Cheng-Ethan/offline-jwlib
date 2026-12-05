@@ -38,6 +38,7 @@ src/index.template.html
 | `00-html.js` | HTML sanitising (`cleanHtml`), asset lookup and CSS URL rewriting, `safeText`, byte/ID helpers |
 | `00-vault.js` | App lock: PBKDF2, DEK wrapping/unwrapping, user-record sealing, one-time plaintext migration, plaintext audit |
 | `00-bible.js` | Per-chapter Bible cache: chapter assets, 8-chapter memory cache, split/repair migration |
+| `00-bible-cache.js` | On-demand chapter HTML cache, cache-version cleanup and per-book cleanup on re-import |
 | `00-bible-source.js` | Read Bible chapter/range HTML directly from the stored original package |
 | `00-source-store.js` | Original JWPUB storage: open the source database, save/count/delete packages and source flags |
 | `00-source-read.js` | On-demand source reads: documents, extracts, dated text, commentary and assets, with chapter/asset caches |
@@ -78,7 +79,8 @@ src/index.template.html
 | `03-reader-references.js` | Block info, Bible reference lists and verse/paragraph actions |
 | `03-reader-dig.js` | Index extract lookup and the verse/paragraph dig panel |
 | `04-bible-toc.js` | Bible table of contents: book/chapter numbers, names and TOC rendering |
-| `04-import-dialog.js` | Import dialog: file staging, overwrite selection and import button |
+| `04-import-dialog.js` | Import dialog: file staging, overwrite selection, import progress and button |
+| `04-import-queue.js` | Background indexing queue for large source-backed publications with resume support |
 | `04-reader-up.js` | Reader up stack: section snapshots, TOC levels and exit-to-section |
 | `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group |
@@ -224,7 +226,7 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 - JWPUB outer/inner ZIP: only the central directory and the requested member are read; STORED `contents` is addressed by offset without copying the whole package.
 - Large databases: read page by page. When memory allows (database ≤192 MB) the decompressed bytes stay as chunked Blobs; otherwise they are written to temporary IndexedDB chunks. The page cache holds 512 pages (~2 MB) and the chunk cache 12×8 MB; both are cleared on success or failure. The source-reading cache keeps recently opened databases up to a 256 MB total, so two ~100 MB books can be switched without decompressing again.
 - A Bible imported with its original package kept stores only the book/chapter index; chapter bodies are read from the package on demand and cached per chapter on first open (encrypted while the app lock is on). Startup/unlock only warms the most recently used source database; chapters are cached on demand and the previous/next chapters are prefetched. Full pre-caching is manual from Diagnostics. Only lean/no-source Bibles get split chapter caches.
-- Publications over 50 MB with their original package kept store only the source and a placeholder book in the foreground; a background queue then parses the TOC/body. The book appears first and is openable only after the `indexing` flag is cleared.
+- Full imports that keep the original package store only the source and a placeholder book in the foreground; a background queue then parses each book's TOC/body. The book appears first and is openable only after the `indexing` flag is cleared.
 - A non-index publication with its original package kept and a source file over 50 MB uses `sourceBacked`: only book/TOC/document metadata is written; bodies, images and extracts are read from the package on demand, so parsed content is not saved twice.
 - Save documents, images and Bible chapters in batches, yielding between batches; this avoids one huge readwrite transaction freezing the interface.
 - Parsed-book backups: split into book, document blocks, image/extract packs and an aux entry; restore writes them one at a time instead of `JSON.parse`-ing the whole book.

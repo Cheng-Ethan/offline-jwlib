@@ -2718,6 +2718,7 @@ async function cleanupOrphanedData(){
       t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理原始包事务被中止'));
     });
   }catch(e){logDiag('warn','清理原始包库失败',{message:e&&e.message||String(e)})}
+  try{if(typeof clearSqliteTempStorage==='function')await clearSqliteTempStorage()}catch(e){}
   bookLoadCache.clear();
   try{closeSourceDbs()}catch(e){}
   return removed;
@@ -4435,45 +4436,12 @@ function lockStateOf(book){
 // Opening a scripture then reads only the few KB of that chapter instead of the
 // whole Bible, no matter how rare the chapter is.
 const BIBLE_CHAPTER_PREFIX='bible/chapter/';
-const BIBLE_HTML_PREFIX='bible-html/';
 const BIBLE_CHAPTER_MEM_MAX=8;
 const bibleChapterMemCache=new Map();
 
 function bibleChapterAssetName(book,chapter){return `${BIBLE_CHAPTER_PREFIX}${Number(book)}:${Number(chapter)}`}
-function bibleHtmlCacheName(book,chapter){return `${BIBLE_HTML_PREFIX}${Number(book)}:${Number(chapter)}`}
 
 function isBibleChapterAsset(name){return String(name||'').startsWith(BIBLE_CHAPTER_PREFIX)}
-function isBibleHtmlCacheAsset(name){return String(name||'').startsWith(BIBLE_HTML_PREFIX)}
-async function getCachedBibleHtml(bookId,gen,book,chapter){
-  try{
-    const rec=await getBookAsset(bookId,gen,bibleHtmlCacheName(book,chapter));
-    if(!rec||!rec.blob)return '';
-    if(rec.encrypted){
-      if(!vaultKey)return '';
-      try{
-        const bytes=await decryptVaultBytes(new Uint8Array(await rec.blob.arrayBuffer()),`bibleHtml:${bookId}:${gen}:${book}:${chapter}`);
-        return new TextDecoder().decode(bytes);
-      }catch(e){return ''}
-    }
-    if(lockEnabled())return '';
-    return typeof rec.blob.text==='function'?await rec.blob.text():new TextDecoder().decode(await rec.blob.arrayBuffer());
-  }catch(e){}
-  return '';
-}
-async function putCachedBibleHtml(bookId,gen,book,chapter,html){
-  if(!html)return;
-  const name=bibleHtmlCacheName(book,chapter);
-  if(lockEnabled()){
-    if(!vaultKey)return;
-    try{
-      const cipher=await encryptVaultBytes(new TextEncoder().encode(html),`bibleHtml:${bookId}:${gen}:${book}:${chapter}`);
-      await putBookAssetRaw(bookId,gen,name,new Blob([cipher]),{encrypted:true});
-    }catch(e){}
-    return;
-  }
-  try{await putBookAssetRaw(bookId,gen,name,new Blob([html],{type:'text/html'}))}catch(e){}
-}
-
 async function mapLimit(items,limit,fn){
   const out=new Array(items.length);let next=0;
   const workers=Array.from({length:Math.min(Math.max(1,limit),items.length)},async()=>{
@@ -4593,6 +4561,7 @@ function bibleTextCacheSet(bookId,gen,book,chapter,value){
   bibleTextCache.delete(key);bibleTextCache.set(key,value);
   while(bibleTextCache.size>BIBLE_TEXT_CACHE_MAX)bibleTextCache.delete(bibleTextCache.keys().next().value);
 }
+
 
 async function bibleCacheStatus(meta){
   if(!meta||!meta.id)return {state:'none'};
@@ -4759,147 +4728,72 @@ function scheduleBibleSplit(){
   return bibleSplitPromise;
 }
 
-// Background Bible chapter cache. The import keeps only the source package and
-// chapter index; this worker fills the per-chapter HTML cache while the app is
-// idle. It scans existing cache assets on every start, so it resumes naturally
-// after a reload without a large persisted queue.
-let bibleCachePlan=null,bibleCacheTimer=null,bibleCacheRunning=false;
-let bibleCacheHoldUntil=0;
-const bibleCacheSummary={total:0,cached:0,pending:0};
 
-function bibleCacheBusy(){
-  // Background caching only stops for the app lock, a hidden tab, or an active
-  // import. Readers, dialogs and normal taps do not pause it.
-  if(Date.now()<bibleCacheHoldUntil)return true;
-  if(typeof importBusy!=='undefined'&&importBusy)return true;
-  if(typeof importQueueBusy!=='undefined'&&importQueueBusy)return true;
-  if(lockEnabled()&&!vaultKey)return true;
-  if(typeof document!=='undefined'&&document.visibilityState==='hidden')return true;
-  return false;
-}
-function bibleCacheStatusText(){
-  const s=bibleCacheSummary;
-  const lines=[`总进度：已缓存 ${s.cached} / ${s.total} 章${s.pending?`，剩余 ${s.pending} 章`:'，已全部缓存'}`];
-  if(bibleCachePlan){
-    for(const b of bibleCachePlan.books){
-      if(!b.chapters.length)continue;
-      lines.push(`《${b.title}》：${b.cachedCount||0} / ${b.chapters.length}`);
-    }
-  }
-  if(s.pending)lines.push('','关闭窗口不会停止缓存；应用打开时会在空闲时继续。');
-  return lines.join('\n');
-}
-let bibleCacheWasPending=false;
-function updateBibleCacheIndicator(){
-  const btn=document.getElementById('lockWarnBtn'),count=document.getElementById('lockWarnCount');
-  if(!btn)return;
-  const pending=Number(bibleCacheSummary.pending||0);
-  if(pending>0){
-    bibleCacheWasPending=true;
-    btn.hidden=false;btn.dataset.cache='1';
-    if(count)count.textContent=pending>99?'99+':String(pending);
-    btn.title=`正在缓存圣经章节：已缓存 ${bibleCacheSummary.cached} / ${bibleCacheSummary.total} 章`;
-    btn.setAttribute('aria-label',btn.title);
-  }else if(bibleCacheWasPending){
-    bibleCacheWasPending=false;
-    btn.dataset.cache='';
-    try{updateLockIndicators(true)}catch(e){}
-  }
-  const m=document.getElementById('modal');
-  const title=document.getElementById('modalTitle');
-  if(m&&m.style.display==='flex'&&title&&title.textContent===t('正在缓存圣经章节')){
-    const text=document.getElementById('modalText');if(text)text.textContent=bibleCacheStatusText();
-  }
-}
-function showBibleCacheStatus(){
-  say(t('正在缓存圣经章节'),bibleCacheStatusText());
-  scheduleBibleCache(400);
-}
-async function buildBibleCachePlan(){
-  const metas=await allBooks();
-  const books=[];
-  for(const m of metas){
-    if(!(m.hasBible||m.bibleIndex)||sourceStateOf(m)==='none')continue;
-    let aux=null;try{aux=await getBookAux(m.id,m.gen)}catch(e){}
-    const data=aux&&aux.bibleData;
-    if(!data||!data.sourceOnly)continue;
-    const keys=Object.keys(data.chapterIndex||{}).length?Object.keys(data.chapterIndex):Object.keys(data.chapters||{});
-    const chapters=[];const seen=new Set();
-    for(const k of keys){
-      const p=String(k).split(':'),b=Number(p[0]),c=Number(p[1]);
-      if(!b||!c||seen.has(`${b}:${c}`))continue;
-      seen.add(`${b}:${c}`);chapters.push({b,c,key:`${b}:${c}`});
-    }
-    chapters.sort((a,b)=>a.b-b.b||a.c-b.c);
-    if(!chapters.length)continue;
-    const cached=new Set();
-    try{
-      await new Promise((res,rej)=>{
-        const t=idb.transaction('bookAssets','readonly');
-        const q=t.objectStore('bookAssets').index('byBook').openCursor(IDBKeyRange.only(m.id));
-        q.onsuccess=e=>{const c=e.target.result;if(!c){res();return}const v=c.value;if((m.gen===undefined||v.gen===undefined||v.gen===m.gen)&&isBibleHtmlCacheAsset(v.name))cached.add(String(v.name).slice(BIBLE_HTML_PREFIX.length));c.continue()};
-        q.onerror=()=>rej(q.error);
-      });
-    }catch(e){}
-    let cachedCount=0;for(const ch of chapters)if(cached.has(ch.key))cachedCount++;
-    books.push({bookId:String(m.id),gen:m.gen,title:m.displayTitle||m.title||m.id,chapters,cached,next:0,cachedCount,pending:chapters.length-cachedCount});
-  }
-  let total=0,cached=0,pending=0;
-  for(const b of books){total+=b.chapters.length;cached+=b.cachedCount;pending+=b.pending}
-  Object.assign(bibleCacheSummary,{total,cached,pending});
-  return {books,total,cached,pending};
-}
-function scheduleBibleCache(delay=1200,rebuild=false){
-  if(rebuild)bibleCachePlan=null;
-  if(bibleCacheTimer||bibleCacheRunning)return;
-  if(lockEnabled()&&!vaultKey)return;
-  if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
-  bibleCacheTimer=setTimeout(()=>{
-    bibleCacheTimer=null;
-    try{
-      if(typeof requestIdleCallback==='function')requestIdleCallback(()=>runBibleCacheSlice(),{timeout:2000});
-      else runBibleCacheSlice();
-    }catch(e){runBibleCacheSlice()}
-  },Math.max(200,Number(delay)||0));
-}
-function holdBibleCache(ms=4000,replace=false){
-  const until=Date.now()+Math.max(0,Number(ms)||0);
-  bibleCacheHoldUntil=replace?until:Math.max(bibleCacheHoldUntil,until);
-  if(bibleCacheTimer){try{clearTimeout(bibleCacheTimer)}catch(e){}bibleCacheTimer=null}
-}
-async function runBibleCacheSlice(){
-  if(bibleCacheRunning)return;
-  if(bibleCacheBusy()){scheduleBibleCache(2500);return}
-  bibleCacheRunning=true;
-  let processed=0;
+// On-demand Bible chapter HTML cache. Kept separate from the chapter split
+// store so the cache can be versioned and cleared without touching books.
+const BIBLE_HTML_PREFIX='bible-html/';
+const BIBLE_HTML_CACHE_VERSION=2;
+function bibleHtmlCacheName(book,chapter){return `${BIBLE_HTML_PREFIX}${Number(book)}:${Number(chapter)}`}
+function isBibleHtmlCacheAsset(name){return String(name||'').startsWith(BIBLE_HTML_PREFIX)}
+async function getCachedBibleHtml(bookId,gen,book,chapter){
   try{
-    if(!bibleCachePlan)bibleCachePlan=await buildBibleCachePlan();
-    updateBibleCacheIndicator();
-    if(!bibleCachePlan.pending)return;
-    const started=Date.now();
-    for(const book of bibleCachePlan.books){
-      while(book.next<book.chapters.length&&book.cached.has(book.chapters[book.next].key))book.next++;
-      if(book.next>=book.chapters.length)continue;
-      const meta=await getBookMeta(book.bookId);
-      if(!meta||(book.gen!==undefined&&meta.gen!==book.gen)){book.next=book.chapters.length;continue}
-      const ch=book.chapters[book.next];
-      let html='';
-      try{html=await sourceBibleChapterHtml(book.bookId,ch.b,ch.c)}catch(e){logDiag('warn','后台缓存章节失败',{bookId:book.bookId,chapter:ch.key,message:e&&e.message||String(e)})}
-      book.next++;
-      book.pending=Math.max(0,book.pending-1);
-      bibleCacheSummary.pending=Math.max(0,bibleCacheSummary.pending-1);
-      if(html){book.cached.add(ch.key);book.cachedCount=Number(book.cachedCount||0)+1;bibleCacheSummary.cached++}
-      else logDiag('warn','后台缓存章节为空',{bookId:book.bookId,chapter:ch.key});
-      updateBibleCacheIndicator();
-      processed++;
-      if(processed>=1||Date.now()-started>350||bibleCacheBusy())break;
+    const rec=await getBookAsset(bookId,gen,bibleHtmlCacheName(book,chapter));
+    if(!rec||!rec.blob)return '';
+    if(rec.encrypted){
+      if(!vaultKey)return '';
+      try{
+        const bytes=await decryptVaultBytes(new Uint8Array(await rec.blob.arrayBuffer()),`bibleHtml:${bookId}:${gen}:${book}:${chapter}`);
+        return new TextDecoder().decode(bytes);
+      }catch(e){return ''}
     }
-  }catch(e){logDiag('warn','后台缓存圣经章节失败',{message:e&&e.message||String(e)})}
-  finally{
-    bibleCacheRunning=false;
-    updateBibleCacheIndicator();
-    if(bibleCacheSummary.pending>0)scheduleBibleCache(900);
+    if(lockEnabled())return '';
+    return typeof rec.blob.text==='function'?await rec.blob.text():new TextDecoder().decode(await rec.blob.arrayBuffer());
+  }catch(e){}
+  return '';
+}
+async function putCachedBibleHtml(bookId,gen,book,chapter,html){
+  if(!html)return;
+  const name=bibleHtmlCacheName(book,chapter);
+  if(lockEnabled()){
+    if(!vaultKey)return;
+    try{
+      const cipher=await encryptVaultBytes(new TextEncoder().encode(html),`bibleHtml:${bookId}:${gen}:${book}:${chapter}`);
+      await putBookAssetRaw(bookId,gen,name,new Blob([cipher]),{encrypted:true});
+    }catch(e){}
+    return;
   }
+  try{await putBookAssetRaw(bookId,gen,name,new Blob([html],{type:'text/html'}))}catch(e){}
+}
+async function clearBibleCacheForBook(bookId){
+  let removed=0;
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite');
+      const req=t.objectStore('bookAssets').index('byBook').openCursor(IDBKeyRange.only(bookId));
+      req.onsuccess=e=>{const c=e.target.result;if(!c){res();return}const n=String(c.value&&c.value.name||'');if(n.startsWith(BIBLE_HTML_PREFIX)||n.startsWith('bible/chapter/')){t.objectStore('bookAssets').delete(c.primaryKey);removed++}c.continue()};
+      req.onerror=()=>rej(req.error);
+      t.onabort=()=>rej(t.error||new Error('清理章节缓存事务被中止'));
+    });
+  }catch(e){}
+  try{bookLoadCache.delete(String(bookId))}catch(e){}
+  return removed;
+}
+async function ensureBibleHtmlCacheVersion(){
+  let rec=null;try{rec=await reqP(tx('system').get('bibleHtmlCacheSchema'))}catch(e){}
+  if(rec&&Number(rec.version)===BIBLE_HTML_CACHE_VERSION)return 0;
+  let removed=0;
+  try{
+    await new Promise((res,rej)=>{
+      const t=idb.transaction('bookAssets','readwrite');
+      const req=t.objectStore('bookAssets').openCursor();
+      req.onsuccess=e=>{const c=e.target.result;if(!c){res();return}if(isBibleHtmlCacheAsset(c.value&&c.value.name)){t.objectStore('bookAssets').delete(c.primaryKey);removed++}c.continue()};
+      req.onerror=()=>rej(req.error);
+      t.onabort=()=>rej(t.error||new Error('清理旧章节缓存事务被中止'));
+    });
+  }catch(e){logDiag('warn','清理旧版章节缓存失败',{message:e&&e.message||String(e)})}
+  try{await reqP(tx('system','readwrite').put({id:'bibleHtmlCacheSchema',version:BIBLE_HTML_CACHE_VERSION,at:Date.now(),removed}))}catch(e){}
+  if(removed)logDiag('info','已清理旧版圣经章节缓存',{removed});
+  return removed;
 }
 
 // Read Bible chapter/range HTML directly from a stored original package.
@@ -8529,18 +8423,10 @@ function createSystemDiagnosticsPanel(){
         say('重建完成',`成功 ${ok.length} 本${ok.length?`：\n${ok.map(x=>`${x.title}（${x.chapters} 章，${fmtMb(x.bytes)}）`).join('\n')}`:''}${bad.length?`\n\n未完成 ${bad.length} 本：\n${bad.map(x=>`${x.title}：${x.error}`).join('\n')}`:''}`);
       }catch(e){say('重建失败',e.message||String(e));await renderDiag()}
     }),
-    mkDiagBtn('预缓存全部圣经章节',async()=>{
-      if(!(await askConfirm('预缓存全部圣经章节','会在后台逐章读取并按需缓存。阅读和打开弹窗时也会继续，可能占用一些 CPU。继续？','开始')))return;
-      if(lockEnabled()&&!vaultKey){say('应用锁','请先解锁再预缓存。');return}
-      scheduleBibleCache(0,true);
-      say('预缓存圣经章节','已开始后台缓存。首页题头的叹号会显示进度，全部缓存完自动隐藏。');
-    }),
     mkDiagBtn(t('拼音自检'),()=>{const d=pinyinDebug();say(t('拼音自检'),Object.entries(d).map(([k,v])=>`${k}: ${v===null?'—':v}`).join('\n'))}),
     mkDiagBtn(t('复制诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();await copyText(JSON.stringify(lastDiag,null,2));say(t('已复制'),'诊断信息已复制到剪贴板。')}catch(e){say(t('复制失败'),e.message||String(e))}}),
     mkDiagBtn(t('下载诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();download(new Blob([JSON.stringify(lastDiag,null,2)],{type:'application/json'}),'offline-library-diagnostics.json')}catch(e){say(t('导出失败'),e.message||String(e))}}),
-    mkDiagBtn(t('按原始包清理现有书'),async()=>{if(!(await askConfirm(t('按原始包清理现有书'),t('会清空有原始包的书的解析正文、摘录、研究注释和圣经密文，之后从原始包读取。请先备份。继续？'),t('清理'))))return;try{const r=await stripAllSourceBooks();await renderDiag();say(t('清理完成'),`${t('已处理')} ${r.books} ${t('本出版物')}：${t('正文')} ${r.docs} · ${t('辅助')} ${r.aux} · ${t('圣经')} ${r.bible}`)}catch(e){say(t('清理失败'),e.message||String(e))}}),
-    mkDiagBtn(t('清理旧版冗余'),async()=>{if(!(await askConfirm(t('清理旧版冗余'),'清理已被新版本取代的旧正文/媒体记录？不会删除当前版本。')))return;try{const n=await cleanOldGenerations();await renderDiag();say(t('清理完成'),`已检查 ${n} 份出版物。`)}catch(e){say(t('清理失败'),e.message||String(e))}})
-  );
+);
   wrap.appendChild(diagActions);
   renderDiag();
   return wrap;
@@ -13460,7 +13346,6 @@ async function importFiles(files,opts={}){
  let queued=0;
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
- try{if(typeof holdBibleCache==='function')holdBibleCache(10*60*1000)}catch(e){}
  const total=files.length;
  let currentFile=null,currentTitle='',currentStage='正在准备…';
  const paintImport=(stage,force)=>{
@@ -13497,7 +13382,7 @@ async function importFiles(files,opts={}){
      const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
      if(choice!=='keep')keepSource=false;
    }else if(isIndex){derived=!keepSource}
-   if(keepSource&&ident&&ident.id&&Number(f.size||0)>=50*1024*1024){
+   if(keepSource&&ident&&ident.id){
      const gen=Date.now(),id=String(ident.id);
      const meta={
        id,gen,title:String(ident.title||ident.displayTitle||f.name),displayTitle:String(ident.displayTitle||ident.title||f.name),
@@ -13511,13 +13396,15 @@ async function importFiles(files,opts={}){
      if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${meta.displayTitle}》已经导入。是否用这个文件覆盖？笔记、标签、划线、书签和阅读历史会保留。`))){
        skipped.push(`${meta.displayTitle}（${f.name}）`);continue;
      }
+     try{await clearBibleCacheForBook(id)}catch(e){}
      paintImport('正在保存原始包…');
      const srcRec=await saveBookSource(id,{file:f,name:f.name,size:f.size});
      if(!srcRec)throw new Error('原始包保存失败');
      meta.sourceState=sourceStateOfRecord(srcRec);
      meta.categoryPath=classifyPublication(meta);
      await saveBookMeta(meta);
-     await enqueueImportBook({bookId:id,gen,sourceBacked:!isIndex,bible:/bible|圣经/i.test(String(ident.publicationType||'')),createdAt:Date.now(),attempts:0});
+     const queuedBible=/bible|圣经/i.test(String(ident.publicationType||''));
+     await enqueueImportBook({bookId:id,gen,sourceBacked:!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,createdAt:Date.now(),attempts:0});
      queued++;
      ok.push(`${meta.displayTitle}（${f.name}）（${t('后台整理')}）`);
      logDiag('info','已保存原始包，排队整理',{id,file:f.name,index:isIndex,size:f.size});
@@ -13615,7 +13502,6 @@ async function importFiles(files,opts={}){
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
- try{if(typeof holdBibleCache==='function')holdBibleCache(4000,true)}catch(e){}
  try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1500)}catch(e){}
  try{if(typeof scheduleImportQueue==='function')scheduleImportQueue(1200)}catch(e){}
  await renderBooks();
@@ -13666,6 +13552,7 @@ $('importConfirm').onclick=async()=>{
  }catch(e){reopenMenuAfterDialog();throw e}
 };
 
+
 // Background import queue for large source-backed books. The foreground only
 // stores the original package and a placeholder metadata record; the queue
 // parses the database, writes TOC/body metadata and marks the book ready.
@@ -13685,6 +13572,7 @@ async function enqueueImportBook(item){
   if(!items.some(x=>String(x.bookId)===String(item.bookId)))items.push(item);
   items.sort((a,b)=>(a.bible?1:0)-(b.bible?1:0)||Number(a.createdAt||0)-Number(b.createdAt||0));
   await writeImportQueue(items);
+  try{updateLockIndicators(true)}catch(e){}
   scheduleImportQueue(600);
 }
 async function runImportQueueSlice(){
@@ -13734,7 +13622,9 @@ async function runImportQueueSlice(){
     if(!remove)rest.push(item);
     rest.sort((a,b)=>(a.bible?1:0)-(b.bible?1:0)||Number(a.createdAt||0)-Number(b.createdAt||0));
     await writeImportQueue(rest);
+    try{await updateLockIndicators(true)}catch(e){}
     try{await renderBooks()}catch(e){}
+    try{if($('reader').style.display!=='block')await renderSection()}catch(e){}
     if(rest.length)scheduleImportQueue(900);
     try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
   }
@@ -13745,6 +13635,21 @@ function scheduleImportQueue(delay=800){
   if(lockEnabled()&&!vaultKey)return;
   if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
   importQueueTimer=setTimeout(()=>{importQueueTimer=null;runImportQueueSlice()},Math.max(200,Number(delay)||0));
+}
+
+function showImportQueueStatus(){
+  readImportQueue().then(async items=>{
+    const metas=await allBooks().catch(()=>[]);
+    const byId=new Map(metas.map(m=>[String(m.id),m]));
+    const lines=[`${items.length} ${t('本待整理')}`,''];
+    for(const item of items){
+      const m=byId.get(String(item.bookId))||{};
+      const state=m.indexingError?t('整理失败'):m.indexing?t('排队中/整理中'):t('已完成');
+      lines.push(`《${m.displayTitle||m.title||item.bookId}》：${state}${item.attempts?` · ${t('尝试')} ${item.attempts}`:''}`);
+    }
+    lines.push('','关闭窗口不会停止后台整理；完成后书库和当前栏目会自动刷新。');
+    say(t('导入队列'),lines.join('\n'));
+  }).catch(()=>say(t('导入队列'),t('读取队列失败')));
 }
 
 // Reader up-button stack: section snapshots, TOC levels and exit-to-section.
@@ -17406,9 +17311,9 @@ function bindLockUI(){
     await resetAllAppData();
   };
   for(const id of ['lockPassword','lockRecovery']){const el=$(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter')unlock.click()})}
-  const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=()=>{
-    if(typeof bibleCacheSummary!=='undefined'&&bibleCacheSummary.pending>0)showBibleCacheStatus();
-    else showPlaintextBooksPanel();
+  const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=async()=>{
+    let items=[];try{items=await readImportQueue()}catch(e){}
+    if(items.length)showImportQueueStatus();else showPlaintextBooksPanel();
   };
 }
 async function enableVault(password,timeout,onProgress){
@@ -17497,14 +17402,14 @@ async function showPlaintextBooksPanel(){
 async function updateLockIndicators(force){
   try{
     const badge=$('lockWarnBtn'),countEl=$('lockWarnCount'),banner=$('lockBanner');
-    const cachePending=typeof bibleCacheSummary!=='undefined'&&Number(bibleCacheSummary.pending||0)>0;
-    if(cachePending){
+    let queue=[];try{queue=await readImportQueue()}catch(e){}
+    if(queue.length){
       if(badge){
-        badge.hidden=false;badge.dataset.cache='1';
-        badge.title=`正在缓存圣经章节：已缓存 ${bibleCacheSummary.cached} / ${bibleCacheSummary.total} 章`;
+        badge.hidden=false;
+        badge.title=`正在整理 ${queue.length} 本资料`;
         badge.setAttribute('aria-label',badge.title);
       }
-      if(countEl)countEl.textContent=Number(bibleCacheSummary.pending)>99?'99+':String(bibleCacheSummary.pending);
+      if(countEl)countEl.textContent=queue.length>99?'99+':String(queue.length);
       if(banner)banner.hidden=true;
       return;
     }
@@ -17619,6 +17524,7 @@ async function bootApp(){
     applyI18n();
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
+    try{await ensureBibleHtmlCacheVersion()}catch(e){}
     // One-time, non-blocking: split existing Bibles into per-chapter assets so
     // scripture popups stop reading the whole Bible every time.
     scheduleBibleSplit();

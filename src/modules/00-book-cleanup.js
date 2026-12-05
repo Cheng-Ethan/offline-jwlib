@@ -46,6 +46,7 @@ async function cleanupOrphanedData(){
       t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('清理原始包事务被中止'));
     });
   }catch(e){logDiag('warn','清理原始包库失败',{message:e&&e.message||String(e)})}
+  try{if(typeof clearSqliteTempStorage==='function')await clearSqliteTempStorage()}catch(e){}
   bookLoadCache.clear();
   try{closeSourceDbs()}catch(e){}
   return removed;

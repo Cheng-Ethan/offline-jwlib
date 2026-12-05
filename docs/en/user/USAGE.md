@@ -8,8 +8,8 @@
 2. Go to **More → Import PUB** (or use the main import button).
 3. Select one or more `.jwpub` / `.pub` files. Batch import is supported.
 4. In the confirmation dialog you can tick files individually, use Select all, or Select all new; ticking an already imported file overwrites and re-parses it.
-5. After importing, open material from the Bible / Publications / Daily Text / Meetings sections. Publications over 50 MB with their original package kept save the package first and index the contents in the background; the book appears in the library immediately and becomes openable when indexing finishes.
-6. Opening a Bible chapter caches it on demand and prefetches the previous/next chapter; startup does not pre-cache the whole Bible. To prepare every chapter at once, use “Pre-cache all Bible chapters” in System diagnostics; the home-header exclamation mark shows progress and disappears when finished.
+5. After importing, open material from the Bible / Publications / Daily Text / Meetings sections. With “full import / keep original package”, the package is saved first and the contents are indexed in a background queue; the book appears in the library immediately and becomes openable when its turn finishes.
+6. Opening a Bible chapter caches it on demand and prefetches the previous/next chapter; startup does not pre-cache the whole Bible. Upgrading to a new version automatically clears the previous version's chapter cache.
 
 After opening the selection dialog from **More → Import PUB**, cancelling or closing it returns to the More menu instead of dismissing the menu too.
 
