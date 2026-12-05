@@ -37,6 +37,7 @@ const sourceDocCache=new ContentCache(CONTENT_CACHE_LIMIT);
 
 function sourceReadEnabled(){try{return localStorage.getItem('offlineLibrarySourceRead')==='1'}catch(e){return false}}
 function sourceBackedOf(book){return !!(book&&book.sourceBacked)}
+function bookMayHaveSource(book){return !!(book&&(book.hasSource||book.sourceBacked||book.sourceName||Number(book.sourceSize||0)>0))}
 
 function setSourceRead(on){try{localStorage.setItem('offlineLibrarySourceRead',on?'1':'0')}catch(e){}}
 
@@ -222,7 +223,7 @@ async function sourceAssetBlob(bookId,name){
   }
   const {pkg,assetIndex}=await openBookSourceDb(bookId);
   if(!pkg||!assetIndex)return null;
-  const entry=assetIndex.get(key);
+  const entry=assetIndex.get(key)||(()=>{const base=key.split('/').pop();for(const [k,e] of assetIndex){if(k.split('/').pop()===base)return e}return null})();
   if(!entry)return null;
   const blob=await pkg.readBlob(entry);
   sourceAssetCache.set(cacheKey,blob);
