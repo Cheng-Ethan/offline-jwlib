@@ -52,7 +52,7 @@ async function docAssetMap(book,html){
   if(!bookId)return {};
   let assets;
   if(Array.isArray(book.assets)&&book.assets.length)assets=book.assets;
-  else assets=await loadAssetsForHtml(bookId,book.gen,html,book.sourceBacked,bookMayHaveSource(book));
+  else assets=await loadAssetsForHtml(bookId,book.gen,html,!!(book.hasSource||book.sourceBacked));
   const map={},counts={};
   for(const a of assets){
     const name=String(a.name||'').replace(/\\/g,'/').toLowerCase();

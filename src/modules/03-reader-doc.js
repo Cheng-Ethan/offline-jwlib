@@ -39,24 +39,6 @@ async function showDoc(anchor=''){
   if(!hasHeading&&!d.bibleChapter&&(d.titleRich||d.title)){const head=document.createElement('header');head.className='reader-generated-heading';const h=document.createElement('h1');h.innerHTML=cleanInlineHtml(d.titleRich||safeText(d.title));head.appendChild(h);if(d.subtitleRich||d.subtitle){const sub=document.createElement('p');sub.className='reader-generated-subtitle';sub.innerHTML=cleanInlineHtml(d.subtitleRich||safeText(d.subtitle));head.appendChild(sub)}content.insertBefore(head,content.firstChild)}
   if(epoch!==tabEpoch){endPerf({ok:0});return false}
   $('article').appendChild(content);
-  // A stored Blob can be unreadable on some mobile browsers even though its
-  // row exists. If an image fails to decode, retry it from the kept original
-  // package before leaving a blank figure behind.
-  if(bookMayHaveSource(currentBook)){
-    content.querySelectorAll('img[data-asset-name]').forEach(img=>{
-      let retried=false;
-      const retry=()=>{
-        if(retried)return;retried=true;
-        const name=img.getAttribute('data-asset-name');if(!name)return;
-        sourceAssetBlob(currentBook.id,name).then(blob=>{
-          if(!blob||epoch!==tabEpoch||!img.isConnected)return;
-          try{img.src=URL.createObjectURL(blob)}catch(e){}
-        }).catch(()=>{});
-      };
-      img.addEventListener('error',retry);
-      if(img.complete&&img.naturalWidth===0)retry();
-    });
-  }
   applyPublicationStyles(content,clean.styles);
   applyPublicationDesignClasses(content);
   applyBibleCrossRefMarkers(content,currentBook);

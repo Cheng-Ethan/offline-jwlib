@@ -127,7 +127,7 @@ function cleanHtml(raw,assetMap){
       if(n==='style')el.setAttribute('style',rewriteCssUrls(v,assetMap));
     });
   });
-  const rewriteSrc=(el,attr)=>{const rawSrc=el.getAttribute(attr)||'';if(!rawSrc)return;const mapped=lookupAsset(assetMap,rawSrc);if(mapped){el.setAttribute(attr,mapped);if(el.tagName==='IMG'&&!el.dataset.assetName)el.dataset.assetName=rawSrc}else if(!/^(data:|blob:|#)/i.test(rawSrc))el.removeAttribute(attr);};
+  const rewriteSrc=(el,attr)=>{const rawSrc=el.getAttribute(attr)||'';if(!rawSrc)return;const mapped=lookupAsset(assetMap,rawSrc);if(mapped)el.setAttribute(attr,mapped);else if(!/^(data:|blob:|#)/i.test(rawSrc))el.removeAttribute(attr);};
   doc.querySelectorAll('[src]').forEach(el=>rewriteSrc(el,'src'));
   doc.querySelectorAll('[srcset]').forEach(el=>{const parts=(el.getAttribute('srcset')||'').split(',').map(x=>{const m=x.trim().match(/^(\S+)(\s+.*)?$/);if(!m)return '';const u=lookupAsset(assetMap,m[1]);return u?u+(m[2]||''):''}).filter(Boolean);if(parts.length)el.setAttribute('srcset',parts.join(', '));else el.removeAttribute('srcset')});
   // Lazy-loaded images keep the real file in data-src/data-original instead of
@@ -137,7 +137,7 @@ function cleanHtml(raw,assetMap){
     for(const attr of ['data-src','data-original','data-lazy','data-image']){
       const raw=el.getAttribute(attr)||'';
       const mapped=raw?lookupAsset(assetMap,raw):null;
-      if(mapped){el.setAttribute('src',mapped);if(!el.dataset.assetName)el.dataset.assetName=raw;return}
+      if(mapped){el.setAttribute('src',mapped);return}
     }
   });
   // A publication can cite an image from another publication (for example a
@@ -197,80 +197,19 @@ function assetNamesInHtml(html){
   return [...set];
 }
 
-// Exact keys can miss after a re-import (different generation), when a file
-// name differs only by case, or when the packaged path includes a directory.
-// As a last resort, read the book's asset index by name. The count check keeps
-// books without local assets from scanning anything.
-async function bookAssetRowsFor(bookId,names){
-  const wanted=new Set(),found=new Map();
-  for(const name of names){
-    const key=resourceKey(name);
-    if(!key)continue;
-    wanted.add(key);
-    const base=key.split('/').pop();
-    if(base)wanted.add(base);
-  }
-  if(!wanted.size)return found;
-  try{
-    const total=await new Promise((res,rej)=>{
-      const t=idb.transaction('bookAssets','readonly');
-      const req=t.objectStore('bookAssets').index('byBook').count(IDBKeyRange.only(bookId));
-      req.onsuccess=()=>res(Number(req.result||0));
-      req.onerror=()=>rej(req.error);
-    });
-    if(!total)return found;
-    let remaining=wanted.size;
-    await new Promise((res,rej)=>{
-      const t=idb.transaction('bookAssets','readonly');
-      const idx=t.objectStore('bookAssets').index('byBook');
-      const req=idx.openCursor(IDBKeyRange.only(bookId));
-      req.onsuccess=e=>{
-        const c=e.target.result;
-        if(!c||remaining<=0){res();return}
-        const a=c.value||{},key=resourceKey(a.name);
-        if(key&&wanted.has(key)&&!found.has(key)){found.set(key,a);remaining--}
-        c.continue();
-      };
-      req.onerror=()=>rej(req.error);
-    });
-  }catch(e){}
-  return found;
-}
-
-async function findBookAssetRecord(bookId,gen,name){
-  for(const key of [`${bookId}:${gen}:${name}`,`${bookId}:${gen}:${String(name).toLowerCase()}`]){
-    try{const rec=await reqP(tx('bookAssets').get(key));if(rec)return rec}catch(e){}
-  }
-  const found=await bookAssetRowsFor(bookId,[name]);
-  const key=resourceKey(name);
-  return found.get(key)||found.get(key.split('/').pop())||null;
-}
-
-async function loadAssetsForHtml(bookId,gen,html,sourceBacked,hasSource){
-  const names=assetNamesInHtml(html);
-  const out=[],missing=[];
-  for(const name of names){
-    let rec=null;
-    try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name}`))}catch(e){}
-    if(!rec){try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name.toLowerCase()}`))}catch(e){}}
-    if(rec)out.push({name:rec.name,blob:rec.blob});
-    else missing.push(name);
-  }
-  if(missing.length){
-    const found=await bookAssetRowsFor(bookId,missing);
-    for(const name of missing){
-      const key=resourceKey(name);
-      const rec=found.get(key)||found.get(key.split('/').pop());
-      if(rec){out.push({name:rec.name,blob:rec.blob});continue}
-      // Text already falls back to the stored package when the local copy is
-      // missing. Images must do the same for every book that kept its package,
-      // not only for books flagged sourceBacked at import time. Otherwise a
-      // magazine whose local asset rows were lost shows its text but no pictures
-      // until it is imported again.
-      if(sourceBacked||hasSource||sourceFirstEnabled()||sourceReadEnabled()){
-        try{const blob=await sourceAssetBlob(bookId,name);if(blob)out.push({name,blob})}catch(e){}
-      }
+async function loadAssetsForHtml(bookId,gen,html,hasSource){
+  const out=[];
+  for(const name of assetNamesInHtml(html)){
+    let blob=null;
+    if(hasSource){
+      // The original package is the authoritative image location. Read the
+      // exact file named by the article; no local bookkeeping is involved.
+      try{blob=await sourceAssetBlob(bookId,name)}catch(e){}
+    }else{
+      try{const rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name}`));if(rec)blob=rec.blob}catch(e){}
+      if(!blob){try{const rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name.toLowerCase()}`));if(rec)blob=rec.blob}catch(e){}}
     }
+    if(blob)out.push({name,blob});
   }
   return out;
 }

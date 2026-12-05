@@ -153,9 +153,10 @@ async function bookCoverUrl(book){
   if(bookCoverCache.has(ck))return bookCoverCache.get(ck);
   const pending=(async()=>{
     let rec=null;
-    try{rec=await findBookAssetRecord(book.id,book.gen,name)}catch(e){}
+    try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name}`))}catch(e){}
+    if(!rec){try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name.toLowerCase()}`))}catch(e){}}
     let blob=rec&&rec.blob;
-    if(!blob&&(bookMayHaveSource(book)||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
+    if(!blob&&(sourceBackedOf(book)||book.hasSource||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
     if(!blob)return '';
     try{return URL.createObjectURL(blob)}catch(e){return ''}
   })();
@@ -164,18 +165,7 @@ async function bookCoverUrl(book){
 function applyBookCover(book,cover){
   bookCoverUrl(book).then(url=>{
     if(!url||!cover||!cover.isConnected)return;
-    const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;
-    let retried=false;
-    img.onerror=()=>{
-      if(!retried&&bookMayHaveSource(book)){
-        retried=true;
-        const name=coverAssetName(book);
-        if(name)sourceAssetBlob(book.id,name).then(blob=>{if(blob&&cover.isConnected)img.src=URL.createObjectURL(blob)}).catch(()=>{cover.innerHTML=svgIcon('book',20)});
-        else cover.innerHTML=svgIcon('book',20);
-        return;
-      }
-      cover.innerHTML=svgIcon('book',20);
-    };
+    const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;img.onerror=()=>{cover.innerHTML=svgIcon('book',20)};
     cover.innerHTML='';cover.appendChild(img);
   }).catch(()=>{});
 }

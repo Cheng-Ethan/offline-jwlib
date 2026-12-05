@@ -2,8 +2,8 @@
 // commentary and assets, with the chapter/asset caches.
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
-const sourceDbCache=new Map(),sourceAssetCache=new Map();
-const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16;
+const sourceDbCache=new Map(),sourcePkgCache=new Map(),sourceAssetCache=new Map();
+const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16,SOURCE_PKG_CACHE_MAX=16;
 // Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
 // read promotes it to "protected", so often-read chapters survive while a
 // one-off lookup is evicted first. Eviction is by bytes, not item count.
@@ -37,7 +37,6 @@ const sourceDocCache=new ContentCache(CONTENT_CACHE_LIMIT);
 
 function sourceReadEnabled(){try{return localStorage.getItem('offlineLibrarySourceRead')==='1'}catch(e){return false}}
 function sourceBackedOf(book){return !!(book&&book.sourceBacked)}
-function bookMayHaveSource(book){return !!(book&&(book.hasSource||book.sourceBacked||book.sourceName||Number(book.sourceSize||0)>0))}
 
 function setSourceRead(on){try{localStorage.setItem('offlineLibrarySourceRead',on?'1':'0')}catch(e){}}
 
@@ -214,6 +213,29 @@ async function sourceDatedTextHtml(bookId,datedTextId){
   return html;
 }
 
+// Images need only the inner ZIP, not the SQLite database. Opening the package
+// without the database keeps magazine covers and article pictures cheap even
+// when the publication itself is large.
+async function openBookSourcePackage(bookId){
+  const key=String(bookId);
+  const dbEntry=sourceDbCache.get(key);
+  if(dbEntry&&dbEntry.pkg&&dbEntry.assetIndex)return {pkg:dbEntry.pkg,assetIndex:dbEntry.assetIndex};
+  const cached=sourcePkgCache.get(key);
+  if(cached){sourcePkgCache.delete(key);sourcePkgCache.set(key,cached);return cached}
+  const rec=await getBookSource(bookId);
+  if(!rec)throw new Error('没有保存原始包');
+  let pkg=null;
+  if(rec.jwpub)pkg=await openAnyPackageCompat(rec.jwpub);
+  else if(rec.innerZip)pkg=await openAnyPackageCompat(rec.innerZip);
+  if(!pkg)throw new Error('原始包中缺少图片文件');
+  const assetIndex=new Map();
+  for(const e of pkg.innerEntries)if(!e.dir)assetIndex.set(resourceKey(e.name),e);
+  const entry={pkg,assetIndex};
+  sourcePkgCache.set(key,entry);
+  while(sourcePkgCache.size>SOURCE_PKG_CACHE_MAX)sourcePkgCache.delete(sourcePkgCache.keys().next().value);
+  return entry;
+}
+
 async function sourceAssetBlob(bookId,name){
   const key=resourceKey(name);
   if(!key)return null;
@@ -221,9 +243,8 @@ async function sourceAssetBlob(bookId,name){
   if(sourceAssetCache.has(cacheKey)){
     const v=sourceAssetCache.get(cacheKey);sourceAssetCache.delete(cacheKey);sourceAssetCache.set(cacheKey,v);return v;
   }
-  const {pkg,assetIndex}=await openBookSourceDb(bookId);
-  if(!pkg||!assetIndex)return null;
-  const entry=assetIndex.get(key)||(()=>{const base=key.split('/').pop();for(const [k,e] of assetIndex){if(k.split('/').pop()===base)return e}return null})();
+  const {pkg,assetIndex}=await openBookSourcePackage(bookId);
+  const entry=assetIndex.get(key);
   if(!entry)return null;
   const blob=await pkg.readBlob(entry);
   sourceAssetCache.set(cacheKey,blob);
@@ -255,7 +276,7 @@ function closeSourceDbs(){
   for(const e of sourceDbCache.values()){
     try{const p=e.db.close();if(p&&typeof p.catch==='function')p.catch(()=>{})}catch(err){}
   }
-  sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
+  sourceDbCache.clear();sourcePkgCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
 }
 
 async function extractsFromDb(db,ki){

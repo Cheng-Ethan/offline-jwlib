@@ -4058,7 +4058,7 @@ function cleanHtml(raw,assetMap){
       if(n==='style')el.setAttribute('style',rewriteCssUrls(v,assetMap));
     });
   });
-  const rewriteSrc=(el,attr)=>{const rawSrc=el.getAttribute(attr)||'';if(!rawSrc)return;const mapped=lookupAsset(assetMap,rawSrc);if(mapped){el.setAttribute(attr,mapped);if(el.tagName==='IMG'&&!el.dataset.assetName)el.dataset.assetName=rawSrc}else if(!/^(data:|blob:|#)/i.test(rawSrc))el.removeAttribute(attr);};
+  const rewriteSrc=(el,attr)=>{const rawSrc=el.getAttribute(attr)||'';if(!rawSrc)return;const mapped=lookupAsset(assetMap,rawSrc);if(mapped)el.setAttribute(attr,mapped);else if(!/^(data:|blob:|#)/i.test(rawSrc))el.removeAttribute(attr);};
   doc.querySelectorAll('[src]').forEach(el=>rewriteSrc(el,'src'));
   doc.querySelectorAll('[srcset]').forEach(el=>{const parts=(el.getAttribute('srcset')||'').split(',').map(x=>{const m=x.trim().match(/^(\S+)(\s+.*)?$/);if(!m)return '';const u=lookupAsset(assetMap,m[1]);return u?u+(m[2]||''):''}).filter(Boolean);if(parts.length)el.setAttribute('srcset',parts.join(', '));else el.removeAttribute('srcset')});
   // Lazy-loaded images keep the real file in data-src/data-original instead of
@@ -4068,7 +4068,7 @@ function cleanHtml(raw,assetMap){
     for(const attr of ['data-src','data-original','data-lazy','data-image']){
       const raw=el.getAttribute(attr)||'';
       const mapped=raw?lookupAsset(assetMap,raw):null;
-      if(mapped){el.setAttribute('src',mapped);if(!el.dataset.assetName)el.dataset.assetName=raw;return}
+      if(mapped){el.setAttribute('src',mapped);return}
     }
   });
   // A publication can cite an image from another publication (for example a
@@ -4128,80 +4128,19 @@ function assetNamesInHtml(html){
   return [...set];
 }
 
-// Exact keys can miss after a re-import (different generation), when a file
-// name differs only by case, or when the packaged path includes a directory.
-// As a last resort, read the book's asset index by name. The count check keeps
-// books without local assets from scanning anything.
-async function bookAssetRowsFor(bookId,names){
-  const wanted=new Set(),found=new Map();
-  for(const name of names){
-    const key=resourceKey(name);
-    if(!key)continue;
-    wanted.add(key);
-    const base=key.split('/').pop();
-    if(base)wanted.add(base);
-  }
-  if(!wanted.size)return found;
-  try{
-    const total=await new Promise((res,rej)=>{
-      const t=idb.transaction('bookAssets','readonly');
-      const req=t.objectStore('bookAssets').index('byBook').count(IDBKeyRange.only(bookId));
-      req.onsuccess=()=>res(Number(req.result||0));
-      req.onerror=()=>rej(req.error);
-    });
-    if(!total)return found;
-    let remaining=wanted.size;
-    await new Promise((res,rej)=>{
-      const t=idb.transaction('bookAssets','readonly');
-      const idx=t.objectStore('bookAssets').index('byBook');
-      const req=idx.openCursor(IDBKeyRange.only(bookId));
-      req.onsuccess=e=>{
-        const c=e.target.result;
-        if(!c||remaining<=0){res();return}
-        const a=c.value||{},key=resourceKey(a.name);
-        if(key&&wanted.has(key)&&!found.has(key)){found.set(key,a);remaining--}
-        c.continue();
-      };
-      req.onerror=()=>rej(req.error);
-    });
-  }catch(e){}
-  return found;
-}
-
-async function findBookAssetRecord(bookId,gen,name){
-  for(const key of [`${bookId}:${gen}:${name}`,`${bookId}:${gen}:${String(name).toLowerCase()}`]){
-    try{const rec=await reqP(tx('bookAssets').get(key));if(rec)return rec}catch(e){}
-  }
-  const found=await bookAssetRowsFor(bookId,[name]);
-  const key=resourceKey(name);
-  return found.get(key)||found.get(key.split('/').pop())||null;
-}
-
-async function loadAssetsForHtml(bookId,gen,html,sourceBacked,hasSource){
-  const names=assetNamesInHtml(html);
-  const out=[],missing=[];
-  for(const name of names){
-    let rec=null;
-    try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name}`))}catch(e){}
-    if(!rec){try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name.toLowerCase()}`))}catch(e){}}
-    if(rec)out.push({name:rec.name,blob:rec.blob});
-    else missing.push(name);
-  }
-  if(missing.length){
-    const found=await bookAssetRowsFor(bookId,missing);
-    for(const name of missing){
-      const key=resourceKey(name);
-      const rec=found.get(key)||found.get(key.split('/').pop());
-      if(rec){out.push({name:rec.name,blob:rec.blob});continue}
-      // Text already falls back to the stored package when the local copy is
-      // missing. Images must do the same for every book that kept its package,
-      // not only for books flagged sourceBacked at import time. Otherwise a
-      // magazine whose local asset rows were lost shows its text but no pictures
-      // until it is imported again.
-      if(sourceBacked||hasSource||sourceFirstEnabled()||sourceReadEnabled()){
-        try{const blob=await sourceAssetBlob(bookId,name);if(blob)out.push({name,blob})}catch(e){}
-      }
+async function loadAssetsForHtml(bookId,gen,html,hasSource){
+  const out=[];
+  for(const name of assetNamesInHtml(html)){
+    let blob=null;
+    if(hasSource){
+      // The original package is the authoritative image location. Read the
+      // exact file named by the article; no local bookkeeping is involved.
+      try{blob=await sourceAssetBlob(bookId,name)}catch(e){}
+    }else{
+      try{const rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name}`));if(rec)blob=rec.blob}catch(e){}
+      if(!blob){try{const rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name.toLowerCase()}`));if(rec)blob=rec.blob}catch(e){}}
     }
+    if(blob)out.push({name,blob});
   }
   return out;
 }
@@ -5167,8 +5106,8 @@ async function bookSourceTotalBytes(){
 // commentary and assets, with the chapter/asset caches.
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
-const sourceDbCache=new Map(),sourceAssetCache=new Map();
-const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16;
+const sourceDbCache=new Map(),sourcePkgCache=new Map(),sourceAssetCache=new Map();
+const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16,SOURCE_PKG_CACHE_MAX=16;
 // Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
 // read promotes it to "protected", so often-read chapters survive while a
 // one-off lookup is evicted first. Eviction is by bytes, not item count.
@@ -5202,7 +5141,6 @@ const sourceDocCache=new ContentCache(CONTENT_CACHE_LIMIT);
 
 function sourceReadEnabled(){try{return localStorage.getItem('offlineLibrarySourceRead')==='1'}catch(e){return false}}
 function sourceBackedOf(book){return !!(book&&book.sourceBacked)}
-function bookMayHaveSource(book){return !!(book&&(book.hasSource||book.sourceBacked||book.sourceName||Number(book.sourceSize||0)>0))}
 
 function setSourceRead(on){try{localStorage.setItem('offlineLibrarySourceRead',on?'1':'0')}catch(e){}}
 
@@ -5379,6 +5317,29 @@ async function sourceDatedTextHtml(bookId,datedTextId){
   return html;
 }
 
+// Images need only the inner ZIP, not the SQLite database. Opening the package
+// without the database keeps magazine covers and article pictures cheap even
+// when the publication itself is large.
+async function openBookSourcePackage(bookId){
+  const key=String(bookId);
+  const dbEntry=sourceDbCache.get(key);
+  if(dbEntry&&dbEntry.pkg&&dbEntry.assetIndex)return {pkg:dbEntry.pkg,assetIndex:dbEntry.assetIndex};
+  const cached=sourcePkgCache.get(key);
+  if(cached){sourcePkgCache.delete(key);sourcePkgCache.set(key,cached);return cached}
+  const rec=await getBookSource(bookId);
+  if(!rec)throw new Error('没有保存原始包');
+  let pkg=null;
+  if(rec.jwpub)pkg=await openAnyPackageCompat(rec.jwpub);
+  else if(rec.innerZip)pkg=await openAnyPackageCompat(rec.innerZip);
+  if(!pkg)throw new Error('原始包中缺少图片文件');
+  const assetIndex=new Map();
+  for(const e of pkg.innerEntries)if(!e.dir)assetIndex.set(resourceKey(e.name),e);
+  const entry={pkg,assetIndex};
+  sourcePkgCache.set(key,entry);
+  while(sourcePkgCache.size>SOURCE_PKG_CACHE_MAX)sourcePkgCache.delete(sourcePkgCache.keys().next().value);
+  return entry;
+}
+
 async function sourceAssetBlob(bookId,name){
   const key=resourceKey(name);
   if(!key)return null;
@@ -5386,9 +5347,8 @@ async function sourceAssetBlob(bookId,name){
   if(sourceAssetCache.has(cacheKey)){
     const v=sourceAssetCache.get(cacheKey);sourceAssetCache.delete(cacheKey);sourceAssetCache.set(cacheKey,v);return v;
   }
-  const {pkg,assetIndex}=await openBookSourceDb(bookId);
-  if(!pkg||!assetIndex)return null;
-  const entry=assetIndex.get(key)||(()=>{const base=key.split('/').pop();for(const [k,e] of assetIndex){if(k.split('/').pop()===base)return e}return null})();
+  const {pkg,assetIndex}=await openBookSourcePackage(bookId);
+  const entry=assetIndex.get(key);
   if(!entry)return null;
   const blob=await pkg.readBlob(entry);
   sourceAssetCache.set(cacheKey,blob);
@@ -5420,7 +5380,7 @@ function closeSourceDbs(){
   for(const e of sourceDbCache.values()){
     try{const p=e.db.close();if(p&&typeof p.catch==='function')p.catch(()=>{})}catch(err){}
   }
-  sourceDbCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
+  sourceDbCache.clear();sourcePkgCache.clear();sourceDocCache.clear();sourceAssetCache.clear();
 }
 
 async function extractsFromDb(db,ki){
@@ -7794,9 +7754,10 @@ async function bookCoverUrl(book){
   if(bookCoverCache.has(ck))return bookCoverCache.get(ck);
   const pending=(async()=>{
     let rec=null;
-    try{rec=await findBookAssetRecord(book.id,book.gen,name)}catch(e){}
+    try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name}`))}catch(e){}
+    if(!rec){try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name.toLowerCase()}`))}catch(e){}}
     let blob=rec&&rec.blob;
-    if(!blob&&(bookMayHaveSource(book)||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
+    if(!blob&&(sourceBackedOf(book)||book.hasSource||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
     if(!blob)return '';
     try{return URL.createObjectURL(blob)}catch(e){return ''}
   })();
@@ -7805,18 +7766,7 @@ async function bookCoverUrl(book){
 function applyBookCover(book,cover){
   bookCoverUrl(book).then(url=>{
     if(!url||!cover||!cover.isConnected)return;
-    const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;
-    let retried=false;
-    img.onerror=()=>{
-      if(!retried&&bookMayHaveSource(book)){
-        retried=true;
-        const name=coverAssetName(book);
-        if(name)sourceAssetBlob(book.id,name).then(blob=>{if(blob&&cover.isConnected)img.src=URL.createObjectURL(blob)}).catch(()=>{cover.innerHTML=svgIcon('book',20)});
-        else cover.innerHTML=svgIcon('book',20);
-        return;
-      }
-      cover.innerHTML=svgIcon('book',20);
-    };
+    const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;img.onerror=()=>{cover.innerHTML=svgIcon('book',20)};
     cover.innerHTML='';cover.appendChild(img);
   }).catch(()=>{});
 }
@@ -9928,7 +9878,7 @@ async function docAssetMap(book,html){
   if(!bookId)return {};
   let assets;
   if(Array.isArray(book.assets)&&book.assets.length)assets=book.assets;
-  else assets=await loadAssetsForHtml(bookId,book.gen,html,book.sourceBacked,bookMayHaveSource(book));
+  else assets=await loadAssetsForHtml(bookId,book.gen,html,!!(book.hasSource||book.sourceBacked));
   const map={},counts={};
   for(const a of assets){
     const name=String(a.name||'').replace(/\\/g,'/').toLowerCase();
@@ -10603,24 +10553,6 @@ async function showDoc(anchor=''){
   if(!hasHeading&&!d.bibleChapter&&(d.titleRich||d.title)){const head=document.createElement('header');head.className='reader-generated-heading';const h=document.createElement('h1');h.innerHTML=cleanInlineHtml(d.titleRich||safeText(d.title));head.appendChild(h);if(d.subtitleRich||d.subtitle){const sub=document.createElement('p');sub.className='reader-generated-subtitle';sub.innerHTML=cleanInlineHtml(d.subtitleRich||safeText(d.subtitle));head.appendChild(sub)}content.insertBefore(head,content.firstChild)}
   if(epoch!==tabEpoch){endPerf({ok:0});return false}
   $('article').appendChild(content);
-  // A stored Blob can be unreadable on some mobile browsers even though its
-  // row exists. If an image fails to decode, retry it from the kept original
-  // package before leaving a blank figure behind.
-  if(bookMayHaveSource(currentBook)){
-    content.querySelectorAll('img[data-asset-name]').forEach(img=>{
-      let retried=false;
-      const retry=()=>{
-        if(retried)return;retried=true;
-        const name=img.getAttribute('data-asset-name');if(!name)return;
-        sourceAssetBlob(currentBook.id,name).then(blob=>{
-          if(!blob||epoch!==tabEpoch||!img.isConnected)return;
-          try{img.src=URL.createObjectURL(blob)}catch(e){}
-        }).catch(()=>{});
-      };
-      img.addEventListener('error',retry);
-      if(img.complete&&img.naturalWidth===0)retry();
-    });
-  }
   applyPublicationStyles(content,clean.styles);
   applyPublicationDesignClasses(content);
   applyBibleCrossRefMarkers(content,currentBook);
