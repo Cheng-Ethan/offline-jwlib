@@ -156,7 +156,7 @@ async function bookCoverUrl(book){
     try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name}`))}catch(e){}
     if(!rec){try{rec=await reqP(tx('bookAssets').get(`${book.id}:${book.gen}:${name.toLowerCase()}`))}catch(e){}}
     let blob=rec&&rec.blob;
-    if(!blob&&(sourceBackedOf(book)||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
+    if(!blob&&(sourceBackedOf(book)||book.hasSource||sourceFirstEnabled()||sourceReadEnabled())){try{blob=await sourceAssetBlob(book.id,name)}catch(e){}}
     if(!blob)return '';
     try{return URL.createObjectURL(blob)}catch(e){return ''}
   })();

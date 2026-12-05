@@ -187,7 +187,7 @@ function assetNamesInHtml(html){
   return [...set];
 }
 
-async function loadAssetsForHtml(bookId,gen,html,sourceBacked){
+async function loadAssetsForHtml(bookId,gen,html,sourceBacked,hasSource){
   const names=assetNamesInHtml(html);
   const out=[];
   for(const name of names){
@@ -195,7 +195,12 @@ async function loadAssetsForHtml(bookId,gen,html,sourceBacked){
     try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name}`))}catch(e){}
     if(!rec){try{rec=await reqP(tx('bookAssets').get(`${bookId}:${gen}:${name.toLowerCase()}`))}catch(e){}}
     if(rec)out.push({name:rec.name,blob:rec.blob});
-    else if(sourceBacked||sourceFirstEnabled()||sourceReadEnabled()){
+    // Text already falls back to the stored package when the local copy is
+    // missing. Images must do the same for every book that kept its package,
+    // not only for books flagged sourceBacked at import time. Otherwise a
+    // magazine whose local asset rows were lost shows its text but no pictures
+    // until it is imported again.
+    else if(sourceBacked||hasSource||sourceFirstEnabled()||sourceReadEnabled()){
       try{const blob=await sourceAssetBlob(bookId,name);if(blob)out.push({name,blob})}catch(e){}
     }
   }
