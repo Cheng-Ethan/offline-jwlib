@@ -100,7 +100,7 @@ async function enterAppFromLockCore(){
   const btn=$('lockUnlock');if(btn)btn.disabled=false;
   if(!appBooted){await bootApp();return}
   try{await loadReaderCache();await renderBooks();updateLockIndicators(true)}catch(e){say(t('无法解锁'),e.message||String(e))}
-  try{scheduleBibleCache(800)}catch(e){}
+  try{setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
   try{scheduleImportQueue(800)}catch(e){}
 }
 function bindLockUI(){

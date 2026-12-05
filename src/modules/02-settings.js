@@ -442,6 +442,12 @@ function createSystemDiagnosticsPanel(){
         say('重建完成',`成功 ${ok.length} 本${ok.length?`：\n${ok.map(x=>`${x.title}（${x.chapters} 章，${fmtMb(x.bytes)}）`).join('\n')}`:''}${bad.length?`\n\n未完成 ${bad.length} 本：\n${bad.map(x=>`${x.title}：${x.error}`).join('\n')}`:''}`);
       }catch(e){say('重建失败',e.message||String(e));await renderDiag()}
     }),
+    mkDiagBtn('预缓存全部圣经章节',async()=>{
+      if(!(await askConfirm('预缓存全部圣经章节','会在后台逐章读取并按需缓存。阅读和打开弹窗时也会继续，可能占用一些 CPU。继续？','开始')))return;
+      if(lockEnabled()&&!vaultKey){say('应用锁','请先解锁再预缓存。');return}
+      scheduleBibleCache(0,true);
+      say('预缓存圣经章节','已开始后台缓存。首页题头的叹号会显示进度，全部缓存完自动隐藏。');
+    }),
     mkDiagBtn(t('拼音自检'),()=>{const d=pinyinDebug();say(t('拼音自检'),Object.entries(d).map(([k,v])=>`${k}: ${v===null?'—':v}`).join('\n'))}),
     mkDiagBtn(t('复制诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();await copyText(JSON.stringify(lastDiag,null,2));say(t('已复制'),'诊断信息已复制到剪贴板。')}catch(e){say(t('复制失败'),e.message||String(e))}}),
     mkDiagBtn(t('下载诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();download(new Blob([JSON.stringify(lastDiag,null,2)],{type:'application/json'}),'offline-library-diagnostics.json')}catch(e){say(t('导出失败'),e.message||String(e))}}),

@@ -23,6 +23,38 @@ async function sourceBibleRangeHtml(bookId,first,last){
   return html;
 }
 
+async function warmBibleSourceDb(){
+  if(lockEnabled()&&!vaultKey)return;
+  if(typeof importBusy!=='undefined'&&importBusy)return;
+  try{
+    const metas=await allBooks();
+    const candidates=metas.filter(m=>(m.hasBible||m.bibleIndex)&&sourceStateOf(m)!=='none').sort((a,b)=>Number(b.lastOpenedAt||0)-Number(a.lastOpenedAt||0));
+    for(const m of candidates){
+      let aux=null;try{aux=await getBookAux(m.id,m.gen)}catch(e){}
+      if(!aux||!aux.bibleData||!aux.bibleData.sourceOnly)continue;
+      try{await openBookSourceDb(m.id)}catch(e){}
+      return;
+    }
+  }catch(e){}
+}
+async function prefetchBibleNeighbors(book,bookNum,chapter){
+  if(!book||!book.bibleData||!book.bibleData.sourceOnly)return;
+  const keys=Object.keys(book.bibleData.chapterIndex||{}).length?Object.keys(book.bibleData.chapterIndex):Object.keys(book.bibleData.chapters||{});
+  const valid=new Set(keys.map(String));
+  const meta=await getBookMeta(book.id).catch(()=>null);
+  if(!meta)return;
+  for(const next of [chapter+1,chapter-1]){
+    const key=`${bookNum}:${next}`;
+    if(!valid.has(key))continue;
+    setTimeout(async()=>{
+      try{
+        if(lockEnabled()&&!vaultKey)return;
+        await sourceBibleChapterHtml(book.id,bookNum,next);
+      }catch(e){}
+    },800);
+  }
+}
+
 async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   const cacheKey=`bible:${bookId}:${bookNum}:${chapter}`;
   if(sourceDocCache.has(cacheKey)){

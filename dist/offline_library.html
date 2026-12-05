@@ -4927,6 +4927,38 @@ async function sourceBibleRangeHtml(bookId,first,last){
   return html;
 }
 
+async function warmBibleSourceDb(){
+  if(lockEnabled()&&!vaultKey)return;
+  if(typeof importBusy!=='undefined'&&importBusy)return;
+  try{
+    const metas=await allBooks();
+    const candidates=metas.filter(m=>(m.hasBible||m.bibleIndex)&&sourceStateOf(m)!=='none').sort((a,b)=>Number(b.lastOpenedAt||0)-Number(a.lastOpenedAt||0));
+    for(const m of candidates){
+      let aux=null;try{aux=await getBookAux(m.id,m.gen)}catch(e){}
+      if(!aux||!aux.bibleData||!aux.bibleData.sourceOnly)continue;
+      try{await openBookSourceDb(m.id)}catch(e){}
+      return;
+    }
+  }catch(e){}
+}
+async function prefetchBibleNeighbors(book,bookNum,chapter){
+  if(!book||!book.bibleData||!book.bibleData.sourceOnly)return;
+  const keys=Object.keys(book.bibleData.chapterIndex||{}).length?Object.keys(book.bibleData.chapterIndex):Object.keys(book.bibleData.chapters||{});
+  const valid=new Set(keys.map(String));
+  const meta=await getBookMeta(book.id).catch(()=>null);
+  if(!meta)return;
+  for(const next of [chapter+1,chapter-1]){
+    const key=`${bookNum}:${next}`;
+    if(!valid.has(key))continue;
+    setTimeout(async()=>{
+      try{
+        if(lockEnabled()&&!vaultKey)return;
+        await sourceBibleChapterHtml(book.id,bookNum,next);
+      }catch(e){}
+    },800);
+  }
+}
+
 async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   const cacheKey=`bible:${bookId}:${bookNum}:${chapter}`;
   if(sourceDocCache.has(cacheKey)){
@@ -8497,6 +8529,12 @@ function createSystemDiagnosticsPanel(){
         say('重建完成',`成功 ${ok.length} 本${ok.length?`：\n${ok.map(x=>`${x.title}（${x.chapters} 章，${fmtMb(x.bytes)}）`).join('\n')}`:''}${bad.length?`\n\n未完成 ${bad.length} 本：\n${bad.map(x=>`${x.title}：${x.error}`).join('\n')}`:''}`);
       }catch(e){say('重建失败',e.message||String(e));await renderDiag()}
     }),
+    mkDiagBtn('预缓存全部圣经章节',async()=>{
+      if(!(await askConfirm('预缓存全部圣经章节','会在后台逐章读取并按需缓存。阅读和打开弹窗时也会继续，可能占用一些 CPU。继续？','开始')))return;
+      if(lockEnabled()&&!vaultKey){say('应用锁','请先解锁再预缓存。');return}
+      scheduleBibleCache(0,true);
+      say('预缓存圣经章节','已开始后台缓存。首页题头的叹号会显示进度，全部缓存完自动隐藏。');
+    }),
     mkDiagBtn(t('拼音自检'),()=>{const d=pinyinDebug();say(t('拼音自检'),Object.entries(d).map(([k,v])=>`${k}: ${v===null?'—':v}`).join('\n'))}),
     mkDiagBtn(t('复制诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();await copyText(JSON.stringify(lastDiag,null,2));say(t('已复制'),'诊断信息已复制到剪贴板。')}catch(e){say(t('复制失败'),e.message||String(e))}}),
     mkDiagBtn(t('下载诊断'),async()=>{try{if(!lastDiag)lastDiag=await buildDiagnostics();download(new Blob([JSON.stringify(lastDiag,null,2)],{type:'application/json'}),'offline-library-diagnostics.json')}catch(e){say(t('导出失败'),e.message||String(e))}}),
@@ -10747,6 +10785,7 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   const ok=await showDoc();if(!ok||epoch!==tabEpoch)return false;buildToc();
   if(verse){try{const target=$('article').querySelector(`[id^="v${bookNum}-${chapter}-${verse}-"]`);if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))}catch(e){}}
   bibleMode=true;setBibleToolbar(true);
+  try{prefetchBibleNeighbors(full,bookNum,chapter)}catch(e){}
   try{syncPager()}catch(e){}
   return true;
 }
@@ -13536,7 +13575,6 @@ async function importFiles(files,opts={}){
    }
    endSave({ok:1});
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
-   try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(1000,true)}catch(e){}
    if(lockEnabled()&&!sourceSaved){
      // The app lock relies on the sealed original package. A new book without
      // it would only have plaintext/derived data, so cancel it cleanly.
@@ -13578,7 +13616,7 @@ async function importFiles(files,opts={}){
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
  try{if(typeof holdBibleCache==='function')holdBibleCache(4000,true)}catch(e){}
- try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(4500,true)}catch(e){}
+ try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1500)}catch(e){}
  try{if(typeof scheduleImportQueue==='function')scheduleImportQueue(1200)}catch(e){}
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
@@ -13698,7 +13736,7 @@ async function runImportQueueSlice(){
     await writeImportQueue(rest);
     try{await renderBooks()}catch(e){}
     if(rest.length)scheduleImportQueue(900);
-    try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(1200,true)}catch(e){}
+    try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
   }
 }
 function scheduleImportQueue(delay=800){
@@ -17312,7 +17350,7 @@ async function enterAppFromLockCore(){
   const btn=$('lockUnlock');if(btn)btn.disabled=false;
   if(!appBooted){await bootApp();return}
   try{await loadReaderCache();await renderBooks();updateLockIndicators(true)}catch(e){say(t('无法解锁'),e.message||String(e))}
-  try{scheduleBibleCache(800)}catch(e){}
+  try{setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
   try{scheduleImportQueue(800)}catch(e){}
 }
 function bindLockUI(){
@@ -17600,7 +17638,7 @@ async function bootApp(){
     else if(sectionViews.home)await activateTab('home',false,{});
     step();
     appBooted=true;
-    try{scheduleBibleCache(1200)}catch(e){}
+    try{setTimeout(()=>warmBibleSourceDb(),2000)}catch(e){}
     try{scheduleImportQueue(800)}catch(e){}
     try{sessionStorage.removeItem('offlineLibraryDbRecoveryAt');sessionStorage.removeItem('offlineLibraryDbRecoveryCount')}catch(e){}
     updateLockIndicators(true);
@@ -17634,7 +17672,7 @@ document.addEventListener('visibilitychange',()=>{
     if(!importBusy&&Date.now()-lockHiddenAt>=mins*60000)lockNow();
     if(!importBusy)lockHiddenAt=0;
   }
-  try{scheduleBibleCache(1200)}catch(e){}
+  try{setTimeout(()=>warmBibleSourceDb(),2000)}catch(e){}
   try{scheduleImportQueue(1000)}catch(e){}
 });
 (async()=>{

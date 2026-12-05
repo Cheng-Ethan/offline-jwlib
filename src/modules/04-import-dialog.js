@@ -122,7 +122,6 @@ async function importFiles(files,opts={}){
    }
    endSave({ok:1});
    if(!keepSource){try{await deleteBookSource(b.id)}catch(e){}}
-   try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(1000,true)}catch(e){}
    if(lockEnabled()&&!sourceSaved){
      // The app lock relies on the sealed original package. A new book without
      // it would only have plaintext/derived data, so cancel it cleanly.
@@ -164,7 +163,7 @@ async function importFiles(files,opts={}){
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
  try{if(typeof holdBibleCache==='function')holdBibleCache(4000,true)}catch(e){}
- try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(4500,true)}catch(e){}
+ try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1500)}catch(e){}
  try{if(typeof scheduleImportQueue==='function')scheduleImportQueue(1200)}catch(e){}
  await renderBooks();
  say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
@@ -284,7 +283,7 @@ async function runImportQueueSlice(){
     await writeImportQueue(rest);
     try{await renderBooks()}catch(e){}
     if(rest.length)scheduleImportQueue(900);
-    try{if(typeof scheduleBibleCache==='function')scheduleBibleCache(1200,true)}catch(e){}
+    try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
   }
 }
 function scheduleImportQueue(delay=800){

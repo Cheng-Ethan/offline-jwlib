@@ -205,6 +205,7 @@ async function openBibleChapterReader(bookId,bookNum,chapter,verse=0,origin=null
   const ok=await showDoc();if(!ok||epoch!==tabEpoch)return false;buildToc();
   if(verse){try{const target=$('article').querySelector(`[id^="v${bookNum}-${chapter}-${verse}-"]`);if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}))}catch(e){}}
   bibleMode=true;setBibleToolbar(true);
+  try{prefetchBibleNeighbors(full,bookNum,chapter)}catch(e){}
   try{syncPager()}catch(e){}
   return true;
 }
