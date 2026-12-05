@@ -20,6 +20,7 @@ async function bootApp(){
     applyI18n();
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
+    try{await markInterruptedBackgroundJob()}catch(e){}
     try{await ensureBibleHtmlCacheVersion()}catch(e){}
     // One-time, non-blocking: split existing Bibles into per-chapter assets so
     // scripture popups stop reading the whole Bible every time.

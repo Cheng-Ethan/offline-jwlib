@@ -94,8 +94,9 @@ src/index.template.html
 | `05-backup-io.js` | Streaming JSON/Base64 writers, packed-value codec and restore ID remapping |
 | `05-backup-package.js` | v3 streamed package: per-entry gzip, chunked AES-GCM and an encrypted index |
 | `05-backup.js` | Personal data and hybrid library backups (original packages first) |
-| `05-restore.js` | v3 restore/merge and legacy backup reading |
-| `05-backup-ui.js` | Unified backup/restore panel and content selection |
+| `05-restore.js` | v3 restore/merge, legacy backup reading and per-book restore checkpoints |
+| `05-backup-ui.js` | Unified backup/restore panel, content selection and background task entry |
+| `05-jobs.js` | Background backup/restore task status, home progress and interruption notice |
 | `05-export.js` | Export panels and original JWPUB downloads; legacy sources reuse the inner ZIP instead of rebuilding it |
 | `05-about.js` | Download helper, update notes and the About dialog |
 | `05-lock-ui.js` | App-lock screens: keypad, unlock, plaintext audit, enable/change password |

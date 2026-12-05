@@ -372,23 +372,28 @@
       "requiresApi": 1
     },
     {
-      "file": "05-export.js",
+      "file": "05-jobs.js",
       "order": 73,
       "requiresApi": 1
     },
     {
-      "file": "05-about.js",
+      "file": "05-export.js",
       "order": 74,
       "requiresApi": 1
     },
     {
-      "file": "05-lock-ui.js",
+      "file": "05-about.js",
       "order": 75,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "05-lock-ui.js",
       "order": 76,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 77,
       "requiresApi": 1
     }
   ],

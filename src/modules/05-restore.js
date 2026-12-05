@@ -194,8 +194,20 @@ async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
   try{await purgeOldGenerations(newId,gen)}catch(err){}
   return newId;
 }
-async function restoreBackupPackage(file,password,selection,onProgress){
+const RESTORE_CKPT_ID='restoreCheckpointV1';
+async function readRestoreCheckpoint(){
+  try{return await reqP(tx('system').get(RESTORE_CKPT_ID))}catch(e){return null}
+}
+async function writeRestoreCheckpoint(rec){
+  try{await reqP(tx('system','readwrite').put({id:RESTORE_CKPT_ID,...rec,updatedAt:Date.now()}))}catch(e){}
+}
+async function clearRestoreCheckpoint(){
+  try{await reqP(tx('system','readwrite').delete(RESTORE_CKPT_ID))}catch(e){}
+}
+async function restoreBackupPackage(file,password,selection,onProgress,opts){
   const sel=Object.assign({personal:true,books:true},selection||{});
+  const jobOpts=opts||{};
+  const report=patch=>{if(jobOpts.background&&jobOpts.onProgress)jobOpts.onProgress(patch)};
   const pkg=await readBackupPackageIndex(file,password);
   const entries=pkg.index.entries||[];
   const bookEntries=entries.filter(e=>e.kind==='book');
@@ -210,17 +222,26 @@ async function restoreBackupPackage(file,password,selection,onProgress){
   const metaByBook=new Map(entries.filter(e=>e.kind==='bookMeta').map(e=>[String(e.bookId),e]));
   const personalEntry=entries.find(e=>e.kind==='userdata');
   const idMap=new Map();
-  let bookCount=0,sourceCount=0,parsedCount=0;
+  let bookCount=0,sourceCount=0,parsedCount=0,resumedCount=0;
   const failed=[];
   const total=bookEntries.length;
+  const fileId=String(pkg.header&&pkg.header.fileId||'');
+  const checkpointEnabled=!!sel.books&&!!fileId;
+  const selectionKey=JSON.stringify({personal:!!sel.personal,books:!!sel.books});
+  let ckpt=checkpointEnabled?await readRestoreCheckpoint():null;
+  if(ckpt&&(String(ckpt.fileId||'')!==fileId||String(ckpt.selection||'')!==selectionKey))ckpt=null;
+  const restoredSet=new Set(((ckpt&&ckpt.books)||[]).map(String));
+  const persistCheckpoint=()=>checkpointEnabled?writeRestoreCheckpoint({fileId,selection:selectionKey,books:[...restoredSet]}):Promise.resolve();
   if(sel.books){
     for(let i=0;i<bookEntries.length;i++){
       const e=bookEntries[i];
       const title=e.title||e.bookId||`${i+1}`;
+      if(restoredSet.has(String(e.bookId))){bookCount++;resumedCount++;continue}
       if(onProgress)onProgress({phase:'book',index:i+1,total,title,source:e.mode==='source'});
       let lastPaint=0;
       const paint=(step,force)=>{
         const now=Date.now();if(!force&&now-lastPaint<200)return;lastPaint=now;
+        if(jobOpts.background){report({stage:step||'正在读取…',title,current:i+1,total});return}
         say(t('正在恢复'),`${t('第')} ${i+1} / ${total} ${t('份资料')}\n《${title}》\n\n${t(step||'正在读取…')}`,true);
       };
       paint('正在读取…',true);
@@ -300,6 +321,7 @@ async function restoreBackupPackage(file,password,selection,onProgress){
           parsedCount++;
         }
         bookCount++;
+        restoredSet.add(String(e.bookId));await persistCheckpoint();
       }catch(err){
         failed.push(`${title}：${err&&err.message||String(err)}`);
         logDiag('error','恢复出版物失败',{id:e.bookId,mode:e.mode,message:err&&err.message||String(err)});
@@ -314,7 +336,7 @@ async function restoreBackupPackage(file,password,selection,onProgress){
     }
   }
   if(sel.personal&&personalEntry){
-    say(t('正在恢复'),`${t('个人数据')}\n\n${t('正在写入笔记、标签和划线…')}`,true);
+    if(jobOpts.background)report({stage:'正在写入笔记、标签和划线…',title:'个人数据'});else say(t('正在恢复'),`${t('个人数据')}\n\n${t('正在写入笔记、标签和划线…')}`,true);
     const text=await readBackupEntryText(file,pkg,personalEntry);
     const data=await unpackValue(JSON.parse(text));
     const notes=data.notes||[],tags=data.tags||[],highlights=data.highlights||[],marks=data.bookmarks||[],history=data.history||[],categories=data.categories||[];
@@ -337,7 +359,8 @@ async function restoreBackupPackage(file,password,selection,onProgress){
   await refreshCanonicalAnchorsAfterRestore();
   allBooksCache=null;
   await renderBooks();
-  return {format:pkg.index.format,bookCount,sourceCount,parsedCount,failed,personal:!!(sel.personal&&personalEntry),entries};
+  if(checkpointEnabled&&!failed.length)await clearRestoreCheckpoint();
+  return {format:pkg.index.format,bookCount,sourceCount,parsedCount,resumedCount,failed,personal:!!(sel.personal&&personalEntry),entries};
 }
 async function restoreBackupPackageSummary(file,password,header,headBytes){
   const pkg=await readBackupPackageIndex(file,password,header,headBytes);

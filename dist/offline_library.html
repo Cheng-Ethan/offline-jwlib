@@ -16212,7 +16212,7 @@ async function writeParsedBookV2(writer,m,state,paint){
   }
 }
 async function exportBackup(opts={}){
-  const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||'')};
+  const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||''),background:!!opts.background,onProgress:typeof opts.onProgress==='function'?opts.onProgress:null};
   const endPerf=perfStart('导出备份',{personal:options.personal?1:0,books:options.books?1:0,sources:options.sources?1:0});
   try{
     if(lockEnabled()&&!vaultKey)throw new Error(t('应用锁已锁定，请先解锁再备份。'));
@@ -16230,6 +16230,8 @@ async function exportBackup(opts={}){
         ?`${t('第')} ${currentIndex} / ${metas.length} ${t('份资料')}\n${currentTitle?`《${currentTitle}》\n`:''}`
         :`${currentTitle||t('正在准备…')}\n`;
       const plan=options.books?`${t('共')} ${metas.length} ${t('份资料')}${sourceCount?` · ${t('已打包原始包')} ${sourceCount} ${t('个')}`:''}`:`${t('仅个人数据')}`;
+      if(options.onProgress)options.onProgress({stage:currentStep,title:currentTitle,current:currentIndex,total:metas.length,done,est,percent:pct});
+      if(options.background)return;
       say(t('正在备份'),`${head}\n${t(currentStep)}\n\n${plan}\n${t('已写入')}：${fmtMb(done)}${est>0?` / ${fmtMb(est)}（${pct}%）`:''}\n${t('备份会边写边压缩，实际文件通常更小。')}`,true);
     };
     paint('正在准备备份…',true);await tick();
@@ -16304,8 +16306,7 @@ async function exportBackup(opts={}){
       personal:options.personal,encrypted:writer.encrypted
     });
   }catch(err){
-    modalReturnToMenu=true;
-    say(t('备份失败'),err&&err.message||String(err));
+    if(!options.background){modalReturnToMenu=true;say(t('备份失败'),err&&err.message||String(err))}
     logDiag('error','导出备份失败',{message:err&&err.message||String(err)});
     endPerf({ok:0});
   }
@@ -16523,8 +16524,20 @@ async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
   try{await purgeOldGenerations(newId,gen)}catch(err){}
   return newId;
 }
-async function restoreBackupPackage(file,password,selection,onProgress){
+const RESTORE_CKPT_ID='restoreCheckpointV1';
+async function readRestoreCheckpoint(){
+  try{return await reqP(tx('system').get(RESTORE_CKPT_ID))}catch(e){return null}
+}
+async function writeRestoreCheckpoint(rec){
+  try{await reqP(tx('system','readwrite').put({id:RESTORE_CKPT_ID,...rec,updatedAt:Date.now()}))}catch(e){}
+}
+async function clearRestoreCheckpoint(){
+  try{await reqP(tx('system','readwrite').delete(RESTORE_CKPT_ID))}catch(e){}
+}
+async function restoreBackupPackage(file,password,selection,onProgress,opts){
   const sel=Object.assign({personal:true,books:true},selection||{});
+  const jobOpts=opts||{};
+  const report=patch=>{if(jobOpts.background&&jobOpts.onProgress)jobOpts.onProgress(patch)};
   const pkg=await readBackupPackageIndex(file,password);
   const entries=pkg.index.entries||[];
   const bookEntries=entries.filter(e=>e.kind==='book');
@@ -16539,17 +16552,26 @@ async function restoreBackupPackage(file,password,selection,onProgress){
   const metaByBook=new Map(entries.filter(e=>e.kind==='bookMeta').map(e=>[String(e.bookId),e]));
   const personalEntry=entries.find(e=>e.kind==='userdata');
   const idMap=new Map();
-  let bookCount=0,sourceCount=0,parsedCount=0;
+  let bookCount=0,sourceCount=0,parsedCount=0,resumedCount=0;
   const failed=[];
   const total=bookEntries.length;
+  const fileId=String(pkg.header&&pkg.header.fileId||'');
+  const checkpointEnabled=!!sel.books&&!!fileId;
+  const selectionKey=JSON.stringify({personal:!!sel.personal,books:!!sel.books});
+  let ckpt=checkpointEnabled?await readRestoreCheckpoint():null;
+  if(ckpt&&(String(ckpt.fileId||'')!==fileId||String(ckpt.selection||'')!==selectionKey))ckpt=null;
+  const restoredSet=new Set(((ckpt&&ckpt.books)||[]).map(String));
+  const persistCheckpoint=()=>checkpointEnabled?writeRestoreCheckpoint({fileId,selection:selectionKey,books:[...restoredSet]}):Promise.resolve();
   if(sel.books){
     for(let i=0;i<bookEntries.length;i++){
       const e=bookEntries[i];
       const title=e.title||e.bookId||`${i+1}`;
+      if(restoredSet.has(String(e.bookId))){bookCount++;resumedCount++;continue}
       if(onProgress)onProgress({phase:'book',index:i+1,total,title,source:e.mode==='source'});
       let lastPaint=0;
       const paint=(step,force)=>{
         const now=Date.now();if(!force&&now-lastPaint<200)return;lastPaint=now;
+        if(jobOpts.background){report({stage:step||'正在读取…',title,current:i+1,total});return}
         say(t('正在恢复'),`${t('第')} ${i+1} / ${total} ${t('份资料')}\n《${title}》\n\n${t(step||'正在读取…')}`,true);
       };
       paint('正在读取…',true);
@@ -16629,6 +16651,7 @@ async function restoreBackupPackage(file,password,selection,onProgress){
           parsedCount++;
         }
         bookCount++;
+        restoredSet.add(String(e.bookId));await persistCheckpoint();
       }catch(err){
         failed.push(`${title}：${err&&err.message||String(err)}`);
         logDiag('error','恢复出版物失败',{id:e.bookId,mode:e.mode,message:err&&err.message||String(err)});
@@ -16643,7 +16666,7 @@ async function restoreBackupPackage(file,password,selection,onProgress){
     }
   }
   if(sel.personal&&personalEntry){
-    say(t('正在恢复'),`${t('个人数据')}\n\n${t('正在写入笔记、标签和划线…')}`,true);
+    if(jobOpts.background)report({stage:'正在写入笔记、标签和划线…',title:'个人数据'});else say(t('正在恢复'),`${t('个人数据')}\n\n${t('正在写入笔记、标签和划线…')}`,true);
     const text=await readBackupEntryText(file,pkg,personalEntry);
     const data=await unpackValue(JSON.parse(text));
     const notes=data.notes||[],tags=data.tags||[],highlights=data.highlights||[],marks=data.bookmarks||[],history=data.history||[],categories=data.categories||[];
@@ -16666,7 +16689,8 @@ async function restoreBackupPackage(file,password,selection,onProgress){
   await refreshCanonicalAnchorsAfterRestore();
   allBooksCache=null;
   await renderBooks();
-  return {format:pkg.index.format,bookCount,sourceCount,parsedCount,failed,personal:!!(sel.personal&&personalEntry),entries};
+  if(checkpointEnabled&&!failed.length)await clearRestoreCheckpoint();
+  return {format:pkg.index.format,bookCount,sourceCount,parsedCount,resumedCount,failed,personal:!!(sel.personal&&personalEntry),entries};
 }
 async function restoreBackupPackageSummary(file,password,header,headBytes){
   const pkg=await readBackupPackageIndex(file,password,header,headBytes);
@@ -16871,7 +16895,8 @@ function renderBackupExport(body){
     if(!personal.cb.checked&&!books.cb.checked){say(t('没有可备份的内容'),t('请至少勾选个人数据或出版物。'));return}
     const opts={personal:personal.cb.checked,books:books.cb.checked,sources:books.cb.checked&&source.cb.checked,password};
     closeBackupPanel(false);
-    await exportBackup(opts);
+    runBackgroundJob({type:'backup',label:'备份'},progress=>exportBackup({...opts,background:true,onProgress:progress}))
+      .catch(err=>say(t('备份失败'),err&&err.message||String(err)));
   });
   pwWrap.hidden=!encrypt.cb.checked;confirmWrap.hidden=!encrypt.cb.checked;
   let estimateToken=0;
@@ -16984,16 +17009,17 @@ function renderBackupRestore(body){
       if(!(await askConfirm(t('开始恢复'),lines.join('\n'),t('恢复'))))return;
       const password=backupUiPassword;
       closeBackupPanel(false);
-      try{
-        const r=await restoreBackupPackage(f,password,{personal:personal.cb.checked,books:books.cb.checked});
-        modalReturnToMenu=true;
-        say(t('恢复完成'),`恢复出版物 ${r.bookCount} 本${r.sourceCount?`（含原始包 ${r.sourceCount} 个）`:''}、解析内容 ${r.parsedCount} 份${r.personal?'、笔记和设置已恢复':''}。${r.failed&&r.failed.length?`\n\n失败 ${r.failed.length} 本：\n${r.failed.join('\n')}`:''}`);
-        logDiag('info','恢复新版备份',{books:r.bookCount,sources:r.sourceCount,parsed:r.parsedCount,failed:r.failed.length});
-      }catch(err){
-        modalReturnToMenu=true;
-        say(t('恢复失败'),err&&err.message||String(err));
-        logDiag('error','恢复新版备份失败',{message:err&&err.message||String(err)});
-      }
+      runBackgroundJob({type:'restore',label:'恢复'},progress=>restoreBackupPackage(f,password,{personal:personal.cb.checked,books:books.cb.checked},null,{background:true,onProgress:progress}))
+        .then(r=>{
+          modalReturnToMenu=true;
+          say(t('恢复完成'),`恢复出版物 ${r.bookCount} 本${r.resumedCount?`（其中 ${r.resumedCount} 本为上次续传）`:''}${r.sourceCount?`（含原始包 ${r.sourceCount} 个）`:''}、解析内容 ${r.parsedCount} 份${r.personal?'、笔记和设置已恢复':''}。${r.failed&&r.failed.length?`\n\n失败 ${r.failed.length} 本：\n${r.failed.join('\n')}`:''}`);
+          logDiag('info','恢复新版备份',{books:r.bookCount,sources:r.sourceCount,parsed:r.parsedCount,resumed:r.resumedCount,failed:r.failed.length});
+        })
+        .catch(err=>{
+          modalReturnToMenu=true;
+          say(t('恢复失败'),err&&err.message||String(err));
+          logDiag('error','恢复新版备份失败',{message:err&&err.message||String(err)});
+        });
     });
   }
   if(backupUiNeedsPassword){
@@ -17031,6 +17057,74 @@ document.addEventListener('keydown',e=>{
   if(higherDialogOpen())return;
   const m=$('backupModal');if(m&&m.style.display==='flex'){e.preventDefault();e.stopPropagation();closeBackupPanel()}
 },true);
+
+// One visible background task at a time (backup or restore). The import queue
+// has its own two lanes; this status is for user-started long jobs.
+const BACKGROUND_JOB_ID='backgroundJobV1';
+let backgroundJob=null,backgroundJobSaveAt=0,backgroundJobSaveTimer=null;
+async function readBackgroundJob(){
+  if(backgroundJob)return backgroundJob;
+  try{const rec=await reqP(tx('system').get(BACKGROUND_JOB_ID));backgroundJob=rec||null}catch(e){backgroundJob=null}
+  return backgroundJob;
+}
+async function persistBackgroundJob(){
+  if(!backgroundJob)return;
+  try{await reqP(tx('system','readwrite').put({id:BACKGROUND_JOB_ID,...backgroundJob}))}catch(e){}
+}
+function scheduleBackgroundJobSave(){
+  if(backgroundJobSaveTimer)return;
+  const wait=Math.max(0,400-(Date.now()-backgroundJobSaveAt));
+  backgroundJobSaveTimer=setTimeout(()=>{backgroundJobSaveTimer=null;backgroundJobSaveAt=Date.now();persistBackgroundJob()},wait);
+}
+async function updateBackgroundJobProgress(patch){
+  if(!backgroundJob)return;
+  Object.assign(backgroundJob,patch||{});
+  scheduleBackgroundJobSave();
+  try{updateLockIndicators(true)}catch(e){}
+}
+async function clearBackgroundJob(){
+  backgroundJob=null;
+  try{await reqP(tx('system','readwrite').delete(BACKGROUND_JOB_ID))}catch(e){}
+  try{updateLockIndicators(true)}catch(e){}
+}
+async function markInterruptedBackgroundJob(){
+  const job=await readBackgroundJob();
+  if(!job||job.status!=='running')return job;
+  job.status='interrupted';job.error='应用被关闭或系统中断';
+  await persistBackgroundJob();
+  return job;
+}
+async function runBackgroundJob(job,fn){
+  backgroundJob={...job,status:'running',stage:'准备中',current:0,total:0,startedAt:Date.now()};
+  await persistBackgroundJob();
+  try{updateLockIndicators(true)}catch(e){}
+  try{
+    const result=await fn(updateBackgroundJobProgress);
+    backgroundJob.status='done';backgroundJob.stage='已完成';backgroundJob.finishedAt=Date.now();
+    await persistBackgroundJob();
+    return result;
+  }catch(e){
+    backgroundJob.status='failed';backgroundJob.stage='失败';backgroundJob.error=String(e&&e.message||e||'');backgroundJob.finishedAt=Date.now();
+    await persistBackgroundJob();
+    throw e;
+  }finally{
+    try{updateLockIndicators(true)}catch(e){}
+    setTimeout(()=>{if(backgroundJob&&backgroundJob.status!=='running')clearBackgroundJob()},8000);
+  }
+}
+function backgroundJobLabel(job){
+  if(!job)return '';
+  return job.type==='backup'?'备份':job.type==='restore'?'恢复':job.type==='import'?'导入':'任务';
+}
+function showBackgroundJobStatus(){
+  readBackgroundJob().then(job=>{
+    if(!job){say(t('后台任务'),'没有正在运行的任务。');return}
+    const total=Number(job.total||0),current=Number(job.current||0);
+    const pct=total?Math.round(current/total*100):0;
+    const hint=job.status==='interrupted'?(job.type==='restore'?'请重新选择同一个备份继续；已完成的书会自动跳过。':'备份输出无法保留，请重新开始备份。'):'';
+    say(t('后台任务'),`${backgroundJobLabel(job)}：${job.status==='running'?'进行中':job.status==='done'?'已完成':job.status==='failed'?'失败':'已中断'}\n${job.stage||''}${total?`\n${current} / ${total}（${pct}%）`:''}${job.error?`\n\n${job.error}`:''}${hint?`\n\n${hint}`:''}`);
+  }).catch(()=>say(t('后台任务'),'读取任务状态失败。'));
+}
 
 // Export panels and original JWPUB download helpers.
 function isMobileWebView(){
@@ -17378,6 +17472,8 @@ function bindLockUI(){
   };
   for(const id of ['lockPassword','lockRecovery']){const el=$(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter')unlock.click()})}
   const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=async()=>{
+    let job=null;try{job=await readBackgroundJob()}catch(e){}
+    if(job&&job.status!=='done'){showBackgroundJobStatus();return}
     let items=[];try{items=await readImportQueue()}catch(e){}
     if(items.length)showImportQueueStatus();else showPlaintextBooksPanel();
   };
@@ -17468,6 +17564,17 @@ async function showPlaintextBooksPanel(){
 async function updateLockIndicators(force){
   try{
     const badge=$('lockWarnBtn'),countEl=$('lockWarnCount'),banner=$('lockBanner');
+    let job=null;try{job=await readBackgroundJob()}catch(e){}
+    if(job&&(job.status==='running'||job.status==='interrupted'||job.status==='failed')){
+      if(badge){
+        badge.hidden=false;
+        badge.title=job.status==='running'?`正在${backgroundJobLabel(job)}：${job.stage||''}`:`上次${backgroundJobLabel(job)}${job.status==='interrupted'?'已中断':'失败'}`;
+        badge.setAttribute('aria-label',badge.title);
+      }
+      if(countEl)countEl.textContent=job.status==='running'?(job.total?String(Math.min(99,Math.round(Number(job.current||0)/Number(job.total||1)*100))):''):'!';
+      if(banner)banner.hidden=true;
+      return;
+    }
     let queue=[];try{queue=await readImportQueue()}catch(e){}
     if(queue.length){
       if(badge){
@@ -17590,6 +17697,7 @@ async function bootApp(){
     applyI18n();
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
+    try{await markInterruptedBackgroundJob()}catch(e){}
     try{await ensureBibleHtmlCacheVersion()}catch(e){}
     // One-time, non-blocking: split existing Bibles into per-chapter assets so
     // scripture popups stop reading the whole Bible every time.

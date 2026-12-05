@@ -105,7 +105,8 @@ function renderBackupExport(body){
     if(!personal.cb.checked&&!books.cb.checked){say(t('没有可备份的内容'),t('请至少勾选个人数据或出版物。'));return}
     const opts={personal:personal.cb.checked,books:books.cb.checked,sources:books.cb.checked&&source.cb.checked,password};
     closeBackupPanel(false);
-    await exportBackup(opts);
+    runBackgroundJob({type:'backup',label:'备份'},progress=>exportBackup({...opts,background:true,onProgress:progress}))
+      .catch(err=>say(t('备份失败'),err&&err.message||String(err)));
   });
   pwWrap.hidden=!encrypt.cb.checked;confirmWrap.hidden=!encrypt.cb.checked;
   let estimateToken=0;
@@ -218,16 +219,17 @@ function renderBackupRestore(body){
       if(!(await askConfirm(t('开始恢复'),lines.join('\n'),t('恢复'))))return;
       const password=backupUiPassword;
       closeBackupPanel(false);
-      try{
-        const r=await restoreBackupPackage(f,password,{personal:personal.cb.checked,books:books.cb.checked});
-        modalReturnToMenu=true;
-        say(t('恢复完成'),`恢复出版物 ${r.bookCount} 本${r.sourceCount?`（含原始包 ${r.sourceCount} 个）`:''}、解析内容 ${r.parsedCount} 份${r.personal?'、笔记和设置已恢复':''}。${r.failed&&r.failed.length?`\n\n失败 ${r.failed.length} 本：\n${r.failed.join('\n')}`:''}`);
-        logDiag('info','恢复新版备份',{books:r.bookCount,sources:r.sourceCount,parsed:r.parsedCount,failed:r.failed.length});
-      }catch(err){
-        modalReturnToMenu=true;
-        say(t('恢复失败'),err&&err.message||String(err));
-        logDiag('error','恢复新版备份失败',{message:err&&err.message||String(err)});
-      }
+      runBackgroundJob({type:'restore',label:'恢复'},progress=>restoreBackupPackage(f,password,{personal:personal.cb.checked,books:books.cb.checked},null,{background:true,onProgress:progress}))
+        .then(r=>{
+          modalReturnToMenu=true;
+          say(t('恢复完成'),`恢复出版物 ${r.bookCount} 本${r.resumedCount?`（其中 ${r.resumedCount} 本为上次续传）`:''}${r.sourceCount?`（含原始包 ${r.sourceCount} 个）`:''}、解析内容 ${r.parsedCount} 份${r.personal?'、笔记和设置已恢复':''}。${r.failed&&r.failed.length?`\n\n失败 ${r.failed.length} 本：\n${r.failed.join('\n')}`:''}`);
+          logDiag('info','恢复新版备份',{books:r.bookCount,sources:r.sourceCount,parsed:r.parsedCount,resumed:r.resumedCount,failed:r.failed.length});
+        })
+        .catch(err=>{
+          modalReturnToMenu=true;
+          say(t('恢复失败'),err&&err.message||String(err));
+          logDiag('error','恢复新版备份失败',{message:err&&err.message||String(err)});
+        });
     });
   }
   if(backupUiNeedsPassword){

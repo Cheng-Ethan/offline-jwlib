@@ -157,6 +157,8 @@ function bindLockUI(){
   };
   for(const id of ['lockPassword','lockRecovery']){const el=$(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter')unlock.click()})}
   const warnBtn=$('lockWarnBtn');if(warnBtn)warnBtn.onclick=async()=>{
+    let job=null;try{job=await readBackgroundJob()}catch(e){}
+    if(job&&job.status!=='done'){showBackgroundJobStatus();return}
     let items=[];try{items=await readImportQueue()}catch(e){}
     if(items.length)showImportQueueStatus();else showPlaintextBooksPanel();
   };
@@ -247,6 +249,17 @@ async function showPlaintextBooksPanel(){
 async function updateLockIndicators(force){
   try{
     const badge=$('lockWarnBtn'),countEl=$('lockWarnCount'),banner=$('lockBanner');
+    let job=null;try{job=await readBackgroundJob()}catch(e){}
+    if(job&&(job.status==='running'||job.status==='interrupted'||job.status==='failed')){
+      if(badge){
+        badge.hidden=false;
+        badge.title=job.status==='running'?`正在${backgroundJobLabel(job)}：${job.stage||''}`:`上次${backgroundJobLabel(job)}${job.status==='interrupted'?'已中断':'失败'}`;
+        badge.setAttribute('aria-label',badge.title);
+      }
+      if(countEl)countEl.textContent=job.status==='running'?(job.total?String(Math.min(99,Math.round(Number(job.current||0)/Number(job.total||1)*100))):''):'!';
+      if(banner)banner.hidden=true;
+      return;
+    }
     let queue=[];try{queue=await readImportQueue()}catch(e){}
     if(queue.length){
       if(badge){

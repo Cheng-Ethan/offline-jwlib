@@ -161,7 +161,7 @@ async function writeParsedBookV2(writer,m,state,paint){
   }
 }
 async function exportBackup(opts={}){
-  const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||'')};
+  const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||''),background:!!opts.background,onProgress:typeof opts.onProgress==='function'?opts.onProgress:null};
   const endPerf=perfStart('导出备份',{personal:options.personal?1:0,books:options.books?1:0,sources:options.sources?1:0});
   try{
     if(lockEnabled()&&!vaultKey)throw new Error(t('应用锁已锁定，请先解锁再备份。'));
@@ -179,6 +179,8 @@ async function exportBackup(opts={}){
         ?`${t('第')} ${currentIndex} / ${metas.length} ${t('份资料')}\n${currentTitle?`《${currentTitle}》\n`:''}`
         :`${currentTitle||t('正在准备…')}\n`;
       const plan=options.books?`${t('共')} ${metas.length} ${t('份资料')}${sourceCount?` · ${t('已打包原始包')} ${sourceCount} ${t('个')}`:''}`:`${t('仅个人数据')}`;
+      if(options.onProgress)options.onProgress({stage:currentStep,title:currentTitle,current:currentIndex,total:metas.length,done,est,percent:pct});
+      if(options.background)return;
       say(t('正在备份'),`${head}\n${t(currentStep)}\n\n${plan}\n${t('已写入')}：${fmtMb(done)}${est>0?` / ${fmtMb(est)}（${pct}%）`:''}\n${t('备份会边写边压缩，实际文件通常更小。')}`,true);
     };
     paint('正在准备备份…',true);await tick();
@@ -253,8 +255,7 @@ async function exportBackup(opts={}){
       personal:options.personal,encrypted:writer.encrypted
     });
   }catch(err){
-    modalReturnToMenu=true;
-    say(t('备份失败'),err&&err.message||String(err));
+    if(!options.background){modalReturnToMenu=true;say(t('备份失败'),err&&err.message||String(err))}
     logDiag('error','导出备份失败',{message:err&&err.message||String(err)});
     endPerf({ok:0});
   }
