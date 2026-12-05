@@ -107,14 +107,14 @@ async function importFiles(files,opts={}){
      }catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
      endSourceSave({ok:sourceSaved?1:0});
    }
-   const sourceBackedSave=sourceSaved&&!b.isIndex&&(!!b.bibleData||Number((b.source&&b.source.size)||f.size||0)>50*1024*1024);
+   const saveOpts=parsedImportSaveOptions(b,sourceSaved,Number((b.source&&b.source.size)||f.size||0));
    paintImport('正在保存正文和图片…');
    const endSave=perfStart('导入：保存数据');
-   try{await saveBook(b,{sourceBackedBible:sourceBackedSave&&!!b.bibleData,sourceBacked:sourceBackedSave})}catch(saveErr){
+   try{await saveBook(b,saveOpts)}catch(saveErr){
      const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
      if(/quota/i.test(msg)){
        await new Promise(r=>setTimeout(r,1800));
-       try{await saveBook(b,{sourceBackedBible:sourceBackedSave&&!!b.bibleData,sourceBacked:sourceBackedSave})}
+       try{await saveBook(b,saveOpts)}
        catch(retryErr){if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}};endSave({ok:0});throw retryErr}
      }else{
        if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}}

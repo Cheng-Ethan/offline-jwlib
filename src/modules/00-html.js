@@ -167,14 +167,23 @@ function cleanHtml(raw,assetMap){
 function assetNamesInHtml(html){
   const set=new Set();
   const text=String(html||'');
+  const add=v=>{
+    v=String(v||'').trim();
+    if(!v||/^(data:|blob:|https?:|\/\/|#)/i.test(v))return;
+    set.add(v.replace(/^jwpub-media:\/\//i,''));
+  };
   const re=/jwpub-media:\/\/([^"\'\s)<>]+)/gi;
   let m;
-  while((m=re.exec(text))){ if(m[1])set.add(m[1]); }
-  text.replace(/url\(\s*(["']?)(.*?)\1\s*\)/gi,(all,q,u)=>{
-    const v=String(u||'').trim();
-    if(v&&!/^(data:|blob:|https?:|\/\/|#)/i.test(v))set.add(v.replace(/^jwpub-media:\/\//i,''));
+  while((m=re.exec(text)))add(m[1]);
+  // Some publications use ordinary relative filenames in img/src or srcset
+  // instead of jwpub-media:// URLs. Collect them too, otherwise the packaged
+  // image is never loaded and cleanHtml removes the src.
+  text.replace(/\b(?:src|poster|data-src|data-image)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,(all,a,b,c)=>{add(a||b||c);return all});
+  text.replace(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,(all,a,b,c)=>{
+    String(a||b||c||'').split(',').forEach(part=>{const u=part.trim().split(/\s+/)[0];if(u)add(u)});
     return all;
   });
+  text.replace(/url\(\s*(["']?)(.*?)\1\s*\)/gi,(all,q,u)=>{add(u);return all});
   return [...set];
 }
 

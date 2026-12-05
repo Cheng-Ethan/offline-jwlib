@@ -147,6 +147,10 @@ async function deleteBookGenRecords(bookId,gen){
     if(aux&&aux.gen===gen)await reqP(tx('bookAux','readwrite').delete(bookId));
   }catch(e){}
 }
+function parsedImportSaveOptions(book,sourceSaved,sourceSize){
+  const backed=!!(sourceSaved&&book&&!book.isIndex&&(book.bibleData||Number(sourceSize||0)>50*1024*1024));
+  return {sourceBacked:backed,sourceBackedBible:backed&&!!(book&&book.bibleData)};
+}
 async function persistBook(book,opts={}){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
   const id=book.id;

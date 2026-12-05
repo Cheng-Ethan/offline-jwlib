@@ -2385,6 +2385,10 @@ async function deleteBookGenRecords(bookId,gen){
     if(aux&&aux.gen===gen)await reqP(tx('bookAux','readwrite').delete(bookId));
   }catch(e){}
 }
+function parsedImportSaveOptions(book,sourceSaved,sourceSize){
+  const backed=!!(sourceSaved&&book&&!book.isIndex&&(book.bibleData||Number(sourceSize||0)>50*1024*1024));
+  return {sourceBacked:backed,sourceBackedBible:backed&&!!(book&&book.bibleData)};
+}
 async function persistBook(book,opts={}){
   if(!book||book.id===undefined)throw new Error('保存失败：缺少出版物 ID');
   const id=book.id;
@@ -4094,14 +4098,23 @@ function cleanHtml(raw,assetMap){
 function assetNamesInHtml(html){
   const set=new Set();
   const text=String(html||'');
+  const add=v=>{
+    v=String(v||'').trim();
+    if(!v||/^(data:|blob:|https?:|\/\/|#)/i.test(v))return;
+    set.add(v.replace(/^jwpub-media:\/\//i,''));
+  };
   const re=/jwpub-media:\/\/([^"\'\s)<>]+)/gi;
   let m;
-  while((m=re.exec(text))){ if(m[1])set.add(m[1]); }
-  text.replace(/url\(\s*(["']?)(.*?)\1\s*\)/gi,(all,q,u)=>{
-    const v=String(u||'').trim();
-    if(v&&!/^(data:|blob:|https?:|\/\/|#)/i.test(v))set.add(v.replace(/^jwpub-media:\/\//i,''));
+  while((m=re.exec(text)))add(m[1]);
+  // Some publications use ordinary relative filenames in img/src or srcset
+  // instead of jwpub-media:// URLs. Collect them too, otherwise the packaged
+  // image is never loaded and cleanHtml removes the src.
+  text.replace(/\b(?:src|poster|data-src|data-image)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,(all,a,b,c)=>{add(a||b||c);return all});
+  text.replace(/\bsrcset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,(all,a,b,c)=>{
+    String(a||b||c||'').split(',').forEach(part=>{const u=part.trim().split(/\s+/)[0];if(u)add(u)});
     return all;
   });
+  text.replace(/url\(\s*(["']?)(.*?)\1\s*\)/gi,(all,q,u)=>{add(u);return all});
   return [...set];
 }
 
@@ -13447,14 +13460,14 @@ async function importFiles(files,opts={}){
      }catch(srcErr){sourceError=String(srcErr&&(srcErr.message||srcErr.name)||srcErr);logDiag('warn','保存原始包失败',{id:b.id,message:sourceError})}
      endSourceSave({ok:sourceSaved?1:0});
    }
-   const sourceBackedSave=sourceSaved&&!b.isIndex&&(!!b.bibleData||Number((b.source&&b.source.size)||f.size||0)>50*1024*1024);
+   const saveOpts=parsedImportSaveOptions(b,sourceSaved,Number((b.source&&b.source.size)||f.size||0));
    paintImport('正在保存正文和图片…');
    const endSave=perfStart('导入：保存数据');
-   try{await saveBook(b,{sourceBackedBible:sourceBackedSave&&!!b.bibleData,sourceBacked:sourceBackedSave})}catch(saveErr){
+   try{await saveBook(b,saveOpts)}catch(saveErr){
      const msg=String(saveErr&&(saveErr.name||saveErr.message)||saveErr);
      if(/quota/i.test(msg)){
        await new Promise(r=>setTimeout(r,1800));
-       try{await saveBook(b,{sourceBackedBible:sourceBackedSave&&!!b.bibleData,sourceBacked:sourceBackedSave})}
+       try{await saveBook(b,saveOpts)}
        catch(retryErr){if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}};endSave({ok:0});throw retryErr}
      }else{
        if(sourceSaved){try{await deleteBookSource(b.id)}catch(e){}}
@@ -13655,7 +13668,7 @@ async function processImportQueueItem(item){
     b.importedAt=meta.importedAt||b.importedAt;
     b.originalFilename=meta.originalFilename||b.originalFilename;
     b.manifestName=meta.manifestName||b.manifestName;
-    await saveBook(b,{sourceBacked:!!item.sourceBacked,sourceBackedBible:!!item.sourceBacked&&!!b.bibleData});
+    await saveBook(b,parsedImportSaveOptions(b,true,Number(item.size||0)));
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length});
   }catch(e){

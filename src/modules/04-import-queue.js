@@ -99,7 +99,7 @@ async function processImportQueueItem(item){
     b.importedAt=meta.importedAt||b.importedAt;
     b.originalFilename=meta.originalFilename||b.originalFilename;
     b.manifestName=meta.manifestName||b.manifestName;
-    await saveBook(b,{sourceBacked:!!item.sourceBacked,sourceBackedBible:!!item.sourceBacked&&!!b.bibleData});
+    await saveBook(b,parsedImportSaveOptions(b,true,Number(item.size||0)));
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length});
   }catch(e){
