@@ -112,7 +112,7 @@ In **More → Backup & restore**, everything is in one screen. Use the **Backup 
 - After choosing a backup, the app reads its index and shows what the file actually contains before you select personal data and/or publications. Restore runs in the background book by book; the home-header exclamation mark shows progress, and the progress card can also be hidden or stopped and discarded.
 - Original packages are streamed in chunks to a temporary device file before import, instead of being read into memory whole. If interrupted, choose the same backup and password again; completed books are skipped. The next launch also offers to resume an unfinished restore.
 - Encrypted backups ask for the backup password. A wrong password changes nothing on this device.
-- Books with an original package store the package and navigation metadata; their bodies are read from the package when opened. Books without one are written back from parsed content.
+- Books with an original package store the package and navigation metadata; their bodies are read from the package when opened. Scripture links locate the target chapter and cache only that chapter, so opening the same chapter again hits the cache. The first chapter opened from a Bible, or any new chapter, still needs the source database decompressed and may take a few seconds.
 - Restore merges or overwrites records by ID and does not clear other books. Failed books are listed in the result while the rest continue.
 
 ### Exchange notes with the official app

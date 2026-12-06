@@ -67,6 +67,9 @@ async function sourceRowByIdAsync(db,table,idNames,id){
   const col=sourceColumn(db,table,idNames);
   if(!col)return null;
   const value=/^\d+$/.test(String(id))?Number(id):String(id);
+  if(db&&db.stream&&typeof db.rowById==='function'){
+    try{const fast=await db.rowById(table,col,value);if(fast)return fast}catch(e){}
+  }
   const row=(await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE "'+col+'"=? LIMIT 1',[value]))[0];
   if(row)return row;
   return (await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)]))[0]||null;

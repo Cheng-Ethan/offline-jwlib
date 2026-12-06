@@ -2,7 +2,7 @@
 // commentary and assets, with the chapter/asset caches.
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
-const sourceDbCache=new Map(),sourcePkgCache=new Map(),sourceAssetCache=new Map();
+const sourceDbCache=new Map(),sourcePkgCache=new Map(),sourceAssetCache=new Map(),sourceDbLoading=new Map();
 const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16,SOURCE_PKG_CACHE_MAX=16;
 // Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
 // read promotes it to "protected", so often-read chapters survive while a
@@ -101,6 +101,13 @@ async function openBookSourceDb(bookId){
   const key=String(bookId);
   const cached=sourceDbCache.get(key);
   if(cached){sourceDbCache.delete(key);sourceDbCache.set(key,cached);return cached}
+  if(sourceDbLoading.has(key))return sourceDbLoading.get(key);
+  const loading=openBookSourceDbUncached(key);
+  sourceDbLoading.set(key,loading);
+  try{return await loading}finally{sourceDbLoading.delete(key)}
+}
+async function openBookSourceDbUncached(key){
+  const bookId=key;
   const endPerf=perfStart('打开原始包',{bookId});
   try{
     const rec=await getBookSource(bookId);

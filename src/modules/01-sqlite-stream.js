@@ -11,7 +11,7 @@ const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
 const SQLITE_STREAM_CHUNK=8*1024*1024;
 const SQLITE_STREAM_PAGE_CACHE=512;
-const SQLITE_STREAM_CHUNK_CACHE=12;
+const SQLITE_STREAM_CHUNK_CACHE=4;
 const SQLITE_STREAM_MEMORY_LIMIT=192*1024*1024;
 const SQLITE_STREAM_BATCH=4;
 
@@ -297,10 +297,85 @@ async function openStreamingSqlite(source){
     async cleanup(){await store.cleanup()},
     rows,
     execAsync,
-    prepareAsync,
+    prepareAsync,rowById,rangeById,
     tableNames,
     columnNames(table){const t=tables.get(String(table));return t?t.columns.map(c=>c.name):[]}
   };
+  async function leafForRowid(root,target){
+    let pageNo=Number(root)||1;const stack=[];
+    for(;;){
+      const page=await getPage(pageNo);const hdr=pageNo===1?100:0;const type=page[hdr];
+      if(type===0x0d)return {pageNo,page,stack};
+      if(type!==0x05)return null;
+      const count=sqliteU16(page,hdr+3);
+      let child=sqliteU32(page,hdr+8),chosen=count;
+      for(let i=0;i<count;i++){
+        const cell=sqliteU16(page,hdr+12+i*2);
+        const key=sqliteVarint(page,cell+4)[0];
+        if(target<=key){child=sqliteU32(page,cell);chosen=i;break}
+      }
+      stack.push({pageNo,index:chosen,count});
+      pageNo=child;
+    }
+  }
+  async function advanceLeaf(stack){
+    while(stack.length){
+      const top=stack[stack.length-1];
+      const page=await getPage(top.pageNo);const hdr=top.pageNo===1?100:0;
+      const next=top.index+1;
+      if(next>top.count){stack.pop();continue}
+      let child=next<top.count?sqliteU32(page,sqliteU16(page,hdr+12+next*2)):sqliteU32(page,hdr+8);
+      top.index=next;
+      for(;;){
+        const pg=await getPage(child);const h=child===1?100:0;const typ=pg[h];
+        if(typ===0x0d)return {pageNo:child,page:pg,stack};
+        if(typ!==0x05)return null;
+        const cnt=sqliteU16(pg,h+3);
+        const c0=cnt?sqliteU16(pg,h+12):0;
+        const child2=cnt?sqliteU32(pg,c0):sqliteU32(pg,h+8);
+        stack.push({pageNo:child,index:0,count:cnt});
+        child=child2;
+      }
+    }
+    return null;
+  }
+  // Walk the table B-tree directly to a rowid instead of decoding every row.
+  // A scripture link knows the chapter's BibleChapterId (INTEGER PRIMARY KEY),
+  // so this turns a whole-Bible table scan into a short tree descent.
+  async function readRowRange(root,start,end,limit){
+    let leaf=await leafForRowid(root,start);const out=[];
+    while(leaf){
+      const hdr=leaf.pageNo===1?100:0,count=sqliteU16(leaf.page,hdr+3);
+      for(let i=0;i<count;i++){
+        const cell=sqliteU16(leaf.page,hdr+8+i*2);
+        const [size,p1]=sqliteVarint(leaf.page,cell);
+        const [rid,p2]=sqliteVarint(leaf.page,p1);
+        if(rid<start)continue;
+        if(rid>end)return out;
+        out.push({rowid:rid,payload:await readPayload(leaf.page,p2,size,'table')});
+        if(limit&&out.length>=limit)return out;
+      }
+      leaf=await advanceLeaf(leaf.stack);
+    }
+    return out;
+  }
+  function rowidAliasColumn(schema,name){
+    return schema.columns.find(c=>c.name.toLowerCase()===String(name).toLowerCase()&&c.rowidAlias)||null;
+  }
+  async function rowById(table,name,id){
+    const schema=schemaFor(table),col=rowidAliasColumn(schema,name),target=Number(id);
+    if(!col||!Number.isFinite(target))return null;
+    const rows=await readRowRange(schema.rootpage,target,target,1);
+    if(!rows.length)return null;
+    return rowObject(schema,rows[0].rowid,decodeRecord(rows[0].payload));
+  }
+  async function rangeById(table,name,first,last){
+    const schema=schemaFor(table),col=rowidAliasColumn(schema,name);
+    const start=Number(first),end=Number(last);
+    if(!col||!Number.isFinite(start)||!Number.isFinite(end)||end<start)return [];
+    const rows=await readRowRange(schema.rootpage,start,end,0);
+    return rows.map(r=>rowObject(schema,r.rowid,decodeRecord(r.payload)));
+  }
   async function getPage(n){
     const page=Number(n)||0;
     if(page<1)throw new Error('SQLite 页号无效');

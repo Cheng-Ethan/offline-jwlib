@@ -65,7 +65,7 @@ function stripBibleDataForAux(data,bodyBytes){
   return {
     ...data,
     verseRows:(data.verseRows||[]).map(v=>({id:v.id,label:v.label})),
-    chapterRows:(data.chapterRows||[]).map(c=>({book:c.book,chapter:c.chapter,firstVerseId:c.firstVerseId,lastVerseId:c.lastVerseId})),
+    chapterRows:(data.chapterRows||[]).map(c=>({book:c.book,chapter:c.chapter,chapterId:c.chapterId||0,firstVerseId:c.firstVerseId,lastVerseId:c.lastVerseId})),
     split:true,
     bibleBodyBytes:Number(bodyBytes||0)
   };

@@ -4064,6 +4064,9 @@ async function sourceRowByIdAsync(db,table,idNames,id){
   const col=sourceColumn(db,table,idNames);
   if(!col)return null;
   const value=/^\d+$/.test(String(id))?Number(id):String(id);
+  if(db&&db.stream&&typeof db.rowById==='function'){
+    try{const fast=await db.rowById(table,col,value);if(fast)return fast}catch(e){}
+  }
   const row=(await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE "'+col+'"=? LIMIT 1',[value]))[0];
   if(row)return row;
   return (await sourceRowsWhereAsync(db,'SELECT * FROM "'+table+'" WHERE CAST("'+col+'" AS TEXT)=? LIMIT 1',[String(id)]))[0]||null;
@@ -4590,7 +4593,7 @@ function stripBibleDataForAux(data,bodyBytes){
   return {
     ...data,
     verseRows:(data.verseRows||[]).map(v=>({id:v.id,label:v.label})),
-    chapterRows:(data.chapterRows||[]).map(c=>({book:c.book,chapter:c.chapter,firstVerseId:c.firstVerseId,lastVerseId:c.lastVerseId})),
+    chapterRows:(data.chapterRows||[]).map(c=>({book:c.book,chapter:c.chapter,chapterId:c.chapterId||0,firstVerseId:c.firstVerseId,lastVerseId:c.lastVerseId})),
     split:true,
     bibleBodyBytes:Number(bodyBytes||0)
   };
@@ -4892,14 +4895,23 @@ async function ensureBibleHtmlCacheVersion(){
 // Read Bible chapter/range HTML directly from a stored original package.
 async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);
-  let verses=[],stmt=null;
-  try{
-    stmt=await dbPrepareAsync(db,'SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
-    stmt.bind([Number(first),Number(last)]);
-    while(await stmt.step())verses.push(stmt.getAsObject());
-  }catch(e){
-    verses=(await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
-  }finally{try{stmt&&stmt.free()}catch(e){}}
+  const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
+  let verses=[];
+  // BibleVerseId is the rowid, so seek to the first verse and read only the
+  // requested range instead of decoding every verse from the start.
+  if(db.stream&&db.rangeById&&verseIdCol){
+    try{verses=await db.rangeById('BibleVerse',verseIdCol,Number(first),Number(last))}catch(e){verses=[]}
+  }
+  if(!verses.length){
+    let stmt=null;
+    try{
+      stmt=await dbPrepareAsync(db,'SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
+      stmt.bind([Number(first),Number(last)]);
+      while(await stmt.step())verses.push(stmt.getAsObject());
+    }catch(e){
+      verses=(await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
+    }finally{try{stmt&&stmt.free()}catch(e){}}
+  }
 
   let html='';
   for(const v of verses){
@@ -4959,11 +4971,21 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   }
   const endPerf=perfStart('原始包取圣经章节',{bookId,docId:`${bookNum}:${chapter}`});
   const {db,ki}=await openBookSourceDb(bookId);
-  const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
-  const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
-  const chapterRow=(bookCol&&chapterCol)
-    ? (await sourceRowsWhereAsync(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)]))[0]||null
-    : (await dbRowsAsync(db,'BibleChapter')).find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+  let chapterId=0;
+  try{
+    const aux=await getBookAux(bookId,gen),bd=aux&&aux.bibleData,key=`${bookNum}:${chapter}`;
+    const ci=bd&&bd.chapterIndex?bd.chapterIndex[key]:undefined;
+    const cr=ci!==undefined&&bd.chapterRows?bd.chapterRows[ci]:null;
+    chapterId=Number(cr&&cr.chapterId||0)||0;
+  }catch(e){}
+  let chapterRow=chapterId?await sourceRowByIdAsync(db,'BibleChapter',['BibleChapterId','Id'],chapterId):null;
+  if(!chapterRow){
+    const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
+    const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
+    chapterRow=(bookCol&&chapterCol)
+      ? (await sourceRowsWhereAsync(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)]))[0]||null
+      : (await dbRowsAsync(db,'BibleChapter')).find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+  }
   let html='';
   if(chapterRow){
     const blob=bytes(pick(chapterRow,['Content'],null));
@@ -4972,7 +4994,9 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
       const first=Number(pick(chapterRow,['FirstVerseId'],0)),last=Number(pick(chapterRow,['LastVerseId'],0));
       if(first&&last){
         const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
-        const verseRows=verseIdCol
+        let verseRows=[];
+        if(db.stream&&db.rangeById&&verseIdCol)verseRows=await db.rangeById('BibleVerse',verseIdCol,first,last);
+        if(!verseRows.length)verseRows=verseIdCol
           ? await sourceRowsWhereAsync(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
           : (await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
         for(const v of verseRows){
@@ -5303,7 +5327,7 @@ async function bookSourceTotalBytes(){
 // commentary and assets, with the chapter/asset caches.
 // Experimental 2.0 read path: open the stored original JWPUB, query SQLite on
 // demand and decrypt one document. Parsed data remains the fallback.
-const sourceDbCache=new Map(),sourcePkgCache=new Map(),sourceAssetCache=new Map();
+const sourceDbCache=new Map(),sourcePkgCache=new Map(),sourceAssetCache=new Map(),sourceDbLoading=new Map();
 const SOURCE_DB_CACHE_BYTES=256*1024*1024,SOURCE_ASSET_CACHE_MAX=16,SOURCE_PKG_CACHE_MAX=16;
 // Decoded article/chapter bodies. 2Q: first read goes to "probation"; a second
 // read promotes it to "protected", so often-read chapters survive while a
@@ -5402,6 +5426,13 @@ async function openBookSourceDb(bookId){
   const key=String(bookId);
   const cached=sourceDbCache.get(key);
   if(cached){sourceDbCache.delete(key);sourceDbCache.set(key,cached);return cached}
+  if(sourceDbLoading.has(key))return sourceDbLoading.get(key);
+  const loading=openBookSourceDbUncached(key);
+  sourceDbLoading.set(key,loading);
+  try{return await loading}finally{sourceDbLoading.delete(key)}
+}
+async function openBookSourceDbUncached(key){
+  const bookId=key;
   const endPerf=perfStart('打开原始包',{bookId});
   try{
     const rec=await getBookSource(bookId);
@@ -6462,7 +6493,7 @@ const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
 const SQLITE_STREAM_CHUNK=8*1024*1024;
 const SQLITE_STREAM_PAGE_CACHE=512;
-const SQLITE_STREAM_CHUNK_CACHE=12;
+const SQLITE_STREAM_CHUNK_CACHE=4;
 const SQLITE_STREAM_MEMORY_LIMIT=192*1024*1024;
 const SQLITE_STREAM_BATCH=4;
 
@@ -6748,10 +6779,85 @@ async function openStreamingSqlite(source){
     async cleanup(){await store.cleanup()},
     rows,
     execAsync,
-    prepareAsync,
+    prepareAsync,rowById,rangeById,
     tableNames,
     columnNames(table){const t=tables.get(String(table));return t?t.columns.map(c=>c.name):[]}
   };
+  async function leafForRowid(root,target){
+    let pageNo=Number(root)||1;const stack=[];
+    for(;;){
+      const page=await getPage(pageNo);const hdr=pageNo===1?100:0;const type=page[hdr];
+      if(type===0x0d)return {pageNo,page,stack};
+      if(type!==0x05)return null;
+      const count=sqliteU16(page,hdr+3);
+      let child=sqliteU32(page,hdr+8),chosen=count;
+      for(let i=0;i<count;i++){
+        const cell=sqliteU16(page,hdr+12+i*2);
+        const key=sqliteVarint(page,cell+4)[0];
+        if(target<=key){child=sqliteU32(page,cell);chosen=i;break}
+      }
+      stack.push({pageNo,index:chosen,count});
+      pageNo=child;
+    }
+  }
+  async function advanceLeaf(stack){
+    while(stack.length){
+      const top=stack[stack.length-1];
+      const page=await getPage(top.pageNo);const hdr=top.pageNo===1?100:0;
+      const next=top.index+1;
+      if(next>top.count){stack.pop();continue}
+      let child=next<top.count?sqliteU32(page,sqliteU16(page,hdr+12+next*2)):sqliteU32(page,hdr+8);
+      top.index=next;
+      for(;;){
+        const pg=await getPage(child);const h=child===1?100:0;const typ=pg[h];
+        if(typ===0x0d)return {pageNo:child,page:pg,stack};
+        if(typ!==0x05)return null;
+        const cnt=sqliteU16(pg,h+3);
+        const c0=cnt?sqliteU16(pg,h+12):0;
+        const child2=cnt?sqliteU32(pg,c0):sqliteU32(pg,h+8);
+        stack.push({pageNo:child,index:0,count:cnt});
+        child=child2;
+      }
+    }
+    return null;
+  }
+  // Walk the table B-tree directly to a rowid instead of decoding every row.
+  // A scripture link knows the chapter's BibleChapterId (INTEGER PRIMARY KEY),
+  // so this turns a whole-Bible table scan into a short tree descent.
+  async function readRowRange(root,start,end,limit){
+    let leaf=await leafForRowid(root,start);const out=[];
+    while(leaf){
+      const hdr=leaf.pageNo===1?100:0,count=sqliteU16(leaf.page,hdr+3);
+      for(let i=0;i<count;i++){
+        const cell=sqliteU16(leaf.page,hdr+8+i*2);
+        const [size,p1]=sqliteVarint(leaf.page,cell);
+        const [rid,p2]=sqliteVarint(leaf.page,p1);
+        if(rid<start)continue;
+        if(rid>end)return out;
+        out.push({rowid:rid,payload:await readPayload(leaf.page,p2,size,'table')});
+        if(limit&&out.length>=limit)return out;
+      }
+      leaf=await advanceLeaf(leaf.stack);
+    }
+    return out;
+  }
+  function rowidAliasColumn(schema,name){
+    return schema.columns.find(c=>c.name.toLowerCase()===String(name).toLowerCase()&&c.rowidAlias)||null;
+  }
+  async function rowById(table,name,id){
+    const schema=schemaFor(table),col=rowidAliasColumn(schema,name),target=Number(id);
+    if(!col||!Number.isFinite(target))return null;
+    const rows=await readRowRange(schema.rootpage,target,target,1);
+    if(!rows.length)return null;
+    return rowObject(schema,rows[0].rowid,decodeRecord(rows[0].payload));
+  }
+  async function rangeById(table,name,first,last){
+    const schema=schemaFor(table),col=rowidAliasColumn(schema,name);
+    const start=Number(first),end=Number(last);
+    if(!col||!Number.isFinite(start)||!Number.isFinite(end)||end<start)return [];
+    const rows=await readRowRange(schema.rootpage,start,end,0);
+    return rows.map(r=>rowObject(schema,r.rowid,decodeRecord(r.payload)));
+  }
   async function getPage(n){
     const page=Number(n)||0;
     if(page<1)throw new Error('SQLite 页号无效');
@@ -7410,7 +7516,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       const rawContent=pick(c,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
       if(Number.isFinite(book)&&Number.isFinite(chapter)&&(skipLen>0||(skipLen<0&&!!blob))){
         const key=`${book}:${chapter}`;
-        if(chapterIndex[key]===undefined){chapterIndex[key]=chapterRows.length;chapterRows.push({book,chapter,content:discardBodies?null:blob,firstVerseId:first,lastVerseId:last});}
+        if(chapterIndex[key]===undefined){chapterIndex[key]=chapterRows.length;chapterRows.push({book,chapter,chapterId:Number(pick(c,['BibleChapterId','Id'],0)),content:discardBodies?null:blob,firstVerseId:first,lastVerseId:last});}
       }
     }
     const verseLocation={};

@@ -349,7 +349,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       const rawContent=pick(c,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
       if(Number.isFinite(book)&&Number.isFinite(chapter)&&(skipLen>0||(skipLen<0&&!!blob))){
         const key=`${book}:${chapter}`;
-        if(chapterIndex[key]===undefined){chapterIndex[key]=chapterRows.length;chapterRows.push({book,chapter,content:discardBodies?null:blob,firstVerseId:first,lastVerseId:last});}
+        if(chapterIndex[key]===undefined){chapterIndex[key]=chapterRows.length;chapterRows.push({book,chapter,chapterId:Number(pick(c,['BibleChapterId','Id'],0)),content:discardBodies?null:blob,firstVerseId:first,lastVerseId:last});}
       }
     }
     const verseLocation={};

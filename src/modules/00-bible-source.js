@@ -1,14 +1,23 @@
 // Read Bible chapter/range HTML directly from a stored original package.
 async function sourceBibleRangeHtml(bookId,first,last){
   const {db,ki}=await openBookSourceDb(bookId);
-  let verses=[],stmt=null;
-  try{
-    stmt=await dbPrepareAsync(db,'SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
-    stmt.bind([Number(first),Number(last)]);
-    while(await stmt.step())verses.push(stmt.getAsObject());
-  }catch(e){
-    verses=(await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
-  }finally{try{stmt&&stmt.free()}catch(e){}}
+  const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
+  let verses=[];
+  // BibleVerseId is the rowid, so seek to the first verse and read only the
+  // requested range instead of decoding every verse from the start.
+  if(db.stream&&db.rangeById&&verseIdCol){
+    try{verses=await db.rangeById('BibleVerse',verseIdCol,Number(first),Number(last))}catch(e){verses=[]}
+  }
+  if(!verses.length){
+    let stmt=null;
+    try{
+      stmt=await dbPrepareAsync(db,'SELECT * FROM "BibleVerse" WHERE "BibleVerseId" BETWEEN ? AND ? ORDER BY "BibleVerseId"');
+      stmt.bind([Number(first),Number(last)]);
+      while(await stmt.step())verses.push(stmt.getAsObject());
+    }catch(e){
+      verses=(await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=Number(first)&&id<=Number(last)});
+    }finally{try{stmt&&stmt.free()}catch(e){}}
+  }
 
   let html='';
   for(const v of verses){
@@ -68,11 +77,21 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
   }
   const endPerf=perfStart('原始包取圣经章节',{bookId,docId:`${bookNum}:${chapter}`});
   const {db,ki}=await openBookSourceDb(bookId);
-  const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
-  const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
-  const chapterRow=(bookCol&&chapterCol)
-    ? (await sourceRowsWhereAsync(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)]))[0]||null
-    : (await dbRowsAsync(db,'BibleChapter')).find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+  let chapterId=0;
+  try{
+    const aux=await getBookAux(bookId,gen),bd=aux&&aux.bibleData,key=`${bookNum}:${chapter}`;
+    const ci=bd&&bd.chapterIndex?bd.chapterIndex[key]:undefined;
+    const cr=ci!==undefined&&bd.chapterRows?bd.chapterRows[ci]:null;
+    chapterId=Number(cr&&cr.chapterId||0)||0;
+  }catch(e){}
+  let chapterRow=chapterId?await sourceRowByIdAsync(db,'BibleChapter',['BibleChapterId','Id'],chapterId):null;
+  if(!chapterRow){
+    const bookCol=sourceColumn(db,'BibleChapter',['BookNumber']);
+    const chapterCol=sourceColumn(db,'BibleChapter',['ChapterNumber']);
+    chapterRow=(bookCol&&chapterCol)
+      ? (await sourceRowsWhereAsync(db,'SELECT * FROM "BibleChapter" WHERE "'+bookCol+'"=? AND "'+chapterCol+'"=? LIMIT 1',[Number(bookNum),Number(chapter)]))[0]||null
+      : (await dbRowsAsync(db,'BibleChapter')).find(r=>Number(pick(r,['BookNumber'],0))===Number(bookNum)&&Number(pick(r,['ChapterNumber'],0))===Number(chapter));
+  }
   let html='';
   if(chapterRow){
     const blob=bytes(pick(chapterRow,['Content'],null));
@@ -81,7 +100,9 @@ async function sourceBibleChapterHtml(bookId,bookNum,chapter){
       const first=Number(pick(chapterRow,['FirstVerseId'],0)),last=Number(pick(chapterRow,['LastVerseId'],0));
       if(first&&last){
         const verseIdCol=sourceColumn(db,'BibleVerse',['BibleVerseId','Id']);
-        const verseRows=verseIdCol
+        let verseRows=[];
+        if(db.stream&&db.rangeById&&verseIdCol)verseRows=await db.rangeById('BibleVerse',verseIdCol,first,last);
+        if(!verseRows.length)verseRows=verseIdCol
           ? await sourceRowsWhereAsync(db,'SELECT * FROM "BibleVerse" WHERE "'+verseIdCol+'" BETWEEN ? AND ? ORDER BY "'+verseIdCol+'"',[first,last])
           : (await dbRowsAsync(db,'BibleVerse')).filter(v=>{const id=Number(pick(v,['BibleVerseId','Id'],0));return id>=first&&id<=last});
         for(const v of verseRows){
