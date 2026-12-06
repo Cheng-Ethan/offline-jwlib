@@ -178,14 +178,14 @@ async function inflateZipEntryRaw(entry,size){
   inflator.onData=chunk=>{if(overflow)return;if(pos+chunk.length>size){overflow=true;return}out.set(chunk,pos);pos+=chunk.length};
   try{
     const reader=compressed.stream().getReader();
-    for(;;){const r=await reader.read();if(r.done)break;inflator.push(r.value,false)}
+    for(;;){if(shouldAbort&&shouldAbort())throw importCancelledError();const r=await reader.read();if(r.done)break;inflator.push(r.value,false)}
     inflator.push(new Uint8Array(0),true);
   }catch(e){throw nativeError||e}
   if(overflow)throw new Error('解压数据超出预期');
   if(pos!==size)throw new Error('解压后大小不一致');
   return out;
 }
-async function inflateZipEntryToBlob(entry){
+async function inflateZipEntryToBlob(entry,onProgress,shouldAbort){
   const start=await readZipEntryDataOffset(entry);
   const compressed=entry.source.slice(start,start+entry.csize);
   const parts=[];let nativeError=null;
@@ -195,7 +195,7 @@ async function inflateZipEntryToBlob(entry){
   if(typeof DecompressionStream==='function'){
     try{
       const reader=compressed.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-      for(;;){const r=await reader.read();if(r.done)break;parts.push(new Blob([r.value]))}
+      for(;;){if(shouldAbort&&shouldAbort())throw importCancelledError();const r=await reader.read();if(r.done)break;parts.push(new Blob([r.value]))}
       return new Blob(parts);
     }catch(e){parts.length=0;nativeError=e}
   }

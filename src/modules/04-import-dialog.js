@@ -1,7 +1,6 @@
 // Import dialog: file staging, overwrite selection and the import button.
 $('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
 let importStagingFiles=[];
-const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  let queued=0;
@@ -23,52 +22,41 @@ async function importFiles(files,opts={}){
    currentTitle=(ident&&(ident.displayTitle||ident.title))||'';
    paintImport('正在读取…');
    let isIndex=/^index$/i.test(String(ident&&ident.publicationType||''))||/^rsg$/i.test(String(ident&&ident.uniqueEnglishSymbol||''));
-   const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
-   const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
-   let keepSource=keepSourceEnabled(),derived=false;
-   const fileIdentity=()=>{
-     const title=ident&&(ident.displayTitle||ident.title)||'';
-     const db=ident&&ident.dbFileName||'';
-     return `${t('原始文件')}：${f.name}${title?`\n${t('资料名称')}：${title}`:''}${db?`\n${t('数据库文件')}：${db}`:''}`;
-   };
-   const askIndexChoice=async()=>{
-     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
-     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
-   };
-   if(isIndex&&big){
-     const choice=await askIndexChoice();
-     if(!choice||choice==='cancel'){skipped.push(`${(ident&&ident.displayTitle)||f.name}（${f.name}）`);continue}
-     keepSource=choice==='full';derived=!keepSource;
-   }else if(big&&keepSource&&!isIndex){
-     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
-     if(choice!=='keep')keepSource=false;
-   }else if(isIndex){derived=!keepSource}
-   if(keepSource&&ident&&ident.id){
+   // The keep-source rule comes from settings (and is forced on by app lock).
+   // Do not ask per file: the record is created now and both saving the package
+   // and parsing happen in the background queue.
+   const keepSource=keepSourceEnabled();
+   const derived=isIndex&&!keepSource;
+   if(ident&&ident.id){
      const gen=Date.now(),id=String(ident.id);
-     const meta={
-       id,gen,title:String(ident.title||ident.displayTitle||f.name),displayTitle:String(ident.displayTitle||ident.title||f.name),
-       lang:Number(ident.lang||0),symbol:String(ident.symbol||''),year:Number(ident.year||0),issue:Number(ident.issue||0),
-       publicationType:String(ident.publicationType||''),uniqueEnglishSymbol:String(ident.uniqueEnglishSymbol||''),englishSymbol:String(ident.englishSymbol||''),
-       originalFilename:f.name,manifestName:String(ident.fileName||f.name),hasSource:true,sourceName:f.name,sourceSize:Number(f.size||0),
-       sourceState:'unknown',importedAt:gen,indexing:true,indexingStartedAt:gen,docCount:0,assetCount:0,estimatedSize:0,
-       isIndex:!!isIndex,derived:!!derived
-     };
      const old=await getBookMeta(id)||await reqP(tx('books').get(id));
-     if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${meta.displayTitle}》已经导入。是否用这个文件覆盖？笔记、标签、划线、书签和阅读历史会保留。`))){
-       skipped.push(`${meta.displayTitle}（${f.name}）`);continue;
+     const displayTitle=String(ident.displayTitle||ident.title||f.name);
+     if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${displayTitle}》已经导入。是否用这个文件覆盖？笔记、标签、划线、书签和阅读历史会保留。`))){
+       skipped.push(`${displayTitle}（${f.name}）`);continue;
      }
      try{await clearBibleCacheForBook(id)}catch(e){}
-     paintImport('正在保存原始包…');
-     const srcRec=await saveBookSource(id,{file:f,name:f.name,size:f.size});
-     if(!srcRec)throw new Error('原始包保存失败');
-     meta.sourceState=sourceStateOfRecord(srcRec);
-     meta.categoryPath=classifyPublication(meta);
-     await saveBookMeta(meta);
      const queuedBible=/bible|圣经/i.test(String(ident.publicationType||''));
-     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),sourceBacked:!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,createdAt:Date.now(),attempts:0});
+     const meta={
+       id,gen,title:String(ident.title||displayTitle),displayTitle,
+       lang:Number(ident.lang||0),symbol:String(ident.symbol||''),year:Number(ident.year||0),issue:Number(ident.issue||0),
+       publicationType:String(ident.publicationType||''),uniqueEnglishSymbol:String(ident.uniqueEnglishSymbol||''),englishSymbol:String(ident.englishSymbol||''),
+       originalFilename:f.name,manifestName:String(ident.fileName||f.name),
+       hasSource:keepSource?false:!!(old&&old.hasSource),
+       sourceName:keepSource?f.name:String(old&&old.sourceName||''),
+       sourceSize:keepSource?Number(f.size||0):Number(old&&old.sourceSize||0),
+       sourceState:keepSource?'none':String(old&&old.sourceState||'none'),
+       importedAt:gen,indexing:true,indexingStartedAt:gen,docCount:0,assetCount:0,estimatedSize:0,
+       isIndex:!!isIndex,derived:!!derived
+     };
+     meta.categoryPath=classifyPublication(meta);
+     // Keep the File handle in memory for this session. The queue saves the
+     // package and parses from it; nothing heavy runs before the UI returns.
+     registerImportFile(id,f);
+     await saveBookMeta(meta);
+     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,createdAt:Date.now(),attempts:0});
      queued++;
-     ok.push(`${meta.displayTitle}（${f.name}）（${t('后台整理')}）`);
-     logDiag('info','已保存原始包，排队整理',{id,file:f.name,index:isIndex,size:f.size});
+     ok.push(`${displayTitle}（${f.name}）（${t('后台整理')}）`);
+     logDiag('info','已加入后台导入队列',{id,file:f.name,index:isIndex,keepSource:keepSource?1:0,size:f.size});
      continue;
    }
    const endParse=perfStart('导入：解析文件');
@@ -78,11 +66,6 @@ async function importFiles(files,opts={}){
    currentTitle=b.displayTitle||b.title||f.name;
    b.originalFilename=f.name;
    isIndex=!!b.isIndex;
-   if(isIndex&&big&&!ident){
-     const choice=await askIndexChoice();
-     if(!choice||choice==='cancel'){await deleteBookAssetsByGen(b.id,b.gen);skipped.push(`${b.displayTitle||b.title}（${f.name}）`);b=null;continue}
-     keepSource=choice==='full';derived=!keepSource;
-   }
    if(isIndex)b.derived=derived;
    const old=await getBookMeta(b.id)||await reqP(tx('books').get(b.id));
    if(old&&!overwriteNames.has(f.name)&&!(await askConfirm(t('导入 PUB'),`《${b.displayTitle||b.title}》已经导入。是否用这个文件覆盖正文和图片？笔记、标签、划线、书签和阅读历史会保留。`))){
@@ -188,7 +171,7 @@ async function openImportDialog(files){
   body.append(name,status);row.append(cb,body);list.appendChild(row);
  });
  let newCount=0;files.forEach(f=>{if(!existing.has(f.name))newCount++});
- $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会保留原始包以便以后分享；超过 50MB 的出版物会先询问。可在设置中关闭。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
+ $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会按设置保留原始包；文件先加入后台队列，原始包保存和整理都在后台进行，可以继续使用或随时取消。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }

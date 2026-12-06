@@ -201,13 +201,17 @@ async function saveBookSource(id,source){
       // 100-300 MB package as an ArrayBuffer plus its ciphertext at once.
       const chunks=[];
       for(let off=0;off<jwpub.size;off+=1024*1024){
+        if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
         const part=new Uint8Array(await jwpub.slice(off,Math.min(off+1024*1024,jwpub.size)).arrayBuffer());
         chunks.push(new Blob([await encryptBytesWithKey(part,vaultKey,'source:'+id+':'+chunks.length)]));
       }
       rec={...base,name:await sealVaultString(name,'source:'+id),jwpubEncChunks:chunks};
     }else if(jwpub.size>SOURCE_PLAIN_CHUNK_MIN){
       const chunks=[];
-      for(let off=0;off<jwpub.size;off+=SOURCE_PLAIN_CHUNK)chunks.push(jwpub.slice(off,Math.min(off+SOURCE_PLAIN_CHUNK,jwpub.size)));
+      for(let off=0;off<jwpub.size;off+=SOURCE_PLAIN_CHUNK){
+        if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
+        chunks.push(jwpub.slice(off,Math.min(off+SOURCE_PLAIN_CHUNK,jwpub.size)));
+      }
       rec={...base,jwpubChunks:chunks};
     }else{
       rec={...base,jwpub};

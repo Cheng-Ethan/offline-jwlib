@@ -24,7 +24,10 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const skipAssets=!!(opts&&opts.skipAssets);
   // For a source-backed book every body is thrown away after parsing, so the
   // streaming reader can skip BLOB payloads instead of allocating them.
-  const rowOpts=discardBodies?{skipBlobs:true}:undefined;
+  const shouldAbort=typeof opts.shouldAbort==='function'?opts.shouldAbort:null;
+  const rowOpts={shouldAbort};
+  if(discardBodies)rowOpts.skipBlobs=true;
+  const abortCheck=()=>{if(shouldAbort&&shouldAbort())throw importCancelledError()};
   onProgress('正在读取 PUB 压缩包…');
   if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
   const archive=await openJwpubArchiveCompat(file);
@@ -51,7 +54,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       db=await openJwpubDbStream(dbEntry,session,msg=>{
         const now=Date.now();
         if(now-lastPaint>=300){lastPaint=now;onProgress(msg)}
-      });
+      },shouldAbort);
       setCleanup(()=>db&&db.cleanup?db.cleanup():null);
     }catch(e){
       const msg=String(e&&e.message||e||'');
@@ -251,6 +254,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   }
   const extracts=[];
   for(const er of extractRows){
+    abortCheck();
     const id=String(pick(er,['ExtractId','Id'],''));
     const related=extractJoin.get(id)||[null];
     const rawContent=pick(er,['Content','Html','HTML','Data'],null),skipLen=skippedBlobLen(rawContent);
@@ -296,6 +300,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   extractRows.length=0;documentExtractRows.length=0;
   const datedTexts=[];
   for(const row of datedTextRows){
+    abortCheck();
     const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
     if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedDated++}}
     if(!html&&!(discardBodies&&skipLen>0))continue;
@@ -314,6 +319,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   if(bibleVerseRows.length||bibleChapterRows.length){
     const verseRows=[],verseIndex={},refs={},chapters={},chapterRows=[],chapterIndex={},bookNames={};
     for(const r of bibleVerseRows){
+      if((verseRows.length&255)===0)abortCheck();
       const id=Number(pick(r,['BibleVerseId'],NaN)),rawContent=pick(r,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
       if(!Number.isFinite(id)||!(skipLen>0||(skipLen<0&&!!blob)))continue;
       verseIndex[id]=verseRows.length;
@@ -330,6 +336,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       }
     }
     for(const c of bibleChapterRows){
+      abortCheck();
       const book=Number(pick(c,['BookNumber'],NaN)),chapter=Number(pick(c,['ChapterNumber'],NaN));
       const first=Number(pick(c,['FirstVerseId'],NaN)),last=Number(pick(c,['LastVerseId'],NaN));
       if(Number.isFinite(book)&&Number.isFinite(chapter)&&Number.isFinite(first)&&Number.isFinite(last)){
@@ -397,6 +404,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const mr of documentMetadataRows){const did=normId(pick(mr,['DocumentId'],''));if(!metadataByDoc.has(did))metadataByDoc.set(did,[]);metadataByDoc.get(did).push({key:String(pick(mr,['MetadataKey'],'')),value:String(pick(mr,['ValueRich','Value'],''))});}
   const docs=[];
   for(let i=0;i<docRows.length;i++){
+    if((i&15)===0)abortCheck();
     const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
     const hasBody=skipLen>0||(skipLen<0&&!!blob);
     if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
@@ -564,6 +572,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const assets=[];
   if(!skipAssets||isIndexPublication)
   for(const entry of archive.innerEntries){
+    abortCheck();
     if(entry.dir||entry===dbEntry)continue;
     const name=entry.name;
     const lower=name.toLowerCase();
@@ -589,6 +598,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   }else{
     logDiag('info','PUB 解析完成',{id:idFor(pub),docs:docs.length,assets:assets.length,ms:importReport.ms,modes:importReport.decodeModes});
   }
+  abortCheck();
   pub.bibleData=bibleData;pub.databaseInfo=databaseInfo;pub.categoryPath=classifyPublication(pub);
   const result={...pub,id:idFor(pub),gen:importGen,manifestName:manifest.name||file.name,originalFilename:file.name,commentaries,datedTexts,docs:docs.map(d=>{const {rawHtml,...meta}=d;return {...meta,html:rawHtml??d.html??''}}),toc,assets,bibleData,extracts,databaseInfo,importReport,importedAt:importGen,lastDocId:docs[0]?docs[0].id:0,isIndex:isIndexPublication,verseIndex,extractIndex,contentKey:isIndexPublication?contentKey:null,verseIndexCount:verseIndex?Object.keys(verseIndex).length:0,extractCount:extractIndex?Object.keys(extractIndex).length:0,extractBytes,extractPacks};
   if(captureSource){

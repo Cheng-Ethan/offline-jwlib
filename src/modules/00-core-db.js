@@ -23,6 +23,12 @@ const LOCK_META_KEY='offlineLibraryLock';
 const LOCK_SKIP_KEY='offlineLibraryLockSkipped';
 const LOCK_ATTENTION_KEY='offlineLibraryLockAttention';
 let vaultKey=null,vaultRawKey=null,lockHiddenAt=0,importBusy=false;
+// Import queue cancellation. The set lives in the core module so the source
+// store and parser can stop mid-copy or mid-parse without waiting for a
+// 300 MB operation to finish.
+const importCancelRequested=new Set();
+function importCancelled(id){try{return importCancelRequested.has(String(id))}catch(e){return false}}
+function importCancelledError(){const e=new Error('已取消导入');e.cancelled=true;e.importCancelled=true;return e}
 function readerCachePayload(){return {id:READER_CACHE_ID,schema:READER_CACHE_SCHEMA,views:sectionViews,history:sectionPageHistory,tab:primarySection,updatedAt:Date.now()}}
 function scheduleReaderCacheSave(){
   if(!readerCacheLoaded||readerCacheTimer)return;

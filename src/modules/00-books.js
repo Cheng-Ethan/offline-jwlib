@@ -223,6 +223,7 @@ async function persistBook(book,opts={}){
   };
   try{
     if(docs)for(let i=0;i<docs.length;i+=DOC_BATCH){
+      if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
       const list=[];
       for(let j=i;j<Math.min(i+DOC_BATCH,docs.length);j++){
         const d=docs[j],docId=String(d.id);
@@ -233,6 +234,7 @@ async function persistBook(book,opts={}){
     let assetQueue=[],assetBytes=0;
     const flushAssets=async()=>{if(!assetQueue.length)return;const q=assetQueue;assetQueue=[];assetBytes=0;await writeAssetBatch(q)};
     if(assets)for(const a of assets){
+      if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
       const name=String(a.name),size=Number(a.blob&&a.blob.size||0);
       assetQueue.push({key:`${id}:${gen}:${name}`,bookId:id,gen,name,blob:a.blob});
       assetBytes+=size;
@@ -245,6 +247,7 @@ async function persistBook(book,opts={}){
       if(assetQueue.length>=ASSET_BATCH_MAX||assetBytes>=ASSET_BATCH_BYTES)await flushAssets();
     }
     await flushAssets();
+    if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
     const stores=['books','bookMeta'];
     if(hasAux)stores.push('bookAux');
     const t=idb.transaction(stores,'readwrite');

@@ -354,3 +354,12 @@ Object.assign(I18N.en,{
   '原始包已保存，正在后台整理目录和正文。请稍候再打开这本书。':'The original package is saved. Its contents are being indexed in the background; try opening this book again shortly.',
   '本':''
 });
+// Import queue panel and per-item cancellation.
+Object.assign(I18N.en,{
+  '正在保存原始包':'Saving the original package',
+  '等待保存原始包':'Waiting to save the original package',
+  '没有待整理的资料。':'Nothing is waiting to be organised.',
+  '取消全部导入':'Cancel all imports',
+  '全部取消':'Cancel all',
+  '排队和正在整理的资料会停止，未完成的记录会删除。':'Queued and running imports will stop, and unfinished records will be removed.'
+});

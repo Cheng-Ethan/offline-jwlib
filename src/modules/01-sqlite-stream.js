@@ -202,7 +202,7 @@ function sqliteBlobStore(blob){
   };
 }
 
-async function inflateZipEntryToIdbStore(entry,session,onProgress){
+async function inflateZipEntryToIdbStore(entry,session,onProgress,shouldAbort){
   const start=await readZipEntryDataOffset(entry);
   const compressed=entry.source.slice(start,start+entry.csize);
   const db=await openSqliteTempDb();
@@ -228,7 +228,7 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress){
   if(typeof DecompressionStream==='function'){
     try{
       const reader=compressed.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-      for(;;){const r=await reader.read();if(r.done)break;await append(r.value)}
+      for(;;){if(shouldAbort&&shouldAbort())throw importCancelledError();const r=await reader.read();if(r.done)break;await append(r.value)}
     }catch(e){nativeError=e;index=0;total=0;used=0;buf=new Uint8Array(SQLITE_STREAM_CHUNK);batch=[]}
   }
   if(nativeError||typeof DecompressionStream!=='function'){
@@ -240,7 +240,7 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress){
     const drain=async()=>{while(pending.length){const c=pending.shift();await append(c)}};
     try{
       const reader=compressed.stream().getReader();
-      for(;;){const r=await reader.read();if(r.done)break;inflator.push(r.value,false);await drain()}
+      for(;;){if(shouldAbort&&shouldAbort())throw importCancelledError();const r=await reader.read();if(r.done)break;inflator.push(r.value,false);await drain()}
       inflator.push(new Uint8Array(0),true);await drain();
     }catch(e){throw nativeError||e}
   }
@@ -414,8 +414,12 @@ async function openStreamingSqlite(source){
     return schema;
   }
   async function rows(table,opts){
-    const schema=schemaFor(table),out=[],skipBlobs=!!(opts&&opts.skipBlobs);
-    for await(const {rowid,payload} of walk(schema.rootpage))out.push(rowObject(schema,rowid,decodeRecord(payload,skipBlobs)));
+    const schema=schemaFor(table),out=[],skipBlobs=!!(opts&&opts.skipBlobs),shouldAbort=opts&&opts.shouldAbort;
+    let n=0;
+    for await(const {rowid,payload} of walk(schema.rootpage)){
+      if(shouldAbort&&(++n&63)===0&&shouldAbort())throw importCancelledError();
+      out.push(rowObject(schema,rowid,decodeRecord(payload,skipBlobs)));
+    }
     return out;
   }
   function tableNames(){return [...tables.keys()].sort()}
@@ -535,7 +539,7 @@ async function openStreamingSqlite(source){
   return db;
 }
 
-async function openJwpubDbStream(entry,session,onProgress){
+async function openJwpubDbStream(entry,session,onProgress,shouldAbort){
   const raw=entry&&entry.zip?entry.zip:entry;
   if(!raw)throw new Error('缺少数据库条目');
   const started=Date.now();
@@ -553,7 +557,7 @@ async function openJwpubDbStream(entry,session,onProgress){
   // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
   if(usize<=SQLITE_STREAM_MEMORY_LIMIT){
     try{
-      const blob=await inflateZipEntryToBlob(raw,onProgress);
+      const blob=await inflateZipEntryToBlob(raw,onProgress,shouldAbort);
       const db=await openStreamingSqlite(sqliteBlobStore(blob));
       db.streamCache='memory';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
       return db;
@@ -563,13 +567,13 @@ async function openJwpubDbStream(entry,session,onProgress){
   }
   let store=null;
   try{
-    store=await inflateZipEntryToIdbStore(raw,session,onProgress);
+    store=await inflateZipEntryToIdbStore(raw,session,onProgress,shouldAbort);
   }catch(e){
     const msg=String(e&&e.message||e||'');
     try{await sqliteTempCleanup(session)}catch(_e){}
     if(/quota|storage|空间|磁盘|full/i.test(msg))throw e;
     logDiag('warn','临时分块存储失败，改用内存分块',{message:msg});
-    const blob=await inflateZipEntryToBlob(raw);
+    const blob=await inflateZipEntryToBlob(raw,onProgress,shouldAbort);
     const db=await openStreamingSqlite(sqliteBlobStore(blob));
     db.streamCache='memory';db.inflateMode=typeof DecompressionStream==='function'?'native':'pako';db.openMs=Date.now()-started;
     return db;

@@ -7,6 +7,13 @@ const IMPORT_QUEUE_LANES=['light','heavy'];
 let importQueueBusy=false,importQueueTimer=null,importQueueCache=null,importQueueLoad=null;
 const importQueueWrite=[];let importQueueWriteBusy=false;
 let importQueueRunning={light:false,heavy:false};
+let importQueueSourceBusy=false;
+// The chosen File lives only for this session. The queue saves the package and
+// parses from it; after a restart the source in IndexedDB is used instead.
+const importFilesById=new Map();
+function registerImportFile(id,file){if(id&&file)importFilesById.set(String(id),file)}
+function getImportFile(id){return importFilesById.get(String(id))||null}
+function dropImportFile(id){importFilesById.delete(String(id))}
 
 function importQueueSort(items){
   const now=Date.now();
@@ -47,6 +54,7 @@ async function persistImportQueue(){
 async function enqueueImportBook(item){
   await readImportQueue();
   item.running=false;
+  item.stage=item.needsSource?'source':'parse';
   item.size=Number(item.size||0);
   item.heavy=item.heavy!==undefined?!!item.heavy:(!!item.sourceBacked||!!item.bible||item.size>50*1024*1024);
   const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
@@ -59,7 +67,7 @@ async function enqueueImportBook(item){
 }
 async function pickImportQueueItem(lane){
   await readImportQueue();
-  const item=importQueueCache.find(x=>!x.running&&!!x.heavy===(lane==='heavy'));
+  const item=importQueueCache.find(x=>!x.running&&x.stage!=='source'&&!!x.heavy===(lane==='heavy'));
   if(!item)return null;
   item.running=lane;
   await persistImportQueue();
@@ -82,34 +90,102 @@ async function finishImportQueueItem(item,remove,error){
   try{await renderBooks()}catch(e){}
   try{if($('reader').style.display!=='block')await renderSection()}catch(e){}
 }
+async function discardCanceledImport(item){
+  const id=String(item.bookId);
+  importCancelRequested.delete(id);
+  dropImportFile(id);
+  try{
+    if(item.prevMeta)await saveBookMeta(item.prevMeta);
+    else await deleteBookRecord(id);
+    if(!item.hadSource)await deleteBookSource(id);
+  }catch(e){logDiag('warn','取消导入后清理失败',{id,message:e&&e.message||String(e)})}
+  try{
+    const i=importQueueCache?importQueueCache.findIndex(x=>String(x.bookId)===id):-1;
+    if(i>=0)importQueueCache.splice(i,1);
+    await persistImportQueue();
+  }catch(e){}
+  try{updateLockIndicators(true)}catch(e){}
+  try{await renderBooks()}catch(e){}
+}
+async function cancelImportTask(id){
+  const key=String(id);
+  importCancelRequested.add(key);
+  dropImportFile(key);
+  await readImportQueue();
+  const item=importQueueCache.find(x=>String(x.bookId)===key);
+  if(!item)return;
+  if(item.running){item.cancelling=true;await persistImportQueue();return}
+  await discardCanceledImport(item);
+}
+async function cancelAllImportTasks(){
+  await readImportQueue();
+  const ids=importQueueCache.map(x=>String(x.bookId));
+  for(const id of ids)await cancelImportTask(id);
+}
 async function processImportQueueItem(item){
   let remove=true,error='';
   try{
-    const meta=await getBookMeta(item.bookId);
+    let meta=await getBookMeta(item.bookId);
     if(!meta||!meta.indexing)return {remove:true,error:''};
-    const file=await getBookSourceParseInput(item.bookId);
+    if(importCancelled(item.bookId))throw importCancelledError();
+    // Phase 1: persist the original package first. This is the only step that
+    // must survive a restart, so the queue drains every source copy before it
+    // starts parsing any book.
+    if(item.stage==='source'&&item.needsSource){
+      if(!meta.hasSource){
+        const file=getImportFile(item.bookId);
+        if(!file)throw new Error('应用重启后原始文件已不在内存，请重新导入这份资料。');
+        await saveBookSource(item.bookId,{file,name:meta.sourceName||file.name,size:Number(file.size||meta.sourceSize||0)});
+        meta=await getBookMeta(item.bookId)||meta;
+        try{bookLoadCache.delete(String(item.bookId))}catch(e){}
+      }
+      const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
+      if(i>=0){importQueueCache[i].stage='parse';importQueueCache[i].running=false;}
+      await persistImportQueue();
+      return {remove:false,error:'',stage:'parse'};
+    }
+    let file=getImportFile(item.bookId);
+    if(!file)file=await getBookSourceParseInput(item.bookId);
     if(!file)throw new Error('原始包不可用，无法整理');
     // A queued book with a kept source package is source-backed: persistBook
     // blanks its parsed bodies, and reading takes images from the package.
     // Skip both here so a 200-300 MB book never holds all text and media.
-    const sourceBacked=!meta.isIndex&&(!!item.sourceBacked||Number(item.size||0)>50*1024*1024);
-    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked});
+    const sourceBacked=!!item.needsSource&&!meta.isIndex&&(!!item.sourceBacked||Number(item.size||0)>50*1024*1024);
+    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked,shouldAbort:()=>importCancelled(item.bookId)});
     if(String(b.id)!==String(item.bookId))throw new Error('整理后的出版物 ID 与原始包不一致');
-    b.hasSource=true;
-    b.sourceName=meta.sourceName||b.sourceName||b.originalFilename||'';
-    b.sourceSize=Number(meta.sourceSize||0)||Number(file.size||0);
-    b.sourceState=meta.sourceState||(meta.hasSource?'unknown':'none');
+    if(item.needsSource){
+      b.hasSource=true;
+      b.sourceName=meta.sourceName||b.sourceName||b.originalFilename||'';
+      b.sourceSize=Number(meta.sourceSize||0)||Number(file.size||0);
+      b.sourceState=meta.sourceState||'unknown';
+    }else{
+      b.hasSource=false;b.sourceName='';b.sourceSize=0;b.sourceState='none';
+    }
+    b.derived=!!(meta.isIndex&&!item.needsSource);
     b.importedAt=meta.importedAt||b.importedAt;
     b.originalFilename=meta.originalFilename||b.originalFilename;
     b.manifestName=meta.manifestName||b.manifestName;
-    await saveBook(b,parsedImportSaveOptions(b,true,Number(item.size||0)));
+    if(importCancelled(item.bookId))throw importCancelledError();
+    await saveBook(b,parsedImportSaveOptions(b,!!item.needsSource,Number(item.size||0)));
+    if(!item.needsSource){try{await deleteBookSource(item.bookId)}catch(e){}}
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
-    logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length});
+    logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length,source:item.needsSource?1:0});
   }catch(e){
+    if((e&&e.importCancelled)||importCancelled(item.bookId)){
+      await discardCanceledImport(item);
+      return {remove:true,error:'',cancelled:true};
+    }
     error=String(e&&e.message||e||'');
     remove=false;
     const attempts=Number(item.attempts||0)+1;
     item.attempts=attempts;
+    const restartLost=/应用重启后原始文件/.test(error);
+    if(restartLost){
+      // The file was only a session handle; a placeholder without a saved
+      // package can never be finished, so remove it instead of leaving a ghost.
+      await discardCanceledImport(item);
+      return {remove:true,error:''};
+    }
     if(attempts>=3)remove=true;
     try{
       const meta=await getBookMeta(item.bookId);
@@ -121,6 +197,27 @@ async function processImportQueueItem(item){
     logDiag('warn','后台整理出版物失败',{id:item.bookId,message:error,attempts});
   }
   return {remove,error};
+}
+async function runImportQueueSource(){
+  if(importQueueSourceBusy||importBusy)return;
+  importQueueSourceBusy=true;updateImportQueueBusy();
+  let item=null;
+  try{
+    await readImportQueue();
+    item=importQueueCache.find(x=>!x.running&&x.stage==='source')||null;
+    if(!item)return;
+    item.running='source';
+    await persistImportQueue();
+    const copy={...item};
+    const r=await processImportQueueItem(copy);
+    await finishImportQueueItem(copy,r.remove,r.error);
+  }catch(e){
+    if(item)await finishImportQueueItem(item,false,String(e&&e.message||e||''));
+  }finally{
+    importQueueSourceBusy=false;updateImportQueueBusy();
+    try{await updateLockIndicators(true)}catch(e){}
+    scheduleImportQueue(150);
+  }
 }
 async function runImportQueueLane(lane){
   if(importQueueRunning[lane]||importBusy)return;
@@ -140,7 +237,7 @@ async function runImportQueueLane(lane){
     if(importQueueCache&&importQueueCache.length)scheduleImportQueue(700);
   }
 }
-function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light)}
+function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light||importQueueSourceBusy)}
 function scheduleImportQueue(delay=800){
   if(importQueueTimer)return;
   if(importBusy)return;
@@ -148,20 +245,55 @@ function scheduleImportQueue(delay=800){
   if(typeof document!=='undefined'&&document.visibilityState==='hidden')return;
   importQueueTimer=setTimeout(()=>{
     importQueueTimer=null;
-    for(const lane of IMPORT_QUEUE_LANES)runImportQueueLane(lane);
+    readImportQueue().then(items=>{
+      // Copy every chosen package to device storage before parsing anything.
+      if(items.some(x=>x.stage==='source')){
+        if(!importQueueSourceBusy)runImportQueueSource();
+        return;
+      }
+      for(const lane of IMPORT_QUEUE_LANES)runImportQueueLane(lane);
+    }).catch(()=>{});
   },Math.max(200,Number(delay)||0));
 }
 function showImportQueueStatus(){
-  readImportQueue().then(async items=>{
-    const metas=await allBooks().catch(()=>[]);
-    const byId=new Map(metas.map(m=>[String(m.id),m]));
-    const lines=[`${items.length} ${t('本待整理')}`,''];
+  document.getElementById('importQueuePanel')?.remove();
+  const panel=document.createElement('div');panel.id='importQueuePanel';panel.className='vv-overlay';
+  panel.style.cssText='z-index:200001;background:rgba(0,0,0,.35)';
+  const box=document.createElement('div');box.className='vv-box';
+  box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:460px;width:100%;box-sizing:border-box;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
+  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('导入队列');
+  const list=document.createElement('div');list.id='importQueueList';
+  const actions=document.createElement('div');actions.id='importQueueActions';actions.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:12px';
+  box.append(title,list,actions);panel.appendChild(box);document.body.appendChild(panel);
+  let timer=null;
+  const close=()=>{try{clearInterval(timer)}catch(e){}panel.remove()};
+  panel.onclick=e=>{if(e.target===panel)close()};
+  const render=async()=>{
+    if(!document.body.contains(panel))return;
+    const items=await readImportQueue();
+    list.innerHTML='';
+    if(!items.length){const empty=document.createElement('div');empty.style.cssText='color:#5d7079;font-size:13px;padding:4px 0';empty.textContent=t('没有待整理的资料。');list.appendChild(empty)}
     for(const item of items){
-      const m=byId.get(String(item.bookId))||{};
-      const state=item.running?t('正在整理'):m.indexingError?t('整理失败'):m.indexing?t('排队中'):t('已完成');
-      lines.push(`《${m.displayTitle||m.title||item.bookId}》：${state}${item.attempts?` · ${t('尝试')} ${item.attempts}`:''}`);
+      const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #eef1f3';
+      const name=document.createElement('div');name.style.cssText='flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+      name.textContent=item.title||String(item.bookId);
+      const state=document.createElement('span');state.style.cssText='font-size:11px;color:#5d7079;white-space:nowrap';
+      state.textContent=item.running==='source'?t('正在保存原始包'):(item.running?t('正在整理'):(item.stage==='source'?t('等待保存原始包'):t('排队中')));
+      const btn=document.createElement('button');btn.type='button';btn.className='btn secondary';btn.style.cssText='padding:5px 9px;font-size:12px';
+      btn.textContent=item.running?t('停止'):t('取消');
+      btn.onclick=()=>{cancelImportTask(item.bookId).then(()=>render()).catch(()=>{})};
+      row.append(name,state,btn);list.appendChild(row);
     }
-    lines.push('','关闭窗口不会停止后台整理；完成后书库和当前栏目会自动刷新。');
-    say(t('导入队列'),lines.join('\n'));
-  }).catch(()=>say(t('导入队列'),t('读取队列失败')));
+    actions.innerHTML='';
+    const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.className='btn secondary';closeBtn.textContent=t('关闭');closeBtn.onclick=close;actions.appendChild(closeBtn);
+    if(items.length){
+      const all=document.createElement('button');all.type='button';all.className='btn ghost';all.textContent=t('全部取消');
+      all.onclick=async()=>{
+        if(!(await askConfirm(t('取消全部导入'),t('排队和正在整理的资料会停止，未完成的记录会删除。'),t('全部取消'))))return;
+        await cancelAllImportTasks();render();
+      };
+      actions.appendChild(all);
+    }
+  };
+  render().catch(()=>{});timer=setInterval(()=>{render().catch(()=>{})},1500);
 }

@@ -21,7 +21,7 @@ Different HTML projects may use isolated local data spaces. A new HTML file does
 
 ## How large can a JWPUB be?
 
-Aim for under 380 MB per file, 8000 internal files and 48 MB per document. Low-end phones can still fail from memory pressure. For large files, import in desktop Chrome first, then migrate with a backup.
+Aim for under 380 MB per file, 8000 internal files and 48 MB per document. Low-end phones can still fail from memory pressure. Import now only records the book up front; saving the package and organising run in the background queue, so you can keep using the app or cancel. For large files, import in desktop Chrome first, then migrate with a backup.
 
 ## What about video and audio?
 
