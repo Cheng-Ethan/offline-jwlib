@@ -341,6 +341,10 @@ html.pinyin-on.pinyin-fallback ruby rt{display:inline!important;font-size:.62em;
 
 /* Highlights and annotations */
 .hl{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;cursor:pointer}
+/* Draw the native selection in the highlight colour while the range is still
+   being dragged, so the reader sees what will be coloured before releasing. */
+.publication-content ::selection,#article ::selection{background:var(--hl-selection-bg,#ffea8f);color:#1c2326}
+.publication-content::-moz-selection,#article::-moz-selection{background:var(--hl-selection-bg,#ffea8f);color:#1c2326}
 .hl:active{outline:1px solid #0003}
 .annotation-editor{display:none;position:fixed;inset:0;z-index:36;background:#0006;align-items:flex-end;justify-content:center;padding:16px}
 .annotation-editor.show{display:flex}
@@ -2242,7 +2246,18 @@ const HL_COLORS=new Set([...HL_PALETTE,'#d9d9d9',...Object.keys(HL_LEGACY_TO_PAL
 function safeHighlightColor(c){const v=String(c||'').toLowerCase();if(HL_LEGACY_TO_PALETTE[v])return HL_LEGACY_TO_PALETTE[v];return HL_COLORS.has(v)?v:HL_PALETTE[0]}
 function getDefaultHighlightColor(){try{const v=safeHighlightColor(localStorage.getItem(HL_DEFAULT_KEY)||'');if(v!=='#d9d9d9')return v}catch(e){}return HL_PALETTE[0]}
 function hasDefaultHighlightColor(){try{const v=String(localStorage.getItem(HL_DEFAULT_KEY)||'').toLowerCase();return !!v&&v!=='#d9d9d9'&&HL_COLORS.has(v)}catch(e){return false}}
-function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}return v}
+function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}syncSelectionTint();return v}
+// Paint the native selection with the colour that is about to be applied, so a
+// range becomes readable while the finger or mouse is still dragging instead
+// of appearing only after release.
+function syncSelectionTint(){
+  try{
+    const root=document.documentElement;
+    if(hasDefaultHighlightColor())root.style.setProperty('--hl-selection-bg',getDefaultHighlightColor());
+    else root.style.removeProperty('--hl-selection-bg');
+  }catch(e){}
+}
+syncSelectionTint();
 // ---- optional application lock / vault ------------------------------------
 // Content encodings differ between publication generations. Try the standard
 // AES+zlib first, then the raw-deflate and unencrypted variants documented by
@@ -11323,14 +11338,23 @@ function highlightSegmentsFromRuns(runs){
   }
   const segments=[];
   for(const [block,group] of groups){
-    let pos=0,start=null,end=null,quote='';
+    let pos=0,current=null;
     for(const node of visibleTextNodes(block)){
       const run=group.runs.get(node);
-      if(run){if(start===null)start=pos+run.start;end=pos+run.end;quote+=run.text}
+      if(run){
+        const start=pos+run.start,end=pos+run.end;
+        // The selection may cross text that is already highlighted. Keep those
+        // unhighlighted islands as separate segments so reloading the document
+        // never re-paints the existing highlight as part of the new one.
+        if(current&&current.endOffset===start){current.endOffset=end;current.quote+=run.text}
+        else{
+          if(current)segments.push(current);
+          current={pid:group.pid,blockIndex:group.blockIndex,startOffset:start,endOffset:end,quote:run.text};
+        }
+      }
       pos+=node.data.length;
     }
-    if(start===null||end===null||end<=start)continue;
-    segments.push({pid:group.pid,blockIndex:group.blockIndex,startOffset:start,endOffset:end,quote});
+    if(current)segments.push(current);
   }
   return segments.sort((a,b)=>a.blockIndex-b.blockIndex||a.startOffset-b.startOffset);
 }
@@ -12264,16 +12288,14 @@ function scheduleHighlightToolbar(e){
     }
     const range=sel.getRangeAt(0);
     if(!$('article').contains(range.commonAncestorContainer)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
-    const p=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;
-    if(p&&p.closest&&p.closest('.hl')){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const content=hlRoot();
-    const existing=content?[...content.querySelectorAll('.hl')]:[];
-    let overlaps=false;try{overlaps=existing.some(el=>range.intersectsNode(el))}catch(_e){}
-    if(overlaps){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const rect=range.getBoundingClientRect();if(!rect||(!rect.width&&!rect.height)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     // Once the reader has a default colour, selecting text applies it
     // immediately. The colour icon stays collapsed for changing it later.
-    if(hasDefaultHighlightColor()){createHighlightFromRange(range,getDefaultHighlightColor()).catch(()=>{});return}
+    if(auto){createHighlightFromRange(range,getDefaultHighlightColor()).catch(()=>{});return}
+    // A selection that also touches existing highlights still counts as long
+    // as some of it is new text; only skip when everything is already coloured.
+    if(!content||!highlightTextRunsForRange(range).length){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     showContextActions({kind:'selection',range:range.cloneRange()},rect);
   },ended?200:(auto?1200:80));
 }
@@ -12304,8 +12326,9 @@ async function createHighlightFromRange(range,color){
   if(!currentBook||currentIndex<0)return;
   const d=currentBook.docs[currentIndex];if(!d)return;
   const content=hlRoot();if(!content)return;
-  const existing=[...content.querySelectorAll('.hl')];
-  try{if(existing.some(el=>range.intersectsNode(el))){say('已有高亮','这个范围已经有高亮。');return}}catch(e){}
+  // Text that is already highlighted is skipped below. The rest of the range
+  // is still coloured, so a selection that overlaps an old highlight adds to
+  // it instead of being rejected as a whole.
   const runs=highlightTextRunsForRange(range);
   if(!runs.length)return;
   const segments=highlightSegmentsFromRuns(runs);

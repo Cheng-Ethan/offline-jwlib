@@ -110,14 +110,23 @@ function highlightSegmentsFromRuns(runs){
   }
   const segments=[];
   for(const [block,group] of groups){
-    let pos=0,start=null,end=null,quote='';
+    let pos=0,current=null;
     for(const node of visibleTextNodes(block)){
       const run=group.runs.get(node);
-      if(run){if(start===null)start=pos+run.start;end=pos+run.end;quote+=run.text}
+      if(run){
+        const start=pos+run.start,end=pos+run.end;
+        // The selection may cross text that is already highlighted. Keep those
+        // unhighlighted islands as separate segments so reloading the document
+        // never re-paints the existing highlight as part of the new one.
+        if(current&&current.endOffset===start){current.endOffset=end;current.quote+=run.text}
+        else{
+          if(current)segments.push(current);
+          current={pid:group.pid,blockIndex:group.blockIndex,startOffset:start,endOffset:end,quote:run.text};
+        }
+      }
       pos+=node.data.length;
     }
-    if(start===null||end===null||end<=start)continue;
-    segments.push({pid:group.pid,blockIndex:group.blockIndex,startOffset:start,endOffset:end,quote});
+    if(current)segments.push(current);
   }
   return segments.sort((a,b)=>a.blockIndex-b.blockIndex||a.startOffset-b.startOffset);
 }

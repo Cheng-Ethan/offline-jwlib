@@ -157,16 +157,14 @@ function scheduleHighlightToolbar(e){
     }
     const range=sel.getRangeAt(0);
     if(!$('article').contains(range.commonAncestorContainer)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
-    const p=range.commonAncestorContainer.nodeType===1?range.commonAncestorContainer:range.commonAncestorContainer.parentElement;
-    if(p&&p.closest&&p.closest('.hl')){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const content=hlRoot();
-    const existing=content?[...content.querySelectorAll('.hl')]:[];
-    let overlaps=false;try{overlaps=existing.some(el=>range.intersectsNode(el))}catch(_e){}
-    if(overlaps){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     const rect=range.getBoundingClientRect();if(!rect||(!rect.width&&!rect.height)){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     // Once the reader has a default colour, selecting text applies it
     // immediately. The colour icon stays collapsed for changing it later.
-    if(hasDefaultHighlightColor()){createHighlightFromRange(range,getDefaultHighlightColor()).catch(()=>{});return}
+    if(auto){createHighlightFromRange(range,getDefaultHighlightColor()).catch(()=>{});return}
+    // A selection that also touches existing highlights still counts as long
+    // as some of it is new text; only skip when everything is already coloured.
+    if(!content||!highlightTextRunsForRange(range).length){if(contextActionState&&contextActionState.kind==='selection')hideContextActions();return}
     showContextActions({kind:'selection',range:range.cloneRange()},rect);
   },ended?200:(auto?1200:80));
 }
@@ -197,8 +195,9 @@ async function createHighlightFromRange(range,color){
   if(!currentBook||currentIndex<0)return;
   const d=currentBook.docs[currentIndex];if(!d)return;
   const content=hlRoot();if(!content)return;
-  const existing=[...content.querySelectorAll('.hl')];
-  try{if(existing.some(el=>range.intersectsNode(el))){say('已有高亮','这个范围已经有高亮。');return}}catch(e){}
+  // Text that is already highlighted is skipped below. The rest of the range
+  // is still coloured, so a selection that overlaps an old highlight adds to
+  // it instead of being rejected as a whole.
   const runs=highlightTextRunsForRange(range);
   if(!runs.length)return;
   const segments=highlightSegmentsFromRuns(runs);

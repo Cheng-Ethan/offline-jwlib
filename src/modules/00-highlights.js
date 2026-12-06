@@ -6,7 +6,18 @@ const HL_COLORS=new Set([...HL_PALETTE,'#d9d9d9',...Object.keys(HL_LEGACY_TO_PAL
 function safeHighlightColor(c){const v=String(c||'').toLowerCase();if(HL_LEGACY_TO_PALETTE[v])return HL_LEGACY_TO_PALETTE[v];return HL_COLORS.has(v)?v:HL_PALETTE[0]}
 function getDefaultHighlightColor(){try{const v=safeHighlightColor(localStorage.getItem(HL_DEFAULT_KEY)||'');if(v!=='#d9d9d9')return v}catch(e){}return HL_PALETTE[0]}
 function hasDefaultHighlightColor(){try{const v=String(localStorage.getItem(HL_DEFAULT_KEY)||'').toLowerCase();return !!v&&v!=='#d9d9d9'&&HL_COLORS.has(v)}catch(e){return false}}
-function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}return v}
+function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}syncSelectionTint();return v}
+// Paint the native selection with the colour that is about to be applied, so a
+// range becomes readable while the finger or mouse is still dragging instead
+// of appearing only after release.
+function syncSelectionTint(){
+  try{
+    const root=document.documentElement;
+    if(hasDefaultHighlightColor())root.style.setProperty('--hl-selection-bg',getDefaultHighlightColor());
+    else root.style.removeProperty('--hl-selection-bg');
+  }catch(e){}
+}
+syncSelectionTint();
 // ---- optional application lock / vault ------------------------------------
 // Content encodings differ between publication generations. Try the standard
 // AES+zlib first, then the raw-deflate and unencrypted variants documented by

@@ -310,6 +310,10 @@ html.pinyin-on.pinyin-fallback ruby rt{display:inline!important;font-size:.62em;
 
 /* Highlights and annotations */
 .hl{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;cursor:pointer}
+/* Draw the native selection in the highlight colour while the range is still
+   being dragged, so the reader sees what will be coloured before releasing. */
+.publication-content ::selection,#article ::selection{background:var(--hl-selection-bg,#ffea8f);color:#1c2326}
+.publication-content::-moz-selection,#article::-moz-selection{background:var(--hl-selection-bg,#ffea8f);color:#1c2326}
 .hl:active{outline:1px solid #0003}
 .annotation-editor{display:none;position:fixed;inset:0;z-index:36;background:#0006;align-items:flex-end;justify-content:center;padding:16px}
 .annotation-editor.show{display:flex}

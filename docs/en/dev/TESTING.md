@@ -68,7 +68,7 @@ Prepare at least:
 7. TOC, search, paging, bookmark, notes, language, pronunciation and font size in the three-dot menu;
 8. switching tabs resumes the same paragraph, and reload/reopen/import preserves position and history;
 9. link-preview titles navigate to the target article and back returns to the source publication;
-10. pencil note markers, active block highlight, and one merged outline per highlighted line; a verse laid out on several lines is highlighted, copied and read as a whole from any line; a selection across several lines or paragraphs of one verse colours every selected character and is restored per block after reload.
+10. pencil note markers, active block highlight, and one merged outline per highlighted line; a verse laid out on several lines is highlighted, copied and read as a whole from any line; a selection across several lines or paragraphs of one verse colours every selected character and is restored per block after reload; while dragging, the selection already shows the highlight colour that will be used, so the range is visible before release; when a selection overlaps already-highlighted text, the uncoloured part is still painted and both old and new highlights stay aligned after reload.
 11. article images open full screen; pinch, drag, double-tap, wheel and button zoom; portrait/landscape rotation re-fits; closing keeps the reading position; small icons do not open.
 12. boxes, the end-of-article review box, `p.qu` study questions, `details` entries and `du-*` spacing/colour/border/width render as expected; a publication's own `<style>` does not affect anything outside its article.
 13. answer fields are full width, one line high and close to the question above; they grow to fit all typed text.
