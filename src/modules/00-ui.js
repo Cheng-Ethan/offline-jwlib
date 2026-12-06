@@ -98,6 +98,19 @@ function playUiSound(kind){
     if(ctx.state==='suspended')ctx.resume().then(run).catch(()=>{});else run();
   }catch(e){}
 }
+let appToastTimer=null;
+// Non-blocking status bubble. The import flow uses it so a long background
+// job never keeps a modal in front of the library.
+function showToast(message,opts={}){
+  try{document.getElementById('appToast')?.remove()}catch(e){}
+  const el=document.createElement('div');el.id='appToast';el.textContent=String(message||'');
+  el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:120;max-width:min(92vw,520px);background:rgba(23,32,38,.94);color:#fff;padding:10px 14px;border-radius:999px;font:13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  document.body.appendChild(el);
+  clearTimeout(appToastTimer);
+  appToastTimer=setTimeout(()=>{try{el.remove()}catch(e){}},Number(opts.ms)||4200);
+  el.onclick=()=>{try{clearTimeout(appToastTimer);el.remove()}catch(e){}};
+  return el;
+}
 function askConfirm(title,message,okLabel){
   playUiSound('notice');
   return new Promise(resolve=>{

@@ -236,7 +236,7 @@ The Research Guide can be imported in two ways:
 
 A lean book is marked "Offline rebuild" and cannot be exported as a JWPUB. To share it, choose **Add original package…** in the book's Share menu and select the official file; export then works normally. **Remove original package** frees about 150MB without affecting reading or lookup.
 
-Keeping the original package is decided by **Keep original package for sharing** in Settings (forced on while app lock is enabled); import no longer asks file by file. The home-header exclamation mark opens the import queue, showing books that are saving their package or being organised. Use **Cancel** on one book or **Cancel all** to abandon queued or running work; unfinished placeholder records are removed.
+Files over 50 MB ask whether to keep the original package, and index publications ask between full and lean import; everything else follows **Keep original package for sharing** in Settings (forced on while app lock is enabled). Once those choices are made the foreground returns immediately and both saving the package and organising run in the background. The home-header exclamation mark opens the import queue, showing “X of N” and whether it is saving a package or organising; use **Cancel/Stop** on one book or **Cancel all** to abandon queued or running work, and unfinished placeholder records are removed.
 
 ## 10. Appearance: automatic day/night theme
 

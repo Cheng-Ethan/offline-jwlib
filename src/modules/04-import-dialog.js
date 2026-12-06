@@ -1,6 +1,7 @@
 // Import dialog: file staging, overwrite selection and the import button.
 $('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
 let importStagingFiles=[];
+const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  let queued=0;
@@ -8,11 +9,10 @@ async function importFiles(files,opts={}){
  importBusy=true;
  const total=files.length;
  let currentFile=null,currentTitle='',currentStage='正在准备…';
- const paintImport=(stage,force)=>{
+ let toast=showToast(`${t('正在导入')} 0 / ${total}`);
+ const paintImport=(stage)=>{
    if(stage)currentStage=stage;
-   const head=`${t('第')} ${currentFile?currentFile.index:0} / ${t('共')} ${total} ${t('份资料')}`;
-   const title=currentTitle||(currentFile&&currentFile.name)||'';
-   say(t('正在导入'),`${head}${title?`\n《${title}》`:''}\n\n${t(currentStage)}`,true);
+   try{toast.textContent=`${t('正在导入')} ${currentFile?currentFile.index:0} / ${total}${currentTitle?` · ${currentTitle}`:''}`}catch(e){}
  };
  paintImport('正在准备…');
  for(let i=0;i<files.length;i++){
@@ -25,8 +25,27 @@ async function importFiles(files,opts={}){
    // The keep-source rule comes from settings (and is forced on by app lock).
    // Do not ask per file: the record is created now and both saving the package
    // and parsing happen in the background queue.
-   const keepSource=keepSourceEnabled();
-   const derived=isIndex&&!keepSource;
+   let keepSource=keepSourceEnabled();
+   let derived=isIndex&&!keepSource;
+   const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
+   const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
+   const fileIdentity=()=>{
+     const title=ident&&(ident.displayTitle||ident.title)||'';
+     const db=ident&&ident.dbFileName||'';
+     return `${t('原始文件')}：${f.name}${title?`\n${t('资料名称')}：${title}`:''}${db?`\n${t('数据库文件')}：${db}`:''}`;
+   };
+   const askIndexChoice=async()=>{
+     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+   };
+   if(isIndex&&big){
+     const choice=await askIndexChoice();
+     if(!choice||choice==='cancel'){skipped.push(`${(ident&&ident.displayTitle)||f.name}（${f.name}）`);continue}
+     keepSource=choice==='full';derived=!keepSource;
+   }else if(big&&keepSource&&!isIndex){
+     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
+     if(choice!=='keep')keepSource=false;
+   }else if(isIndex){derived=!keepSource}
    if(ident&&ident.id){
      const gen=Date.now(),id=String(ident.id);
      const old=await getBookMeta(id)||await reqP(tx('books').get(id));
@@ -53,7 +72,7 @@ async function importFiles(files,opts={}){
      // package and parses from it; nothing heavy runs before the UI returns.
      registerImportFile(id,f);
      await saveBookMeta(meta);
-     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,createdAt:Date.now(),attempts:0});
+     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,order:i+1,batch:total,createdAt:Date.now(),attempts:0});
      queued++;
      ok.push(`${displayTitle}（${f.name}）（${t('后台整理')}）`);
      logDiag('info','已加入后台导入队列',{id,file:f.name,index:isIndex,keepSource:keepSource?1:0,size:f.size});
@@ -139,17 +158,22 @@ async function importFiles(files,opts={}){
    ok.push(`${b.displayTitle||b.title}（${f.name}）${b.isIndex&&b.derived?`（${t('离线重建')}）`:''}`);logDiag('info','导入成功',{file:f.name,id:b.id,docs:b.docs?.length,assets:b.assets?.length,report:b.importReport});
   }catch(err){console.error(err);if(b&&b.isIndex){try{await deleteBookAssetsByGen(b.id,b.gen)}catch(e){}}bad.push(`${f.name}：${err.message||String(err)}`);logDiag('error','导入失败',{file:f.name,message:err.message||String(err),stack:err&&err.stack})}
   finally{b=null;}
-  await new Promise(r=>setTimeout(r,1000));
+  await new Promise(r=>setTimeout(r,0));
  }
- let cleaned=0;
- try{cleaned=await cleanupOrphanedData()}catch(cleanErr){logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)})}
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
+ try{toast.remove()}catch(e){}
+ // Housekeeping must not hold the import dialog; run it after the queue starts.
+ setTimeout(()=>{cleanupOrphanedData().catch(cleanErr=>logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)}))},2500);
  try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1500)}catch(e){}
  try{if(typeof scheduleImportQueue==='function')scheduleImportQueue(1200)}catch(e){}
  await renderBooks();
- say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
+ if(bad.length||skipped.length){
+   say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}`);
+ }else{
+   showToast(`${t('已加入后台整理')} ${queued} ${t('本')}`,{ms:4200});
+ }
  if(lockEnabled()&&vaultKey&&lockHiddenAt){
    const mins=Number((lockMeta()||{}).timeout||5);
    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
@@ -171,7 +195,7 @@ async function openImportDialog(files){
   body.append(name,status);row.append(cb,body);list.appendChild(row);
  });
  let newCount=0;files.forEach(f=>{if(!existing.has(f.name))newCount++});
- $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会按设置保留原始包；文件先加入后台队列，原始包保存和整理都在后台进行，可以继续使用或随时取消。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
+ $('importDialogHint').textContent=(keepSourceEnabled()?t('超过 50 MB 或索引出版物会先询问保留方式和导入方式；确认后文件加入后台队列，原始包保存和整理都在后台进行，可以继续使用或随时取消。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }

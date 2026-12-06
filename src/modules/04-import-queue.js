@@ -30,6 +30,9 @@ async function readImportQueue(){
     try{const rec=await reqP(tx('system').get(IMPORT_QUEUE_ID));if(rec&&Array.isArray(rec.items))items=rec.items}catch(e){}
     for(const item of items)item.running=false;
     importQueueCache=importQueueSort(items);
+    // If the database was not open yet, do not cache an empty queue forever;
+    // a later call must be able to read the persisted items.
+    if(!importQueueCache.length&&typeof idb!=='undefined'&&!idb)importQueueLoad=null;
     return importQueueCache;
   })();
   await importQueueLoad;
@@ -170,6 +173,7 @@ async function processImportQueueItem(item){
     if(!item.needsSource){try{await deleteBookSource(item.bookId)}catch(e){}}
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length,source:item.needsSource?1:0});
+    try{if(!b.bibleData&&typeof closeBookSourceDb==='function')closeBookSourceDb(item.bookId)}catch(e){}
   }catch(e){
     if((e&&e.importCancelled)||importCancelled(item.bookId)){
       await discardCanceledImport(item);
@@ -195,6 +199,7 @@ async function processImportQueueItem(item){
       }
     }catch(_e){}
     logDiag('warn','后台整理出版物失败',{id:item.bookId,message:error,attempts});
+    try{if(typeof closeBookSourceDb==='function')closeBookSourceDb(item.bookId)}catch(e){}
   }
   return {remove,error};
 }
@@ -261,20 +266,29 @@ function showImportQueueStatus(){
   panel.style.cssText='z-index:200001;background:rgba(0,0,0,.35)';
   const box=document.createElement('div');box.className='vv-box';
   box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:460px;width:100%;box-sizing:border-box;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
-  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('导入队列');
+  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:4px';title.textContent=t('导入队列');
+  const sub=document.createElement('div');sub.style.cssText='font-size:12px;color:#5d7079;margin-bottom:8px;white-space:pre-wrap';
   const list=document.createElement('div');list.id='importQueueList';
   const actions=document.createElement('div');actions.id='importQueueActions';actions.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:12px';
-  box.append(title,list,actions);panel.appendChild(box);document.body.appendChild(panel);
+  box.append(title,sub,list,actions);panel.appendChild(box);document.body.appendChild(panel);
   let timer=null;
   const close=()=>{try{clearInterval(timer)}catch(e){}panel.remove()};
   panel.onclick=e=>{if(e.target===panel)close()};
   const render=async()=>{
     if(!document.body.contains(panel))return;
     const items=await readImportQueue();
+    const running=items.find(x=>x.running);
+    const current=running?items.indexOf(running)+1:(items.length?1:0);
+    const batchTotal=running&&Number(running.batch||0)?Number(running.batch):items.length;
+    const batchIndex=running&&Number(running.order||0)?Number(running.order):current;
+    title.textContent=items.length?`${t('导入队列')} · ${t('第')} ${batchIndex} / ${t('共')} ${batchTotal} ${t('份资料')}`:t('导入队列');
+    if(running)sub.textContent=`《${running.title||running.bookId}》${running.running==='source'?t('正在保存原始包'):t('正在整理')}`;
+    else sub.textContent=items.length?t('等待开始'):'';
     list.innerHTML='';
     if(!items.length){const empty=document.createElement('div');empty.style.cssText='color:#5d7079;font-size:13px;padding:4px 0';empty.textContent=t('没有待整理的资料。');list.appendChild(empty)}
-    for(const item of items){
+    for(const [index,item] of items.entries()){
       const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #eef1f3';
+      const num=document.createElement('span');num.style.cssText='width:18px;flex:none;color:#8a9aa1;font-size:11px;text-align:right';num.textContent=String(index+1);
       const name=document.createElement('div');name.style.cssText='flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
       name.textContent=item.title||String(item.bookId);
       const state=document.createElement('span');state.style.cssText='font-size:11px;color:#5d7079;white-space:nowrap';
@@ -282,7 +296,7 @@ function showImportQueueStatus(){
       const btn=document.createElement('button');btn.type='button';btn.className='btn secondary';btn.style.cssText='padding:5px 9px;font-size:12px';
       btn.textContent=item.running?t('停止'):t('取消');
       btn.onclick=()=>{cancelImportTask(item.bookId).then(()=>render()).catch(()=>{})};
-      row.append(name,state,btn);list.appendChild(row);
+      row.append(num,name,state,btn);list.appendChild(row);
     }
     actions.innerHTML='';
     const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.className='btn secondary';closeBtn.textContent=t('关闭');closeBtn.onclick=close;actions.appendChild(closeBtn);

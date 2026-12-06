@@ -47,8 +47,10 @@ async function cleanupOrphanedData(){
     });
   }catch(e){logDiag('warn','清理原始包库失败',{message:e&&e.message||String(e)})}
   try{if(typeof clearSqliteTempStorage==='function')await clearSqliteTempStorage()}catch(e){}
-  bookLoadCache.clear();
-  try{closeSourceDbs()}catch(e){}
+  // Keep the currently open book and Bible source databases warm. Closing them
+  // after every import made the next scripture link re-open and decompress the
+  // whole Bible package (several seconds on a low-memory tablet).
+  if(removed){bookLoadCache.clear();try{closeSourceDbs()}catch(e){}}
   return removed;
 }
 function deleteBookData(bookId){

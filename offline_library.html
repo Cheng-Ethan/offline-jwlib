@@ -2766,8 +2766,10 @@ async function cleanupOrphanedData(){
     });
   }catch(e){logDiag('warn','清理原始包库失败',{message:e&&e.message||String(e)})}
   try{if(typeof clearSqliteTempStorage==='function')await clearSqliteTempStorage()}catch(e){}
-  bookLoadCache.clear();
-  try{closeSourceDbs()}catch(e){}
+  // Keep the currently open book and Bible source databases warm. Closing them
+  // after every import made the next scripture link re-open and decompress the
+  // whole Bible package (several seconds on a low-memory tablet).
+  if(removed){bookLoadCache.clear();try{closeSourceDbs()}catch(e){}}
   return removed;
 }
 function deleteBookData(bookId){
@@ -3285,6 +3287,19 @@ function playUiSound(kind){
     };
     if(ctx.state==='suspended')ctx.resume().then(run).catch(()=>{});else run();
   }catch(e){}
+}
+let appToastTimer=null;
+// Non-blocking status bubble. The import flow uses it so a long background
+// job never keeps a modal in front of the library.
+function showToast(message,opts={}){
+  try{document.getElementById('appToast')?.remove()}catch(e){}
+  const el=document.createElement('div');el.id='appToast';el.textContent=String(message||'');
+  el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom));z-index:120;max-width:min(92vw,520px);background:rgba(23,32,38,.94);color:#fff;padding:10px 14px;border-radius:999px;font:13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  document.body.appendChild(el);
+  clearTimeout(appToastTimer);
+  appToastTimer=setTimeout(()=>{try{el.remove()}catch(e){}},Number(opts.ms)||4200);
+  el.onclick=()=>{try{clearTimeout(appToastTimer);el.remove()}catch(e){}};
+  return el;
 }
 function askConfirm(title,message,okLabel){
   playUiSound('notice');
@@ -5558,6 +5573,19 @@ async function sourceCommentaryHtml(bookId,commentary){
   return html;
 }
 
+// Close one book's source database and cached documents while keeping other
+// books (notably a Bible the user is reading) warm. The import queue calls this
+// after finishing a book so parsing big imports cannot evict the reader's DB.
+function closeBookSourceDb(bookId){
+  const key=String(bookId);
+  const e=sourceDbCache.get(key);
+  if(e){try{e.db.close()}catch(err){};sourceDbCache.delete(key)}
+  sourcePkgCache.delete(key);
+  for(const k of [...sourceDocCache.keys()]){
+    if(k.startsWith(key+':')||k.startsWith('bible:'+key+':')||k.startsWith('commentary:'+key+':'))sourceDocCache.delete(k);
+  }
+  for(const k of [...sourceAssetCache.keys()])if(k.startsWith(key+':'))sourceAssetCache.delete(k);
+}
 function closeSourceDbs(){
   for(const e of sourceDbCache.values()){
     try{const p=e.db.close();if(p&&typeof p.catch==='function')p.catch(()=>{})}catch(err){}
@@ -13694,6 +13722,7 @@ function buildToc(opts={}){
 // Import dialog: file staging, overwrite selection and the import button.
 $('langBtn').onclick=()=>showLangMenu($('langBtn'));$('readerLangBtn').onclick=()=>showReaderLangMenu($('readerMoreBtn'));$('historyBtn').onclick=()=>showHistoryPanel();const _libSearchBtn=$('librarySearchBtn');if(_libSearchBtn)_libSearchBtn.onclick=()=>openReaderSearch({kind:'publications',tab:'library'});$('languagePackInput').onchange=async e=>{try{const f=e.target.files&&e.target.files[0];if(!f)return;const pack=JSON.parse(await f.text());const code=pack.code||pack.lang;const messages=pack.messages||pack.strings;if(!code||!messages||typeof messages!=='object')throw new Error(t('语言包格式不正确'));const meta={name:pack.name,locale:pack.locale,button:pack.button};if(!registerLanguagePack(code,meta,messages))throw new Error(t('语言包格式不正确'));setUiLang(String(code).toLowerCase());say(t('导入语言包'),t('语言包已导入')+': '+code)}catch(err){say(t('语言包导入失败'),err.message||String(err))}finally{e.target.value=''}};$('sectionDashboard').style.display='none';try{pronunciationOn=localStorage.getItem('offlineLibraryPronunciation')==='1'}catch(e){}setPinyin(pronunciationOn);$('pronunciationBtn').onclick=()=>setPinyin(!pronunciationOn);
 let importStagingFiles=[];
+const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  let queued=0;
@@ -13701,11 +13730,10 @@ async function importFiles(files,opts={}){
  importBusy=true;
  const total=files.length;
  let currentFile=null,currentTitle='',currentStage='正在准备…';
- const paintImport=(stage,force)=>{
+ let toast=showToast(`${t('正在导入')} 0 / ${total}`);
+ const paintImport=(stage)=>{
    if(stage)currentStage=stage;
-   const head=`${t('第')} ${currentFile?currentFile.index:0} / ${t('共')} ${total} ${t('份资料')}`;
-   const title=currentTitle||(currentFile&&currentFile.name)||'';
-   say(t('正在导入'),`${head}${title?`\n《${title}》`:''}\n\n${t(currentStage)}`,true);
+   try{toast.textContent=`${t('正在导入')} ${currentFile?currentFile.index:0} / ${total}${currentTitle?` · ${currentTitle}`:''}`}catch(e){}
  };
  paintImport('正在准备…');
  for(let i=0;i<files.length;i++){
@@ -13718,8 +13746,27 @@ async function importFiles(files,opts={}){
    // The keep-source rule comes from settings (and is forced on by app lock).
    // Do not ask per file: the record is created now and both saving the package
    // and parsing happen in the background queue.
-   const keepSource=keepSourceEnabled();
-   const derived=isIndex&&!keepSource;
+   let keepSource=keepSourceEnabled();
+   let derived=isIndex&&!keepSource;
+   const sizeMb=Math.max(1,Math.round(Number(f.size||0)/1048576));
+   const big=Number(f.size||0)>SOURCE_PROMPT_BYTES;
+   const fileIdentity=()=>{
+     const title=ident&&(ident.displayTitle||ident.title)||'';
+     const db=ident&&ident.dbFileName||'';
+     return `${t('原始文件')}：${f.name}${title?`\n${t('资料名称')}：${title}`:''}${db?`\n${t('数据库文件')}：${db}`:''}`;
+   };
+   const askIndexChoice=async()=>{
+     if(lockEnabled())return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('应用锁已启用，必须选择完整导入以保留原始包；精简版无法在应用锁下使用。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+     return askChoice('《检索手册》导入方式',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('精简导入')}：${t('可以阅读、按主题查看、用钻石查询经文；不保留原始 JWPUB，不能直接导出分享。')}\n\n${t('完整导入')}：${t('在精简数据之外保留原始 JWPUB；可以随时导出分享，但会额外占用文件大小相同的空间。')}`,[{value:'lean',label:'精简导入'},{value:'full',label:'完整导入'},{value:'cancel',label:'取消',ghost:true}]);
+   };
+   if(isIndex&&big){
+     const choice=await askIndexChoice();
+     if(!choice||choice==='cancel'){skipped.push(`${(ident&&ident.displayTitle)||f.name}（${f.name}）`);continue}
+     keepSource=choice==='full';derived=!keepSource;
+   }else if(big&&keepSource&&!isIndex){
+     const choice=await askChoice('保留原始包？',`${t('文件约')} ${sizeMb}MB。\n${fileIdentity()}\n\n${t('保留原始 JWPUB 以便以后导出分享，会额外占用约')} ${sizeMb}MB。`,[{value:'keep',label:'保留'},{value:'skip',label:'不保留',ghost:true}]);
+     if(choice!=='keep')keepSource=false;
+   }else if(isIndex){derived=!keepSource}
    if(ident&&ident.id){
      const gen=Date.now(),id=String(ident.id);
      const old=await getBookMeta(id)||await reqP(tx('books').get(id));
@@ -13746,7 +13793,7 @@ async function importFiles(files,opts={}){
      // package and parses from it; nothing heavy runs before the UI returns.
      registerImportFile(id,f);
      await saveBookMeta(meta);
-     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,createdAt:Date.now(),attempts:0});
+     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,order:i+1,batch:total,createdAt:Date.now(),attempts:0});
      queued++;
      ok.push(`${displayTitle}（${f.name}）（${t('后台整理')}）`);
      logDiag('info','已加入后台导入队列',{id,file:f.name,index:isIndex,keepSource:keepSource?1:0,size:f.size});
@@ -13832,17 +13879,22 @@ async function importFiles(files,opts={}){
    ok.push(`${b.displayTitle||b.title}（${f.name}）${b.isIndex&&b.derived?`（${t('离线重建')}）`:''}`);logDiag('info','导入成功',{file:f.name,id:b.id,docs:b.docs?.length,assets:b.assets?.length,report:b.importReport});
   }catch(err){console.error(err);if(b&&b.isIndex){try{await deleteBookAssetsByGen(b.id,b.gen)}catch(e){}}bad.push(`${f.name}：${err.message||String(err)}`);logDiag('error','导入失败',{file:f.name,message:err.message||String(err),stack:err&&err.stack})}
   finally{b=null;}
-  await new Promise(r=>setTimeout(r,1000));
+  await new Promise(r=>setTimeout(r,0));
  }
- let cleaned=0;
- try{cleaned=await cleanupOrphanedData()}catch(cleanErr){logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)})}
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
+ try{toast.remove()}catch(e){}
+ // Housekeeping must not hold the import dialog; run it after the queue starts.
+ setTimeout(()=>{cleanupOrphanedData().catch(cleanErr=>logDiag('warn','导入后清理旧数据失败',{message:cleanErr&&cleanErr.message||String(cleanErr)}))},2500);
  try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1500)}catch(e){}
  try{if(typeof scheduleImportQueue==='function')scheduleImportQueue(1200)}catch(e){}
  await renderBooks();
- say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${cleaned?`\n\n${t('已清理')} ${cleaned} ${t('条旧版本/残留记录')}`:''}`);
+ if(bad.length||skipped.length){
+   say(t('批量导入完成'),`${t('成功')} ${ok.length}，${t('失败')} ${bad.length}${skipped.length?`，${t('跳过')} ${skipped.length}`:''}。\n\n${t('成功')}：\n${ok.join('\n')||t('无')}\n\n${t('失败')}：\n${bad.join('\n')||t('无')}${skipped.length?`\n\n${t('跳过')}：\n${skipped.join('\n')}`:''}${queued?`\n\n${t('后台整理')} ${queued} ${t('本')}，可先使用其他资料，整理完成后会自动出现在书库。`:''}`);
+ }else{
+   showToast(`${t('已加入后台整理')} ${queued} ${t('本')}`,{ms:4200});
+ }
  if(lockEnabled()&&vaultKey&&lockHiddenAt){
    const mins=Number((lockMeta()||{}).timeout||5);
    if(Date.now()-lockHiddenAt>=mins*60000)lockNow();
@@ -13864,7 +13916,7 @@ async function openImportDialog(files){
   body.append(name,status);row.append(cb,body);list.appendChild(row);
  });
  let newCount=0;files.forEach(f=>{if(!existing.has(f.name))newCount++});
- $('importDialogHint').textContent=(keepSourceEnabled()?t('导入后会按设置保留原始包；文件先加入后台队列，原始包保存和整理都在后台进行，可以继续使用或随时取消。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
+ $('importDialogHint').textContent=(keepSourceEnabled()?t('超过 50 MB 或索引出版物会先询问保留方式和导入方式；确认后文件加入后台队列，原始包保存和整理都在后台进行，可以继续使用或随时取消。')+' ':'')+(newCount?t('未导入的文件默认勾选；'):'')+`${t('已导入')} ${files.length-newCount} ${t('本')}，`+t('默认不勾选；如需覆盖重新解析，请勾选对应文件。');
  rememberPanelFocus($('importDialog'));$('importDialog').style.display='flex';
  setTimeout(()=>{const cb=$('importFileList')&&$('importFileList').querySelector('input');focusSafely(cb||$('importDialogClose'))},0);
 }
@@ -13922,6 +13974,9 @@ async function readImportQueue(){
     try{const rec=await reqP(tx('system').get(IMPORT_QUEUE_ID));if(rec&&Array.isArray(rec.items))items=rec.items}catch(e){}
     for(const item of items)item.running=false;
     importQueueCache=importQueueSort(items);
+    // If the database was not open yet, do not cache an empty queue forever;
+    // a later call must be able to read the persisted items.
+    if(!importQueueCache.length&&typeof idb!=='undefined'&&!idb)importQueueLoad=null;
     return importQueueCache;
   })();
   await importQueueLoad;
@@ -14062,6 +14117,7 @@ async function processImportQueueItem(item){
     if(!item.needsSource){try{await deleteBookSource(item.bookId)}catch(e){}}
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length,source:item.needsSource?1:0});
+    try{if(!b.bibleData&&typeof closeBookSourceDb==='function')closeBookSourceDb(item.bookId)}catch(e){}
   }catch(e){
     if((e&&e.importCancelled)||importCancelled(item.bookId)){
       await discardCanceledImport(item);
@@ -14087,6 +14143,7 @@ async function processImportQueueItem(item){
       }
     }catch(_e){}
     logDiag('warn','后台整理出版物失败',{id:item.bookId,message:error,attempts});
+    try{if(typeof closeBookSourceDb==='function')closeBookSourceDb(item.bookId)}catch(e){}
   }
   return {remove,error};
 }
@@ -14153,20 +14210,29 @@ function showImportQueueStatus(){
   panel.style.cssText='z-index:200001;background:rgba(0,0,0,.35)';
   const box=document.createElement('div');box.className='vv-box';
   box.style.cssText='background:#fff;color:#172026;border-radius:14px;padding:18px;max-width:460px;width:100%;box-sizing:border-box;box-shadow:0 16px 48px rgba(0,0,0,.28);font:14px/1.5 system-ui,-apple-system,sans-serif';
-  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:8px';title.textContent=t('导入队列');
+  const title=document.createElement('div');title.style.cssText='font-weight:700;font-size:16px;margin-bottom:4px';title.textContent=t('导入队列');
+  const sub=document.createElement('div');sub.style.cssText='font-size:12px;color:#5d7079;margin-bottom:8px;white-space:pre-wrap';
   const list=document.createElement('div');list.id='importQueueList';
   const actions=document.createElement('div');actions.id='importQueueActions';actions.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:12px';
-  box.append(title,list,actions);panel.appendChild(box);document.body.appendChild(panel);
+  box.append(title,sub,list,actions);panel.appendChild(box);document.body.appendChild(panel);
   let timer=null;
   const close=()=>{try{clearInterval(timer)}catch(e){}panel.remove()};
   panel.onclick=e=>{if(e.target===panel)close()};
   const render=async()=>{
     if(!document.body.contains(panel))return;
     const items=await readImportQueue();
+    const running=items.find(x=>x.running);
+    const current=running?items.indexOf(running)+1:(items.length?1:0);
+    const batchTotal=running&&Number(running.batch||0)?Number(running.batch):items.length;
+    const batchIndex=running&&Number(running.order||0)?Number(running.order):current;
+    title.textContent=items.length?`${t('导入队列')} · ${t('第')} ${batchIndex} / ${t('共')} ${batchTotal} ${t('份资料')}`:t('导入队列');
+    if(running)sub.textContent=`《${running.title||running.bookId}》${running.running==='source'?t('正在保存原始包'):t('正在整理')}`;
+    else sub.textContent=items.length?t('等待开始'):'';
     list.innerHTML='';
     if(!items.length){const empty=document.createElement('div');empty.style.cssText='color:#5d7079;font-size:13px;padding:4px 0';empty.textContent=t('没有待整理的资料。');list.appendChild(empty)}
-    for(const item of items){
+    for(const [index,item] of items.entries()){
       const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #eef1f3';
+      const num=document.createElement('span');num.style.cssText='width:18px;flex:none;color:#8a9aa1;font-size:11px;text-align:right';num.textContent=String(index+1);
       const name=document.createElement('div');name.style.cssText='flex:1;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
       name.textContent=item.title||String(item.bookId);
       const state=document.createElement('span');state.style.cssText='font-size:11px;color:#5d7079;white-space:nowrap';
@@ -14174,7 +14240,7 @@ function showImportQueueStatus(){
       const btn=document.createElement('button');btn.type='button';btn.className='btn secondary';btn.style.cssText='padding:5px 9px;font-size:12px';
       btn.textContent=item.running?t('停止'):t('取消');
       btn.onclick=()=>{cancelImportTask(item.bookId).then(()=>render()).catch(()=>{})};
-      row.append(name,state,btn);list.appendChild(row);
+      row.append(num,name,state,btn);list.appendChild(row);
     }
     actions.innerHTML='';
     const closeBtn=document.createElement('button');closeBtn.type='button';closeBtn.className='btn secondary';closeBtn.textContent=t('关闭');closeBtn.onclick=close;actions.appendChild(closeBtn);

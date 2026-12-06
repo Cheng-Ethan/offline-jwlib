@@ -272,6 +272,19 @@ async function sourceCommentaryHtml(bookId,commentary){
   return html;
 }
 
+// Close one book's source database and cached documents while keeping other
+// books (notably a Bible the user is reading) warm. The import queue calls this
+// after finishing a book so parsing big imports cannot evict the reader's DB.
+function closeBookSourceDb(bookId){
+  const key=String(bookId);
+  const e=sourceDbCache.get(key);
+  if(e){try{e.db.close()}catch(err){};sourceDbCache.delete(key)}
+  sourcePkgCache.delete(key);
+  for(const k of [...sourceDocCache.keys()]){
+    if(k.startsWith(key+':')||k.startsWith('bible:'+key+':')||k.startsWith('commentary:'+key+':'))sourceDocCache.delete(k);
+  }
+  for(const k of [...sourceAssetCache.keys()])if(k.startsWith(key+':'))sourceAssetCache.delete(k);
+}
 function closeSourceDbs(){
   for(const e of sourceDbCache.values()){
     try{const p=e.db.close();if(p&&typeof p.catch==='function')p.catch(()=>{})}catch(err){}
