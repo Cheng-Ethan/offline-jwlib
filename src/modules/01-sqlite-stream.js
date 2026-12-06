@@ -360,7 +360,7 @@ async function openStreamingSqlite(source){
       }else throw new Error('未知的 SQLite 页类型');
     }
   }
-  function decodeRecord(payload){
+  function decodeRecord(payload,skipBlobs){
     const [hsize,start]=sqliteVarint(payload,0);
     let p=start;const types=[];
     while(p<hsize){const [t,n]=sqliteVarint(payload,p);types.push(t);p=n}
@@ -387,6 +387,9 @@ async function openStreamingSqlite(source){
       if(t===9){vals.push(1);continue}
       if(t>=12){
         const len=(t-12)>>1;
+        // Parsing a source-backed book discards every body, so never allocate
+        // the BLOB payload in the first place. Text columns are still decoded.
+        if(skipBlobs&&t%2===0){body+=len;vals.push(len>0?{__skipBlob:len}:null);continue}
         const part=payload.slice(body,body+len);
         vals.push(t%2===0?part:decoder.decode(part));
         body+=len;continue;
@@ -410,9 +413,9 @@ async function openStreamingSqlite(source){
     if(!schema)throw new Error('没有这个表：'+table);
     return schema;
   }
-  async function rows(table){
-    const schema=schemaFor(table),out=[];
-    for await(const {rowid,payload} of walk(schema.rootpage))out.push(rowObject(schema,rowid,decodeRecord(payload)));
+  async function rows(table,opts){
+    const schema=schemaFor(table),out=[],skipBlobs=!!(opts&&opts.skipBlobs);
+    for await(const {rowid,payload} of walk(schema.rootpage))out.push(rowObject(schema,rowid,decodeRecord(payload,skipBlobs)));
     return out;
   }
   function tableNames(){return [...tables.keys()].sort()}
@@ -583,7 +586,9 @@ async function openJwpubDbStream(entry,session,onProgress){
   }
 }
 
-async function dbRowsAsync(db,table){return db&&db.stream?db.rows(table):rows(db,table)}
+async function dbRowsAsync(db,table,opts){return db&&db.stream?db.rows(table,opts):rows(db,table)}
+// -1 when the value was read normally; otherwise the skipped BLOB byte length.
+function skippedBlobLen(v){return v&&typeof v==='object'&&v.__skipBlob!==undefined?Number(v.__skipBlob):-1}
 async function dbTableNamesAsync(db){
   if(db&&db.stream)return db.tableNames();
   try{const q=db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name");return q.length?q[0].values.map(r=>String(r[0])):[]}catch(e){return []}

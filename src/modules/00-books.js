@@ -161,9 +161,10 @@ async function persistBook(book,opts={}){
   const sourceBacked=!!(opts&&opts.sourceBacked);
   if(sourceBacked){
     if(docs)docs=docs.map(d=>({...d,html:'',rawHtml:'',cipher:null}));
-    // Keep packaged images/fonts even for source-backed books so article and
-    // cover images do not depend on a source fallback that may be unavailable.
-    if(assets)assets=assets.filter(a=>a&&a.name);
+    // Source-backed books read images and fonts straight from the original
+    // package (loadAssetsForHtml). Storing a second copy doubled import memory
+    // and device usage, so do not keep packaged assets for them.
+    assets=null;
     if(Array.isArray(book.extracts))book={...book,extracts:book.extracts.map(({html,content,cipher,...e})=>e)};
     if(Array.isArray(book.commentaries))book={...book,commentaries:book.commentaries.map(({html,content,cipher,...c})=>c)};
     if(Array.isArray(book.datedTexts))book={...book,datedTexts:book.datedTexts.map(({html,content,...d})=>d)};

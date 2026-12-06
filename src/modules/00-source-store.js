@@ -9,6 +9,9 @@ function setKeepSource(on){try{localStorage.setItem('offlineLibraryKeepSource',l
 // Original packages live in a separate IndexedDB so the main library stays at
 // DB v5 and a 1.0.0 HTML can still open it after a 2.0 alpha test.
 const SOURCE_DB_NAME='OfflineJwLibrarySources',SOURCE_DB_VERSION=1;
+// Plaintext packages are stored in ~8 MB Blobs instead of one huge Blob. This
+// keeps IndexedDB writes from copying a 300 MB file through the page at once.
+const SOURCE_PLAIN_CHUNK=8*1024*1024,SOURCE_PLAIN_CHUNK_MIN=32*1024*1024;
 let sourceDbPromise=null;
 
 function openSourceDB(){
@@ -58,6 +61,11 @@ async function getBookSource(id){
     delete out.jwpubEncChunks;
     return out;
   }
+  if(rec.jwpubChunks){
+    const out={...rec,name,jwpub:new Blob(rec.jwpubChunks,{type:'application/octet-stream'}),importedAt:rec.importedAt||Date.now()};
+    delete out.jwpubChunks;
+    return out;
+  }
   return name===rec.name?rec:{...rec,name};
 }
 
@@ -71,7 +79,7 @@ async function getBookSourceInfo(id){
   return {
     name:name||`${id}.jwpub`,
     size:Number(rec.size||0),
-    raw:!!(rec.jwpub||rec.jwpubEnc||rec.jwpubEncChunks),
+    raw:!!(rec.jwpub||rec.jwpubChunks||rec.jwpubEnc||rec.jwpubEncChunks),
     state:sourceStateOfRecord(rec)
   };
 }
@@ -95,6 +103,10 @@ async function* bookSourceChunks(id){
     yield await decryptVaultBytes(rec.jwpubEnc,'source:'+id);
     return;
   }
+  if(Array.isArray(rec.jwpubChunks)){
+    for(const c of rec.jwpubChunks)yield new Uint8Array(await c.arrayBuffer());
+    return;
+  }
   if(rec.jwpub instanceof Blob){
     const size=Number(rec.jwpub.size||0);
     for(let off=0;off<size;off+=1024*1024){
@@ -105,6 +117,72 @@ async function* bookSourceChunks(id){
   throw new Error('原始包是旧格式，无法直接备份。');
 }
 
+// Random-access view over a locked package. The import parser slices and
+// streams the package the same way it would a Blob, but only the requested
+// chunks are decrypted and a few stay cached. A 300 MB locked book therefore
+// never becomes one 300 MB plaintext Blob just to be parsed in the queue.
+const SOURCE_SLICE_CHUNK=1024*1024,SOURCE_SLICE_CACHE=8;
+function encryptedSourceReader(rec,id){
+  const chunks=rec.jwpubEncChunks||[];
+  const cipherBytes=chunks.reduce((n,c)=>n+Number(c.size||0),0);
+  const size=Number(rec.size||0)||Math.max(0,cipherBytes-chunks.length*28);
+  const cache=new Map();
+  const plainChunk=async i=>{
+    if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
+    const c=chunks[i];
+    if(!c)throw new Error('原始包分块缺失');
+    const data=c instanceof Blob?new Uint8Array(await c.arrayBuffer()):new Uint8Array(c);
+    const plain=await decryptBytesWithKey(data,vaultKey,'source:'+id+':'+i);
+    cache.set(i,plain);
+    while(cache.size>SOURCE_SLICE_CACHE)cache.delete(cache.keys().next().value);
+    return plain;
+  };
+  const readRange=async(start,end)=>{
+    start=Math.max(0,Math.min(Number(start)||0,size));
+    end=Math.max(start,Math.min(Number(end)||0,size));
+    const out=new Uint8Array(end-start);let pos=0;
+    while(pos<out.length){
+      const at=start+pos,ci=Math.floor(at/SOURCE_SLICE_CHUNK),co=at%SOURCE_SLICE_CHUNK;
+      const chunk=await plainChunk(ci);
+      const take=Math.min(out.length-pos,chunk.length-co);
+      if(take<=0)break;
+      out.set(chunk.subarray(co,co+take),pos);pos+=take;
+    }
+    return out;
+  };
+  const makeSlice=(start,end)=>({
+    size:Math.max(0,Math.min(end,size)-Math.max(0,start)),
+    async arrayBuffer(){const u8=await readRange(start,end);return u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.byteLength)},
+    stream(){
+      let off=Math.max(0,start);const stop=Math.min(end,size);
+      return new ReadableStream({pull:async c=>{if(off>=stop){c.close();return}const n=Math.min(SOURCE_SLICE_CHUNK,stop-off);const u8=await readRange(off,off+n);off+=n;c.enqueue(u8)}});
+    }
+  });
+  return {
+    size,
+    slice:(start,end)=>makeSlice(Math.max(0,Number(start)||0),end===undefined?size:Math.min(size,Number(end)||0)),
+    async arrayBuffer(){const u8=await readRange(0,size);return u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.byteLength)}
+  };
+}
+// Resolve just what the parser needs: a Blob for plaintext packages, or an
+// on-demand decrypting view for a locked package.
+async function getBookSourceParseInput(id){
+  const db=await openSourceDB();
+  const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(id));
+  if(!rec)return null;
+  await persistSourceState(id,sourceStateOfRecord(rec));
+  if(rec.jwpubEncChunks){
+    if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
+    return encryptedSourceReader(rec,id);
+  }
+  if(rec.jwpubEnc){
+    if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
+    const bytes=await decryptVaultBytes(rec.jwpubEnc,'source:'+id);
+    return new Blob([bytes],{type:'application/octet-stream'});
+  }
+  if(Array.isArray(rec.jwpubChunks))return new Blob(rec.jwpubChunks,{type:'application/octet-stream'});
+  return rec.jwpub instanceof Blob?rec.jwpub:null;
+}
 async function saveBookSource(id,source){
   if(!id||!source)return null;
   // Store the exact file the user imported. Exporting these bytes unchanged is
@@ -127,6 +205,10 @@ async function saveBookSource(id,source){
         chunks.push(new Blob([await encryptBytesWithKey(part,vaultKey,'source:'+id+':'+chunks.length)]));
       }
       rec={...base,name:await sealVaultString(name,'source:'+id),jwpubEncChunks:chunks};
+    }else if(jwpub.size>SOURCE_PLAIN_CHUNK_MIN){
+      const chunks=[];
+      for(let off=0;off<jwpub.size;off+=SOURCE_PLAIN_CHUNK)chunks.push(jwpub.slice(off,Math.min(off+SOURCE_PLAIN_CHUNK,jwpub.size)));
+      rec={...base,jwpubChunks:chunks};
     }else{
       rec={...base,jwpub};
     }
@@ -186,7 +268,7 @@ function sourceStateOf(meta){
 }
 
 function sourceStateOfRecord(rec){
-  return rec?((rec.jwpubEnc||rec.jwpubEncChunks)?'encrypted':(rec.jwpub?'plaintext':(rec.innerZip||rec.db?'legacy':'none'))):'none';
+  return rec?((rec.jwpubEnc||rec.jwpubEncChunks)?'encrypted':((rec.jwpub||rec.jwpubChunks)?'plaintext':(rec.innerZip||rec.db?'legacy':'none'))):'none';
 }
 
 async function persistSourceState(id,state){

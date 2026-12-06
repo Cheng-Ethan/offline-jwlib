@@ -87,15 +87,18 @@ async function processImportQueueItem(item){
   try{
     const meta=await getBookMeta(item.bookId);
     if(!meta||!meta.indexing)return {remove:true,error:''};
-    const src=await getBookSource(item.bookId);
-    const file=src&&(src.jwpub instanceof Blob?src.jwpub:(src.file instanceof Blob?src.file:null));
+    const file=await getBookSourceParseInput(item.bookId);
     if(!file)throw new Error('原始包不可用，无法整理');
-    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false});
+    // A queued book with a kept source package is source-backed: persistBook
+    // blanks its parsed bodies, and reading takes images from the package.
+    // Skip both here so a 200-300 MB book never holds all text and media.
+    const sourceBacked=!meta.isIndex&&(!!item.sourceBacked||Number(item.size||0)>50*1024*1024);
+    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked});
     if(String(b.id)!==String(item.bookId))throw new Error('整理后的出版物 ID 与原始包不一致');
     b.hasSource=true;
     b.sourceName=meta.sourceName||b.sourceName||b.originalFilename||'';
-    b.sourceSize=Number(meta.sourceSize||0)||Number(src.size||0);
-    b.sourceState=meta.sourceState||sourceStateOfRecord(src);
+    b.sourceSize=Number(meta.sourceSize||0)||Number(file.size||0);
+    b.sourceState=meta.sourceState||(meta.hasSource?'unknown':'none');
     b.importedAt=meta.importedAt||b.importedAt;
     b.originalFilename=meta.originalFilename||b.originalFilename;
     b.manifestName=meta.manifestName||b.manifestName;

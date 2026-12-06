@@ -161,8 +161,9 @@ async function encryptExistingSources(onProgress){
     const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(ids[i]));
     if(!rec)continue;
     if(rec.jwpubEnc||rec.jwpubEncChunks){await persistSourceState(rec.id,'encrypted');continue}
-    if(!rec.jwpub){await persistSourceState(rec.id,'legacy');skipped.push({id:rec.id,name:rec.name||rec.id});continue}
-    await saveBookSource(rec.id,{...rec,jwpub:rec.jwpub});
+    const jwpub=rec.jwpub instanceof Blob?rec.jwpub:(Array.isArray(rec.jwpubChunks)?new Blob(rec.jwpubChunks):null);
+    if(!jwpub){await persistSourceState(rec.id,'legacy');skipped.push({id:rec.id,name:rec.name||rec.id});continue}
+    await saveBookSource(rec.id,{...rec,jwpub});
     n++;
     if(onProgress)await onProgress(n,ids.length);
   }

@@ -17,6 +17,14 @@ async function parseJwpub(file,onProgress,opts){
 async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const memProbe=opts&&opts._memProbe||null;
   const captureSource=!!(opts&&opts.captureSource);
+  // A source-backed import keeps the original package and reads bodies and
+  // images from it later. Decrypted text and every packaged image would be
+  // discarded or duplicated, so do not hold them in memory at all.
+  const discardBodies=!!(opts&&opts.discardBodies);
+  const skipAssets=!!(opts&&opts.skipAssets);
+  // For a source-backed book every body is thrown away after parsing, so the
+  // streaming reader can skip BLOB payloads instead of allocating them.
+  const rowOpts=discardBodies?{skipBlobs:true}:undefined;
   onProgress('正在读取 PUB 压缩包…');
   if(file&&Number(file.size||0)>JWPUB_MAX_BYTES)throw new Error(`文件过大：${file.name||''} ${pubSizeMb(file.size)} MB。当前浏览器版本单次最多处理 ${pubSizeMb(JWPUB_MAX_BYTES)} MB 的 PUB。`);
   const archive=await openJwpubArchiveCompat(file);
@@ -105,9 +113,9 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const importReport={startedAt:Date.now(),failedDocs:0,failedExtracts:0,failedDated:0,failedCommentary:0,decodeModes:{},warnings:[],streamDb:!!(db&&db.stream),dbCache:db&&db.streamCache||'',dbInflate:db&&db.inflateMode||'',dbOpenMs:db&&db.openMs||0};
   const noteMode=m=>{importReport.decodeModes[m]=(importReport.decodeModes[m]||0)+1};
   onProgress(isIndexPublication?'正在整理正文…':'正在解密正文…');
-  const docRows=await dbRowsAsync(db,'Document');
+  const docRows=await dbRowsAsync(db,'Document',rowOpts);
   const totalDocRows=docRows.length;
-  const documentMetadataRows=await dbRowsAsync(db,'DocumentMetadata');
+  const documentMetadataRows=await dbRowsAsync(db,'DocumentMetadata',rowOpts);
   // Bible publications keep the verse text in dedicated tables, not Document.Content.
   // The index is read from the publication itself; no hard-coded versification table.
   let bibleData=null;
@@ -121,14 +129,14 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const refPublicationRows=isIndexPublication?[]:await dbRowsAsync(db,'RefPublication');
   const refPublicationById=new Map(refPublicationRows.map(r=>[String(pick(r,['RefPublicationId'],'')),r]));
   const citationRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleCitation');
-  const bibleVerseRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleVerse');
-  const bibleChapterRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleChapter');
+  const bibleVerseRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleVerse',rowOpts);
+  const bibleChapterRows=isIndexPublication?[]:await dbRowsAsync(db,'BibleChapter',rowOpts);
   // Read packaged extracts as well as full documents.
-  const extractRows=isIndexPublication?[]:await dbRowsAsync(db,'Extract');
+  const extractRows=isIndexPublication?[]:await dbRowsAsync(db,'Extract',rowOpts);
   const documentExtractRows=isIndexPublication?[]:await dbRowsAsync(db,'DocumentExtract');
-  const paragraphCommentaryRows=isIndexPublication?[]:await dbRowsAsync(db,'ParagraphCommentary');
-  const verseCommentaryRows=isIndexPublication?[]:await dbRowsAsync(db,'VerseCommentary');
-  const datedTextRows=isIndexPublication?[]:await dbRowsAsync(db,'DatedText');
+  const paragraphCommentaryRows=isIndexPublication?[]:await dbRowsAsync(db,'ParagraphCommentary',rowOpts);
+  const verseCommentaryRows=isIndexPublication?[]:await dbRowsAsync(db,'VerseCommentary',rowOpts);
+  const datedTextRows=isIndexPublication?[]:await dbRowsAsync(db,'DatedText',rowOpts);
   let verseIndexRows=[];
   if(isIndexPublication){
     try{
@@ -245,11 +253,12 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const er of extractRows){
     const id=String(pick(er,['ExtractId','Id'],''));
     const related=extractJoin.get(id)||[null];
-    const blob=bytes(pick(er,['Content','Html','HTML','Data'],null));
+    const rawContent=pick(er,['Content','Html','HTML','Data'],null),skipLen=skippedBlobLen(rawContent);
+    const blob=skipLen>=0?null:bytes(rawContent);
     let html='';
     if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedExtracts++;console.warn('无法解密摘录',id,e)}}
     if(!html){const plain=pick(er,['Html','HTML','Text'],null);if(typeof plain==='string')html=plain;}
-    if(!html)continue;
+    if(!html&&!(discardBodies&&skipLen>0))continue;
     for(const de of related){
       const meta={...(er||{}),...(de||{})};
       // DocumentExtract.HyperlinkId is the link that actually appears in the
@@ -281,34 +290,34 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       const captionText=caption.replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim();
       // `html` is the decrypted Extracts.Content. Without storing it here the
       // link opens a popover with a title but no article text.
-      extracts.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,sourceLink,html,caption,captionText,refDocId,refSymbol,refEnglishSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated,refIssue,refTitle,beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','BeginParagraphOrdinal','ParagraphNumber'],0)),endPid:Number(pick(meta,['EndPID','EndParagraphNumber','EndParagraphOrdinal','LastParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});
+      extracts.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,sourceLink,html:discardBodies?'':html,caption,captionText,refDocId,refSymbol,refEnglishSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated,refIssue,refTitle,beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','BeginParagraphOrdinal','ParagraphNumber'],0)),endPid:Number(pick(meta,['EndPID','EndParagraphNumber','EndParagraphOrdinal','LastParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});
     }
   }
   extractRows.length=0;documentExtractRows.length=0;
   const datedTexts=[];
   for(const row of datedTextRows){
-    const blob=bytes(pick(row,['Content'],null));let html='';
+    const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
     if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedDated++}}
-    if(!html)continue;
-    datedTexts.push({id:Number(pick(row,['DatedTextId','Id'],0)),documentId:Number(pick(row,['DocumentId'],0)),link:String(pick(row,['Link'],'')),firstDateOffset:Number(pick(row,['FirstDateOffset'],0)),lastDateOffset:Number(pick(row,['LastDateOffset'],pick(row,['FirstDateOffset'],0))),caption:String(pick(row,['CaptionRich','Caption','Title'],'每日经文')||'每日经文'),html,beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0))});
+    if(!html&&!(discardBodies&&skipLen>0))continue;
+    datedTexts.push({id:Number(pick(row,['DatedTextId','Id'],0)),documentId:Number(pick(row,['DocumentId'],0)),link:String(pick(row,['Link'],'')),firstDateOffset:Number(pick(row,['FirstDateOffset'],0)),lastDateOffset:Number(pick(row,['LastDateOffset'],pick(row,['FirstDateOffset'],0))),caption:String(pick(row,['CaptionRich','Caption','Title'],'每日经文')||'每日经文'),html:discardBodies?'':html,beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0))});
   }
   datedTextRows.length=0;
   const commentaries=[];
   for(const [kind,list] of [['paragraph',paragraphCommentaryRows],['verse',verseCommentaryRows]]){
     for(const row of list){
-      const blob=bytes(pick(row,['Content'],null));let html='';
+      const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
       if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedCommentary++}}
-      if(!html)continue;
-      commentaries.push({id:Number(pick(row,[kind==='paragraph'?'ParagraphCommentaryId':'VerseCommentaryId','Id'],0)),kind,label:String(pick(row,['Label','Title'],kind==='paragraph'?'段落注释':'经文注释')||''),html,commentaryMepsDocumentId:Number(pick(row,['CommentaryMepsDocumentId'],0)),beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0)),commentaryType:Number(pick(row,['CommentaryType'],0))});
+      if(!html&&!(discardBodies&&skipLen>0))continue;
+      commentaries.push({id:Number(pick(row,[kind==='paragraph'?'ParagraphCommentaryId':'VerseCommentaryId','Id'],0)),kind,label:String(pick(row,['Label','Title'],kind==='paragraph'?'段落注释':'经文注释')||''),html:discardBodies?'':html,commentaryMepsDocumentId:Number(pick(row,['CommentaryMepsDocumentId'],0)),beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0)),commentaryType:Number(pick(row,['CommentaryType'],0))});
     }
   }
   if(bibleVerseRows.length||bibleChapterRows.length){
     const verseRows=[],verseIndex={},refs={},chapters={},chapterRows=[],chapterIndex={},bookNames={};
     for(const r of bibleVerseRows){
-      const id=Number(pick(r,['BibleVerseId'],NaN)),blob=bytes(pick(r,['Content'],null));
-      if(!Number.isFinite(id)||!blob)continue;
+      const id=Number(pick(r,['BibleVerseId'],NaN)),rawContent=pick(r,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
+      if(!Number.isFinite(id)||!(skipLen>0||(skipLen<0&&!!blob)))continue;
       verseIndex[id]=verseRows.length;
-      verseRows.push({id,label:String(pick(r,['Label'],'')),content:blob});
+      verseRows.push({id,label:String(pick(r,['Label'],'')),content:discardBodies?null:blob});
     }
     const hyperlinkById=new Map(hyperlinkRows.map(h=>[String(pick(h,['HyperlinkId'],'')),String(pick(h,['Link'],''))]));
     for(const c of citationRows){
@@ -330,10 +339,10 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       }
       // BibleChapter.Content is the full chapter HTML (encrypted). Keep it
       // encrypted and decrypt on demand, like BibleVerse.Content.
-      const blob=bytes(pick(c,['Content'],null));
-      if(Number.isFinite(book)&&Number.isFinite(chapter)&&blob){
+      const rawContent=pick(c,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
+      if(Number.isFinite(book)&&Number.isFinite(chapter)&&(skipLen>0||(skipLen<0&&!!blob))){
         const key=`${book}:${chapter}`;
-        if(chapterIndex[key]===undefined){chapterIndex[key]=chapterRows.length;chapterRows.push({book,chapter,content:blob,firstVerseId:first,lastVerseId:last});}
+        if(chapterIndex[key]===undefined){chapterIndex[key]=chapterRows.length;chapterRows.push({book,chapter,content:discardBodies?null:blob,firstVerseId:first,lastVerseId:last});}
       }
     }
     const verseLocation={};
@@ -388,15 +397,18 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const mr of documentMetadataRows){const did=normId(pick(mr,['DocumentId'],''));if(!metadataByDoc.has(did))metadataByDoc.set(did,[]);metadataByDoc.get(did).push({key:String(pick(mr,['MetadataKey'],'')),value:String(pick(mr,['ValueRich','Value'],''))});}
   const docs=[];
   for(let i=0;i<docRows.length;i++){
-    const r=docRows[i],blob=bytes(r.Content);
-    if(!blob){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
-    if(blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);continue}
+    const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
+    const hasBody=skipLen>0||(skipLen<0&&!!blob);
+    if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
+    if(blob&&blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);continue}
     try{
       const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
       if(isIndexPublication){docs.push({...meta,cipher:blob});}
-      else{
+      else if(blob){
         const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
-        docs.push({...meta,rawHtml:decoded.html});
+        docs.push({...meta,rawHtml:discardBodies?'':decoded.html});
+      }else{
+        docs.push({...meta,rawHtml:''});
       }
     }catch(e){importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)}
     if(i%5===0)onProgress(isIndexPublication?`正在整理文档… ${i+1}/${docRows.length}`:`正在解密正文… ${i+1}/${docRows.length}`);
@@ -406,6 +418,11 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   if(attemptedDocs>0&&importReport.failedDocs/attemptedDocs>JWPUB_MAX_FAIL_RATIO)throw new Error(`正文解码失败过多（${importReport.failedDocs}/${attemptedDocs}），已停止导入以免保存残缺出版物。\n${importReport.warnings.join('\n')}`);
   if(!docs.length&&bibleData)docs.push({id:-1,mepsId:0,title:'圣经经文',html:'<h1>圣经经文</h1><p>此文件包含圣经经文数据。请从其他出版物中的经文链接进入具体章节。</p>'});
   documentMetadataRows.length=0;
+  // Non-Bible books never look at the raw Document rows again; release their
+  // encrypted content before the TOC and asset passes allocate more. Bible
+  // books still need row metadata for navigation, so drop only Content.
+  if(!bibleData)docRows.length=0;
+  else for(const r of docRows){try{delete r.Content}catch(e){}}
   const datedByDoc=new Map(datedTexts.map(dt=>[String(dt.documentId),dt]));
   const articleDocs=docs.filter(d=>Number(d.documentClass)===40&&!d.datedText).sort((a,b)=>Number(a.id)-Number(b.id));
   const datedRows=datedTexts.filter(dt=>Number(dt.firstDateOffset)>0).sort((a,b)=>Number(a.firstDateOffset)-Number(b.firstDateOffset));
@@ -513,6 +530,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
     bibleStructure={books,intro:docsFromNode(introNode),search:docsFromNode(searchNode),appendixA:docsFromNode(appendixNode('A')),appendixB:docsFromNode(appendixNode('B')),appendixC:docsFromNode(appendixNode('C')),tabs:top.map(n=>({title:cleanT(n.title),docId:Number.isFinite(Number(n.docId))&&Number(n.docId)>=0?Number(n.docId):null})).filter(x=>x.title)};
   }
   pub.bibleStructure=bibleStructure;pub.bookChapters=bookChapters;
+  docRows.length=0;bibleVerseRows.length=0;bibleChapterRows.length=0;
 
   // Daily-text publications can store each date in DatedText rather than
   // Document.Content. Meeting workbooks and Watchtower issues also have
@@ -544,6 +562,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   }
   db.close();
   const assets=[];
+  if(!skipAssets||isIndexPublication)
   for(const entry of archive.innerEntries){
     if(entry.dir||entry===dbEntry)continue;
     const name=entry.name;
