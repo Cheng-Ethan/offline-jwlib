@@ -1,14 +1,23 @@
 // Resolve a publication/verse link to a document, extract or Bible chapter
 // before anything is opened.
 async function openBibleVersions(versions,range,anchorEl){
-  let html='',first=null,titleData=null;
+  let first=null,titleData=null;const blocks=[];
   for(const v of versions){
-    const r=await bibleRangeHtml(v,range);
-    if(!r.html){if(!titleData&&r.data)titleData=r.data;continue}
+    let r=null;
+    try{r=await bibleRangeHtml(v,range)}
+    catch(e){logDiag('warn','读取译本经文范围失败',{bookId:v&&v.id,book:range&&range.book,chapter:range&&range.chapter,message:e&&e.message||String(e)});blocks.push({v,html:''});continue}
+    if(!r.html){if(!titleData&&r.data)titleData=r.data;blocks.push({v,html:''});continue}
     if(!first){first=v;titleData=r.data}
-    html+=`<div class="bible-version-block"><h3>${safeText(v.displayTitle||v.title)}</h3>${r.html}</div>`;
+    blocks.push({v,html:r.html});
   }
-  if(!html){say('没有经文正文','已检查本机导入的圣经译本，但没有找到这段经文的可显示正文。');return}
+  if(!blocks.some(b=>b.html)){say('没有经文正文','已检查本机导入的圣经译本，但没有找到这段经文的可显示正文。');return}
+  // Keep each version in order. A version whose text cannot be read stays
+  // visible with a short note instead of silently disappearing, so a data
+  // problem is not mistaken for the version being missing from the app.
+  const html=blocks.map(({v,html})=>html
+    ?`<div class="bible-version-block"><h3>${safeText(v.displayTitle||v.title)}</h3>${html}</div>`
+    :`<div class="bible-version-block bible-version-empty"><h3>${safeText(v.displayTitle||v.title)}</h3><p>${t('这个译本没有可显示的经文正文。')}</p></div>`
+  ).join('');
   const tab=readerSessionTab||readerOriginSection||primarySection||'bible';
   const titleAction=async()=>{closeLinkPopover();await openBibleChapterReader(first.id,range.book,range.chapter,range.verse,tab)};
   await showLinkPopover(bibleRangeTitle(titleData,range),html,first,anchorEl,'',{onTitleClick:titleAction});

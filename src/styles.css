@@ -249,6 +249,7 @@ ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{
 .bible-version-block{padding:0 0 12px;margin:0 0 12px;border-bottom:1px solid var(--line)}
 .bible-version-block:last-child{border-bottom:0;margin-bottom:0}
 .bible-version-block h3{font-size:var(--text-sm);color:var(--accent-text);margin:0 0 6px}
+.bible-version-empty p{margin:0;color:var(--muted);font-size:var(--text-sm)}
 
 .meeting-week-nav{display:flex;align-items:center;gap:8px;margin:4px 0 12px}
 .meeting-week-nav button{flex:none;background:#eef3f5;color:var(--muted);border-radius:var(--radius-sm);padding:8px 10px;font-size:var(--text-xs)}
