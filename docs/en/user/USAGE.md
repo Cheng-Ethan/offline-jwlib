@@ -101,12 +101,16 @@ In **More → Backup & restore**, everything is in one screen. Use the **Backup 
 - Books with an original package store the original JWPUB and navigation metadata; restore no longer re-parses them, and their bodies are read from the package when opened. Books without one store the parsed text and images.
 - Set a **backup password** separately from the app-lock password. When sharing a backup, give only the backup password, never the app-lock password.
 - The backup is compressed with gzip as it is written, then encrypted in chunks of about 1 MB. The result is one file, usually `.olvault` (encrypted) or `.olbak` (unencrypted).
-- The backup runs in the background; you can close the backup panel and keep reading. The home-header exclamation mark shows progress. When it finishes, a **Share / Save** panel opens. On Android you can save to Files or share it; on desktop you can choose a location.
+- The backup runs in the background; you can close the backup panel and keep reading. The home-header exclamation mark shows progress. Data is written in chunks to a temporary device file as it runs, not collected in memory first, so a very large library does not crash the phone.
+- The progress card shows the current book, stage and bytes written. The **×** hides the card without stopping the backup; tap the home-header exclamation mark to bring it back. **Stop and discard** cancels the job and deletes the temporary file.
+- Backups checkpoint after each book. If the app is closed or the system interrupts it, the next launch offers **Continue** or **Discard**. Continuing resumes at the next unfinished book; discarding deletes the unfinished file.
+- When it finishes, a **Share / Save** panel opens. On Android you can save to Files or share it; on desktop you can choose a location. Backups over 200 MB only offer **Save to Files**: save first, then share manually from the Files app, so the share sheet does not run out of memory.
 - **Export as official format** stays in the **Exchange with the official app** section on the same screen.
 
 **Restore**:
 
-- After choosing a backup, the app reads its index and shows what the file actually contains before you select personal data and/or publications. Restore runs in the background book by book; the home-header exclamation mark shows progress. If interrupted, choose the same backup and password again; completed books are skipped.
+- After choosing a backup, the app reads its index and shows what the file actually contains before you select personal data and/or publications. Restore runs in the background book by book; the home-header exclamation mark shows progress, and the progress card can also be hidden or stopped and discarded.
+- Original packages are streamed in chunks to a temporary device file before import, instead of being read into memory whole. If interrupted, choose the same backup and password again; completed books are skipped. The next launch also offers to resume an unfinished restore.
 - Encrypted backups ask for the backup password. A wrong password changes nothing on this device.
 - Books with an original package store the package and navigation metadata; their bodies are read from the package when opened. Books without one are written back from parsed content.
 - Restore merges or overwrites records by ID and does not clear other books. Failed books are listed in the result while the rest continue.

@@ -21,6 +21,7 @@ async function bootApp(){
     let step=perfStart('启动：数据库与迁移');
     await openDB();await ensureMigrated();await ensureCategoryIds();
     try{await markInterruptedBackgroundJob()}catch(e){}
+    try{await cleanupRestoreTemps()}catch(e){}
     try{await ensureBibleHtmlCacheVersion()}catch(e){}
     // One-time, non-blocking: split existing Bibles into per-chapter assets so
     // scripture popups stop reading the whole Bible every time.
@@ -45,6 +46,7 @@ async function bootApp(){
     try{scheduleImportQueue(800)}catch(e){}
     try{sessionStorage.removeItem('offlineLibraryDbRecoveryAt');sessionStorage.removeItem('offlineLibraryDbRecoveryCount')}catch(e){}
     updateLockIndicators(true);
+    try{offerUnfinishedJobs()}catch(e){}
     // Never block the first screen with the app-lock setup. A new project or a
     // cleared store starts with no lock; an auto-opened modal made the whole
     // library look frozen. Use the non-blocking banner instead; the modal opens

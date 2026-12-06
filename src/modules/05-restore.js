@@ -194,6 +194,42 @@ async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
   try{await purgeOldGenerations(newId,gen)}catch(err){}
   return newId;
 }
+const RESTORE_SOURCE_STREAM_MIN=48*1024*1024;
+let restoreTempSeq=0;
+// A restored original package can be 300 MB. Stream it into a temporary device
+// file; parse/encrypt then reads that File in slices instead of building one
+// giant Blob in JS memory.
+async function readBackupEntryFile(file,pkg,entry,paint){
+  if(Number(entry.rawBytes||0)<RESTORE_SOURCE_STREAM_MIN){
+    const fileObj=await readBackupEntryBlob(file,pkg,entry);
+    return {file:fileObj,name:null,cleanup:async()=>{}};
+  }
+  const name=`restore-source-${Date.now()}-${++restoreTempSeq}.jwpub`;
+  const target=await createStreamTarget(name,{allowMemory:true});
+  try{
+    let i=0;
+    for await(const chunk of backupPackageEntryChunks(file,pkg,entry)){
+      await target.write(chunk instanceof Uint8Array?chunk:new Uint8Array(chunk));
+      if(paint&&(++i%8===0))paint('正在写入原始包…',true);
+    }
+    return {file:await target.finish(),name,cleanup:async()=>{try{await target.discard()}catch(e){}}};
+  }catch(e){
+    try{await target.discard()}catch(e2){}
+    throw e;
+  }
+}
+async function cleanupRestoreTemps(){
+  try{await streamTargetCleanupPrefix('restore-source-')}catch(e){}
+  if(!streamTargetOpfsAvailable())return;
+  try{
+    const dir=await streamTargetRoot();
+    const names=[];
+    for await(const [name,handle] of dir.entries()){
+      if(handle.kind==='file'&&name.startsWith('restore-source-'))names.push(name);
+    }
+    for(const name of names)await streamTargetRemove(name);
+  }catch(e){}
+}
 const RESTORE_CKPT_ID='restoreCheckpointV1';
 async function readRestoreCheckpoint(){
   try{return await reqP(tx('system').get(RESTORE_CKPT_ID))}catch(e){return null}
@@ -234,6 +270,7 @@ async function restoreBackupPackage(file,password,selection,onProgress,opts){
   const persistCheckpoint=()=>checkpointEnabled?writeRestoreCheckpoint({fileId,selection:selectionKey,books:[...restoredSet]}):Promise.resolve();
   if(sel.books){
     for(let i=0;i<bookEntries.length;i++){
+      if(backgroundJobCancelled()){const err=new Error('已取消');err.cancelled=true;throw err}
       const e=bookEntries[i];
       const title=e.title||e.bookId||`${i+1}`;
       if(restoredSet.has(String(e.bookId))){bookCount++;resumedCount++;continue}
@@ -263,17 +300,19 @@ async function restoreBackupPackage(file,password,selection,onProgress,opts){
               const newId=String(meta.id);
               meta.gen=meta.gen||Date.now();
               paint('正在读取原始包…',true);
-              const blob=await readBackupEntryBlob(file,pkg,e);
+              const blob=await readBackupEntryFile(file,pkg,e,paint);
               const fileName=e.sourceName||meta.sourceName||meta.originalFilename||`${newId}.jwpub`;
               try{
                 paint('正在保存书目和原始包…',true);
                 await saveBookMeta(meta);
                 await saveBookDocsMetadata(newId,meta.gen,docs);
                 if(payload.aux)await reqP(tx('bookAux','readwrite').put({id:newId,gen:meta.gen,...payload.aux}));
-                await saveBookSource(newId,{jwpub:blob,name:fileName,size:Number(blob.size||0)});
+                await saveBookSource(newId,{jwpub:blob.file,name:fileName,size:Number(blob.file.size||0)});
               }catch(err){
                 try{await deleteBookRecord(newId)}catch(e){}
                 throw err;
+              }finally{
+                try{await blob.cleanup()}catch(e){}
               }
               if(oldId!==newId){idMap.set(oldId,newId);try{await deleteBookRecord(oldId);await deleteBookSource(oldId)}catch(err2){}}
               restoredLazy=true;
@@ -284,9 +323,9 @@ async function restoreBackupPackage(file,password,selection,onProgress,opts){
           }
           if(!restoredLazy){
             paint('正在读取原始包…',true);
-            const blob=await readBackupEntryBlob(file,pkg,e);
+            const blob=await readBackupEntryFile(file,pkg,e,paint);
             const fileName=e.sourceName||`${e.bookId}.jwpub`;
-            const f=typeof File==='function'?new File([blob],fileName,{type:'application/octet-stream'}):blob;
+            const f=blob.file instanceof File?blob.file:(typeof File==='function'?new File([blob.file],fileName,{type:'application/octet-stream'}):blob.file);
             const b=await parseJwpub(f,msg=>paint(msg),{captureSource:true});
             b.originalFilename=fileName;
             const oldId=String(e.bookId||'');
@@ -294,10 +333,12 @@ async function restoreBackupPackage(file,password,selection,onProgress,opts){
             await saveBook(b);
             try{
               if(b.source)await saveBookSource(b.id,b.source);
-              else await saveBookSource(b.id,{jwpub:blob,name:fileName,size:Number(blob.size||0)});
+              else await saveBookSource(b.id,{jwpub:blob.file,name:fileName,size:Number(blob.file.size||0)});
             }catch(err){
               try{await deleteBookRecord(b.id)}catch(e){}
               throw err;
+            }finally{
+              try{await blob.cleanup()}catch(e){}
             }
             const meta=await getBookMeta(b.id);
             if(meta&&e.meta){
@@ -336,6 +377,7 @@ async function restoreBackupPackage(file,password,selection,onProgress,opts){
     }
   }
   if(sel.personal&&personalEntry){
+    if(backgroundJobCancelled()){const err=new Error('已取消');err.cancelled=true;throw err}
     if(jobOpts.background)report({stage:'正在写入笔记、标签和划线…',title:'个人数据'});else say(t('正在恢复'),`${t('个人数据')}\n\n${t('正在写入笔记、标签和划线…')}`,true);
     const text=await readBackupEntryText(file,pkg,personalEntry);
     const data=await unpackValue(JSON.parse(text));

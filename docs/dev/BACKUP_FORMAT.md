@@ -113,6 +113,14 @@ v2 在每本 `book` 上增加可选字段 `__source`，内容为 `OfflineJwLibra
 - 写入和恢复都只保留当前条目的一块，内存峰值与整馆大小无关。
 - 加密包扩展名 `.olvault`；不加密包 `.olbak`。
 
+### 3.4 断点、临时输出与恢复临时文件
+
+- 导出不再把整包拼成一个内存 Blob，而是写入“流目标”：优先 OPFS `createWritable()`；iOS 旧版 Safari 用 Worker 内的 `createSyncAccessHandle()`；`file://` 下 OPFS 不可用时退回 IndexedDB 分块存储 `OfflineJwLibraryJobChunks`（每块约 1 MB，最终由这些 Blob 组合成 File）。内存目标只用于小任务。
+- 每完成一本书写一次 `backupCheckpointV1`：`books`（已完成书 ID）、`bytes`（已提交字节，即断点偏移）、`total`、`options`、输出文件名和 `partialName`。续传时把目标截断到 `bytes` 再继续。
+- 加密包头部新增 `keyCheck`：用派生密钥对固定标签做 AES-GCM，续传时先校验用户重新输入的密码，错密码不会写坏断点。
+- 「停止并放弃」会丢弃流目标（删除 OPFS 文件或 IndexedDB 分块）并删除断点；启动时发现 `running` 任务会标记为 `interrupted`。
+- 恢复断点 `restoreCheckpointV1` 记录 `fileId`、勾选范围和已完成书；恢复原始包超过 48 MB 时先流式写入临时文件（前缀 `restore-source-`），解析或保存后立即删除；启动时清理遗留临时文件。
+
 ## 4. 恢复流程
 
 v3 包：读取头部和末尾索引 → 逐条目解密/解压 → 有原始包的书恢复原始包、书目/文档元数据，正文打开时按需从原始包读取（元数据缺失时才回退到重新解析）；没有原始包的书按 `parsed-v2` 逐条写回书目、正文块、图片/摘录包和索引；个人数据恢复后重映射 ID → 刷新规范锚点。旧版 JSON 和旧 `parsed` 条目仍走整书读取流程。

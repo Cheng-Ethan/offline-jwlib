@@ -50,43 +50,63 @@ function backupPkgPickMeta(meta,extra){
 }
 async function createBackupPackageWriter(opts={}){
   const password=String(opts.password||'');
-  const fileId=toB64(randomBytes(18));
-  let key=null,salt=null;
-  if(password){
-    salt=randomBytes(16);
-    key=await deriveKek(password,salt,BACKUP_KDF_ITERATIONS);
+  const output=opts.output;
+  if(!output)throw new Error('备份输出未准备');
+  const resume=opts.resume||null;
+  let fileId=null,key=null,salt=null,header=null,entries=[],written=0;
+  if(resume){
+    header=Object.assign({},resume.header||{});
+    fileId=String(header.fileId||'');
+    entries=(resume.entries||[]).map(e=>Object.assign({},e));
+    written=Number(resume.bytes||0);
+    if(header.encrypted){
+      if(!password)throw new Error('这个备份已加密，需要输入备份密码。');
+      const kdf=header.kdf||{};
+      salt=fromB64(kdf.salt||'');
+      key=await deriveKek(password,salt,Number(kdf.iterations)||BACKUP_KDF_ITERATIONS);
+      if(header.keyCheck){
+        try{await backupPkgDecrypt(key,fromB64(header.keyCheck),fileId,'check',0,0)}
+        catch(e){throw new Error('备份密码不正确。')}
+      }
+    }
+  }else{
+    fileId=toB64(randomBytes(18));
+    if(password){salt=randomBytes(16);key=await deriveKek(password,salt,BACKUP_KDF_ITERATIONS)}
+    header={
+      format:BACKUP_PKG_FORMAT,
+      appVersion:APP_VERSION,
+      createdAt:new Date().toISOString(),
+      encrypted:!!key,
+      compression:'gzip',
+      chunkSize:BACKUP_PKG_CHUNK,
+      fileId,
+      kdf:key?{salt:toB64(salt),iterations:BACKUP_KDF_ITERATIONS}:null
+    };
+    if(key)header.keyCheck=toB64(await backupPkgEncrypt(key,backupPkgText('olbak3-keycheck'),fileId,'check',0,0));
   }
-  const parts=[];let raw=[];let rawBytes=0,written=0;
-  let current=null;let finished=false;
-  const entries=[];
-  const header={
-    format:BACKUP_PKG_FORMAT,
-    appVersion:APP_VERSION,
-    createdAt:new Date().toISOString(),
-    encrypted:!!key,
-    compression:'gzip',
-    chunkSize:BACKUP_PKG_CHUNK,
-    fileId,
-    kdf:key?{salt:toB64(salt),iterations:BACKUP_KDF_ITERATIONS}:null
-  };
-  function flushRaw(){
-    if(!raw.length)return;
-    parts.push(new Blob(raw));
-    raw=[];rawBytes=0;
+  const counts=Object.assign({},resume?resume.counts:{},opts.counts||{});
+  let pending=[],pendingBytes=0,current=null,finished=false;
+  const progress=()=>{if(typeof opts.onProgress==='function')opts.onProgress(written)};
+  async function flushRaw(force){
+    if(!pendingBytes)return;
+    if(!force&&pendingBytes<BACKUP_PKG_CHUNK)return;
+    const buf=backupPkgJoin(pending);pending=[];pendingBytes=0;
+    await output.write(buf);
+    progress();
   }
-  function writeRaw(u8){
+  async function writeRaw(u8){
     if(!u8||!u8.length)return;
-    raw.push(u8);rawBytes+=u8.length;written+=u8.length;
-    if(rawBytes>=BACKUP_PKG_CHUNK)flushRaw();
-  }
-  function progress(){
-    if(typeof opts.onProgress==='function')opts.onProgress(written);
+    // `written` is the logical package offset. It must grow with every byte,
+    // including bytes still waiting in the 1 MB buffer, or the index records
+    // entry.end before the entry's compressed data and restore reads nothing.
+    pending.push(u8);pendingBytes+=u8.length;written+=u8.length;
+    await flushRaw(false);
   }
   async function writeChunk(bytes){
     if(!current)throw new Error('备份条目未开始');
     const payload=await backupPkgEncrypt(key,bytes,fileId,'entry',current.id,current.chunkIndex);
-    writeRaw(backupPkgU32(payload.length));
-    writeRaw(payload);
+    await writeRaw(backupPkgU32(payload.length));
+    await writeRaw(payload);
     current.chunkIndex++;
     current.compressedBytes+=bytes.length;
     progress();
@@ -105,7 +125,7 @@ async function createBackupPackageWriter(opts={}){
     const h=new Uint8Array(BACKUP_ENTRY_HEADER);
     h[0]=Number(type)||0;h[1]=compression==='store'?2:1;
     new DataView(h.buffer).setUint32(2,id);
-    writeRaw(h);
+    await writeRaw(h);
     if(current.compression==='gzip'){
       const p=window.pako;
       if(!p||typeof p.Deflate!=='function')throw new Error('压缩组件未能加载，请重新打开完整的单文件 HTML。');
@@ -126,15 +146,25 @@ async function createBackupPackageWriter(opts={}){
     if(current.deflate.err)throw new Error(current.deflate.msg||'压缩失败');
     await drain();
   }
+  async function writeStoredChunks(chunks){
+    if(!current)throw new Error('备份条目未开始');
+    if(current.compression!=='store')throw new Error('当前条目不是原始包模式');
+    for await(const chunk of chunks){
+      if(!chunk||!chunk.length)continue;
+      const u8=chunk instanceof Uint8Array?chunk:new Uint8Array(chunk);
+      current.rawBytes+=u8.length;
+      await writeChunk(u8);
+    }
+  }
   async function writeStoredBlob(blob){
     if(!current)throw new Error('备份条目未开始');
     if(current.compression!=='store')throw new Error('当前条目不是原始包模式');
     const size=Number(blob&&blob.size||0);
-    for(let off=0;off<size;off+=BACKUP_PKG_CHUNK){
-      const u8=new Uint8Array(await blob.slice(off,Math.min(off+BACKUP_PKG_CHUNK,size)).arrayBuffer());
-      current.rawBytes+=u8.length;
-      await writeChunk(u8);
-    }
+    await writeStoredChunks((async function*(){
+      for(let off=0;off<size;off+=BACKUP_PKG_CHUNK){
+        yield new Uint8Array(await blob.slice(off,Math.min(off+BACKUP_PKG_CHUNK,size)).arrayBuffer());
+      }
+    })());
   }
   async function endEntry(){
     if(!current)throw new Error('没有正在写入的备份条目');
@@ -143,7 +173,7 @@ async function createBackupPackageWriter(opts={}){
       if(current.deflate.err)throw new Error(current.deflate.msg||'压缩失败');
       await drain();
     }
-    writeRaw(backupPkgU32(0));
+    await writeRaw(backupPkgU32(0));
     const meta=Object.assign({},current.meta,{
       id:current.id,
       kind:current.meta.kind||'unknown',
@@ -159,6 +189,14 @@ async function createBackupPackageWriter(opts={}){
     current=null;
     progress();
   }
+  // A checkpoint is a committed entry boundary: flush the target, then remember
+  // the exact byte offset. Resume truncates anything written after it.
+  async function checkpoint(){
+    if(current)throw new Error('还有备份条目没有结束');
+    await flushRaw(true);
+    await output.flush();
+    return {header:Object.assign({},header),entries:entries.map(e=>Object.assign({},e)),bytes:written,fileId,counts:Object.assign({},counts)};
+  }
   async function finish(){
     if(finished)throw new Error('备份已经结束');
     if(current)throw new Error('还有备份条目没有结束');
@@ -169,22 +207,33 @@ async function createBackupPackageWriter(opts={}){
       createdAt:header.createdAt,
       encrypted:!!key,
       compression:'gzip',
-      counts:Object.assign({},opts.counts||{}),
+      counts:Object.assign({},counts),
       entries
     };
     const indexGzip=backupPkgGzip(backupPkgText(JSON.stringify(index)));
     const indexPayload=await backupPkgEncrypt(key,indexGzip,fileId,'index',0,0);
-    writeRaw(indexPayload);
-    writeRaw(backupPkgU32(indexPayload.length));
-    flushRaw();
-    return {blob:new Blob(parts,{type:'application/octet-stream'}),size:written,encrypted:!!key,entries,header};
+    await writeRaw(indexPayload);
+    await writeRaw(backupPkgU32(indexPayload.length));
+    await flushRaw(true);
+    const file=await output.finish();
+    return {file,blob:file,size:written,encrypted:!!key,entries,header};
   }
-  // Package header first, then entries.
-  writeRaw(backupPkgText(BACKUP_PKG_MAGIC));
-  const hb=backupPkgText(JSON.stringify(header));
-  writeRaw(backupPkgU32(hb.length));
-  writeRaw(hb);
-  return {beginEntry,write,writeStoredBlob,endEntry,finish,get encrypted(){return !!key},get size(){return written}};
+  async function abort(discard,keepBytes){
+    try{
+      if(!discard&&keepBytes!=null)await output.truncate(keepBytes);
+      if(discard)await output.discard();
+      else await output.close();
+    }catch(e){}
+  }
+  if(!resume){
+    // Package header first, then entries.
+    await writeRaw(backupPkgText(BACKUP_PKG_MAGIC));
+    const hb=backupPkgText(JSON.stringify(header));
+    await writeRaw(backupPkgU32(hb.length));
+    await writeRaw(hb);
+    await flushRaw(true);
+  }
+  return {beginEntry,write,writeStoredBlob,writeStoredChunks,endEntry,checkpoint,finish,abort,get encrypted(){return !!key},get size(){return written},get fileId(){return fileId},get header(){return header},get entries(){return entries},get counts(){return counts}};
 }
 async function isBackupPackage(file){
   try{

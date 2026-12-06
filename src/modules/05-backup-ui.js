@@ -16,10 +16,10 @@ function closeBackupPanel(restoreMenu){
   backupUiFile=null;backupUiInfo=null;backupUiPassword='';backupUiNeedsPassword=false;backupUiInspecting=false;backupUiHeader=null;backupUiHead=null;
   if(restoreMenu!==false)reopenMenuAfterDialog();
 }
-function openBackupPanel(){
+function openBackupPanel(tab){
   const m=$('backupModal');if(!m)return;
   if(m.style.display!=='flex')backupUiReturnFocus=document.activeElement;
-  backupUiTab='export';backupUiFile=null;backupUiInfo=null;backupUiPassword='';backupUiNeedsPassword=false;backupUiInspecting=false;backupUiHeader=null;backupUiHead=null;
+  backupUiTab=tab==='restore'?'restore':'export';backupUiFile=null;backupUiInfo=null;backupUiPassword='';backupUiNeedsPassword=false;backupUiInspecting=false;backupUiHeader=null;backupUiHead=null;
   m.style.display='flex';
   renderBackupPanel();
 }
@@ -103,10 +103,21 @@ function renderBackupExport(body){
     if(wantsEncrypt&&password!==String(pw2.value||'')){say(t('两次密码不一致'),t('请重新输入相同的备份密码。'));return}
     if(!wantsEncrypt&&!(await askConfirm(t('不加密备份'),t('不加密时，任何拿到文件的人都能看到笔记和资料。确定继续？'),t('继续'))))return;
     if(!personal.cb.checked&&!books.cb.checked){say(t('没有可备份的内容'),t('请至少勾选个人数据或出版物。'));return}
+    let ck=null;try{ck=await readBackupCheckpoint()}catch(e){}
+    if(ck){
+      const choice=await askChoice(t('上次备份未完成'),t('可以继续上次备份，也可以放弃它并开始新的备份。放弃会删除未完成的临时文件。'),[
+        {label:'继续上次备份',value:'resume'},
+        {label:'放弃并重新开始',value:'new',ghost:true},
+        {label:'取消',value:null,ghost:true}
+      ]);
+      if(choice==='resume'){closeBackupPanel(false);resumeInterruptedBackup();return}
+      if(choice!=='new')return;
+      await discardBackupCheckpoint();
+    }
     const opts={personal:personal.cb.checked,books:books.cb.checked,sources:books.cb.checked&&source.cb.checked,password};
     closeBackupPanel(false);
     runBackgroundJob({type:'backup',label:'备份'},progress=>exportBackup({...opts,background:true,onProgress:progress}))
-      .catch(err=>say(t('备份失败'),err&&err.message||String(err)));
+      .catch(err=>{if(!(err&&err.cancelled))say(t('备份失败'),err&&err.message||String(err))});
   });
   pwWrap.hidden=!encrypt.cb.checked;confirmWrap.hidden=!encrypt.cb.checked;
   let estimateToken=0;
@@ -129,6 +140,12 @@ function renderBackupRestore(body){
   const intro=document.createElement('p');intro.className='sub backup-intro';
   intro.textContent=t('选择本应用的备份包，或导入官方应用的 .jwlibrary 笔记。选择后可以先看清内容，再决定恢复哪些部分。');
   body.appendChild(intro);
+  readRestoreCheckpoint().then(ck=>{
+    if(!ck||!Array.isArray(ck.books)||!ck.books.length)return;
+    const note=document.createElement('div');note.className='backup-resume-note';
+    note.textContent=t('上次恢复还没有完成。重新选择同一个备份文件后，已完成的书会自动跳过。');
+    body.insertBefore(note,intro.nextSibling);
+  }).catch(()=>{});
   const fileBox=document.createElement('div');fileBox.className='backup-file-box';
   const fileText=document.createElement('div');fileText.className='backup-file-text';
   fileText.textContent=backupUiFile?backupUiFile.name:t('还没有选择文件');
@@ -226,6 +243,7 @@ function renderBackupRestore(body){
           logDiag('info','恢复新版备份',{books:r.bookCount,sources:r.sourceCount,parsed:r.parsedCount,resumed:r.resumedCount,failed:r.failed.length});
         })
         .catch(err=>{
+          if(err&&err.cancelled)return;
           modalReturnToMenu=true;
           say(t('恢复失败'),err&&err.message||String(err));
           logDiag('error','恢复新版备份失败',{message:err&&err.message||String(err)});

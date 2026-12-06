@@ -61,6 +61,50 @@ async function getBookSource(id){
   return name===rec.name?rec:{...rec,name};
 }
 
+// Metadata for backup: does this book still have the original package bytes,
+// and what name/size should the restored file use? No decryption happens here.
+async function getBookSourceInfo(id){
+  const db=await openSourceDB();
+  const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(id));
+  if(!rec)return null;
+  const name=typeof rec.name==='string'?await openVaultString(rec.name,'source:'+id):rec.name;
+  return {
+    name:name||`${id}.jwpub`,
+    size:Number(rec.size||0),
+    raw:!!(rec.jwpub||rec.jwpubEnc||rec.jwpubEncChunks),
+    state:sourceStateOfRecord(rec)
+  };
+}
+// Stream the plaintext package in 1 MB chunks. The backup writer consumes this
+// directly, so a locked 300 MB book never becomes one decrypted Blob.
+async function* bookSourceChunks(id){
+  const db=await openSourceDB();
+  const rec=await reqP(db.transaction('sources','readonly').objectStore('sources').get(id));
+  if(!rec)throw new Error('没有保存原始包');
+  if(rec.jwpubEncChunks){
+    if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
+    for(let i=0;i<rec.jwpubEncChunks.length;i++){
+      const c=rec.jwpubEncChunks[i];
+      const data=c instanceof Blob?new Uint8Array(await c.arrayBuffer()):new Uint8Array(c);
+      yield await decryptBytesWithKey(data,vaultKey,'source:'+id+':'+i);
+    }
+    return;
+  }
+  if(rec.jwpubEnc){
+    if(!vaultKey)throw new Error('应用锁未解锁，无法读取原始包。');
+    yield await decryptVaultBytes(rec.jwpubEnc,'source:'+id);
+    return;
+  }
+  if(rec.jwpub instanceof Blob){
+    const size=Number(rec.jwpub.size||0);
+    for(let off=0;off<size;off+=1024*1024){
+      yield new Uint8Array(await rec.jwpub.slice(off,Math.min(off+1024*1024,size)).arrayBuffer());
+    }
+    return;
+  }
+  throw new Error('原始包是旧格式，无法直接备份。');
+}
+
 async function saveBookSource(id,source){
   if(!id||!source)return null;
   // Store the exact file the user imported. Exporting these bytes unchanged is

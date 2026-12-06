@@ -1,5 +1,5 @@
 {
-  "appVersion": "3.6.0",
+  "appVersion": "3.6.1",
   "moduleApiVersion": 1,
   "backupFormat": "offline-library-stream-v3",
   "notesBackupFormat": "offline-library-notes-v1",
@@ -352,48 +352,53 @@
       "requiresApi": 1
     },
     {
-      "file": "05-backup-package.js",
+      "file": "05-stream-target.js",
       "order": 69,
       "requiresApi": 1
     },
     {
-      "file": "05-backup.js",
+      "file": "05-backup-package.js",
       "order": 70,
       "requiresApi": 1
     },
     {
-      "file": "05-restore.js",
+      "file": "05-backup.js",
       "order": 71,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-ui.js",
+      "file": "05-restore.js",
       "order": 72,
       "requiresApi": 1
     },
     {
-      "file": "05-jobs.js",
+      "file": "05-backup-ui.js",
       "order": 73,
       "requiresApi": 1
     },
     {
-      "file": "05-export.js",
+      "file": "05-jobs.js",
       "order": 74,
       "requiresApi": 1
     },
     {
-      "file": "05-about.js",
+      "file": "05-export.js",
       "order": 75,
       "requiresApi": 1
     },
     {
-      "file": "05-lock-ui.js",
+      "file": "05-about.js",
       "order": 76,
       "requiresApi": 1
     },
     {
-      "file": "05-backup-startup.js",
+      "file": "05-lock-ui.js",
       "order": 77,
+      "requiresApi": 1
+    },
+    {
+      "file": "05-backup-startup.js",
+      "order": 78,
       "requiresApi": 1
     }
   ],

@@ -79,6 +79,8 @@ Some Android browsers restrict local data for `file://` or treat each file as a 
 ## 3. Mobile usage tips
 
 - Prefer smaller JWPUB files; for very large ones, import in desktop Chrome first, then back up and restore to the phone.
+- A full-library backup is written to a device file as it runs, and the progress card can be hidden. Above 200 MB, use **Save to Files** first and share manually from the Files app instead of sending it from the share sheet.
+- If a backup or restore is interrupted by the system, the next launch offers to continue or discard. Check free space before continuing.
 - Export a full backup before every upgrade and keep the old app project.
 - Images and complex layouts depend most on real-device verification; record device, app version and publication sample when reporting issues.
 - Tap an image to open it full screen, pinch to zoom, drag with one finger and double-tap to zoom or reset; a portrait/landscape change re-fits the picture automatically.

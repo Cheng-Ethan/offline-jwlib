@@ -113,6 +113,14 @@ Current backups use a custom package beginning with `OLBAK3\n`, deliberately not
 - Writing and restoring keep only one chunk of the current entry in memory, so peak memory is independent of library size.
 - Encrypted packages use `.olvault`; unencrypted packages use `.olbak`.
 
+### 3.4 Checkpoints, partial output and restore temp files
+
+- Export no longer assembles the whole package into an in-memory Blob. It writes to a stream target: OPFS `createWritable()` first; older iOS Safari uses `createSyncAccessHandle()` inside a worker; when OPFS is blocked on `file://`, it falls back to the IndexedDB chunk store `OfflineJwLibraryJobChunks` (about 1 MB per chunk, later combined into a File). An in-memory target is used only for small jobs.
+- After each completed book the export writes `backupCheckpointV1`: `books` (completed IDs), `bytes` (committed bytes, i.e. the resume offset), `total`, `options`, output name and `partialName`. Resuming truncates the target to `bytes` before continuing.
+- Encrypted headers now include `keyCheck`: an AES-GCM tag over a fixed label using the derived key. Resume verifies the re-entered password before writing, so a wrong password cannot corrupt the checkpoint.
+- **Stop and discard** discards the stream target (deletes the OPFS file or IndexedDB chunks) and the checkpoint. On startup a `running` job is marked `interrupted`.
+- The restore checkpoint `restoreCheckpointV1` records `fileId`, the chosen scope and completed books. Original packages over 48 MB are streamed to a temporary file (prefix `restore-source-`) and deleted right after parsing or saving; leftovers are cleaned on startup.
+
 ## 4. Restore flow
 
 v3 package: read the header and the index at the end → decrypt/decompress entry by entry → for source-backed books restore the package plus book/document metadata and read bodies on demand (fall back to re-parsing only when metadata is missing); for parsed-v2 books write the metadata, document blocks, image/extract packs and aux entry one at a time; restore personal data and remap IDs → refresh canonical anchors. Legacy JSON and old `parsed` entries still use the whole-book flow.

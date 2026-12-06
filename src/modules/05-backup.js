@@ -160,14 +160,52 @@ async function writeParsedBookV2(writer,m,state,paint){
     await writer.endEntry();
   }
 }
+const BACKUP_CKPT_ID='backupCheckpointV1';
+const BACKUP_PARTIAL_NAME='backup-partial.olbak';
+const BACKUP_DIRECT_SHARE_MAX=200*1024*1024;
+async function readBackupCheckpoint(){
+  try{return await reqP(tx('system').get(BACKUP_CKPT_ID))}catch(e){return null}
+}
+async function saveBackupCheckpoint(rec){
+  try{await reqP(tx('system','readwrite').put(Object.assign({id:BACKUP_CKPT_ID},rec,{updatedAt:Date.now()})))}catch(e){logDiag('warn','保存备份断点失败',{message:e&&e.message||String(e)})}
+}
+async function clearBackupCheckpoint(){
+  try{await reqP(tx('system','readwrite').delete(BACKUP_CKPT_ID))}catch(e){}
+}
+async function discardBackupCheckpoint(){
+  let ck=null;try{ck=await readBackupCheckpoint()}catch(e){}
+  if(ck&&ck.partialName)await streamTargetRemove(ck.partialName);
+  await clearBackupCheckpoint();
+}
+function backupCancelledError(){const e=new Error('已取消');e.cancelled=true;return e}
 async function exportBackup(opts={}){
-  const options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||''),background:!!opts.background,onProgress:typeof opts.onProgress==='function'?opts.onProgress:null};
+  const resume=!!opts.resume;
+  let checkpoint=null;
+  let options;
+  if(resume){
+    checkpoint=await readBackupCheckpoint();
+    if(!checkpoint)throw new Error('没有找到未完成的备份。');
+    options=Object.assign({personal:true,books:true,sources:true,password:String(opts.password||'')},checkpoint.options||{});
+    options.background=!!opts.background;
+    options.onProgress=typeof opts.onProgress==='function'?opts.onProgress:null;
+  }else{
+    options={personal:opts.personal!==false,books:opts.books!==false,sources:opts.sources!==false,password:String(opts.password||''),background:!!opts.background,onProgress:typeof opts.onProgress==='function'?opts.onProgress:null};
+    await discardBackupCheckpoint();
+  }
   const endPerf=perfStart('导出备份',{personal:options.personal?1:0,books:options.books?1:0,sources:options.sources?1:0});
+  let writer=null,lastCommitted=checkpoint?Number(checkpoint.bytes||0):0;
   try{
     if(lockEnabled()&&!vaultKey)throw new Error(t('应用锁已锁定，请先解锁再备份。'));
     const {metas,sourceBytes,est,count}=await backupEstimate(options);
-    let done=0,lastPaint=0,bookCount=0,sourceCount=0,parsedCount=0;
-    let currentIndex=0,currentTitle='',currentStep='正在准备备份…';
+    const total=checkpoint?Number(checkpoint.total||metas.length):metas.length;
+    const booksDone=new Set(((checkpoint&&checkpoint.books)||[]).map(String));
+    let done=lastCommitted,lastPaint=0,bookCount=booksDone.size,sourceCount=0,parsedCount=0;
+    for(const e of (checkpoint&&checkpoint.entries)||[]){
+      if(e.kind!=='book')continue;
+      if(e.mode==='source')sourceCount++;else parsedCount++;
+    }
+    let currentIndex=0,currentTitle='',currentStep=resume?'正在继续上次备份…':'正在准备备份…';
+    const recent=[];
     const paint=(step,force)=>{
       if(step)currentStep=step;
       const now=Date.now();
@@ -179,31 +217,56 @@ async function exportBackup(opts={}){
         ?`${t('第')} ${currentIndex} / ${metas.length} ${t('份资料')}\n${currentTitle?`《${currentTitle}》\n`:''}`
         :`${currentTitle||t('正在准备…')}\n`;
       const plan=options.books?`${t('共')} ${metas.length} ${t('份资料')}${sourceCount?` · ${t('已打包原始包')} ${sourceCount} ${t('个')}`:''}`:`${t('仅个人数据')}`;
-      if(options.onProgress)options.onProgress({stage:currentStep,title:currentTitle,current:currentIndex,total:metas.length,done,est,percent:pct});
+      if(options.onProgress)options.onProgress({stage:currentStep,title:currentTitle,current:currentIndex,total:metas.length,done,est,bytesDone:done,bytesTotal:est,percent:pct,recent:[...recent],sourceCount,parsedCount});
       if(options.background)return;
       say(t('正在备份'),`${head}\n${t(currentStep)}\n\n${plan}\n${t('已写入')}：${fmtMb(done)}${est>0?` / ${fmtMb(est)}（${pct}%）`:''}\n${t('备份会边写边压缩，实际文件通常更小。')}`,true);
     };
     paint('正在准备备份…',true);await tick();
-    const writer=await createBackupPackageWriter({
+    await streamTargetCheckSpace(Math.max(0,est-done));
+    const output=await createStreamTarget(checkpoint?checkpoint.partialName:BACKUP_PARTIAL_NAME,{
+      resumeBytes:checkpoint?Number(checkpoint.bytes||0):0,
+      estimateBytes:est
+    });
+    writer=await createBackupPackageWriter({
+      output,
       password:options.password,
-      counts:{books:options.books?count:0,personal:options.personal?1:0},
+      counts:checkpoint?checkpoint.counts:{books:options.books?count:0,personal:options.personal?1:0},
+      resume:checkpoint||null,
       onProgress:bytes=>{done=bytes;paint(currentStep)}
     });
     const state={lastYield:Date.now()};
+    const savePoint=async(patch)=>{
+      const snap=await writer.checkpoint();
+      lastCommitted=snap.bytes;
+      await saveBackupCheckpoint(Object.assign(snap,{
+        partialName:output.name,
+        total,
+        options:{personal:options.personal,books:options.books,sources:options.sources},
+        name:backupPackageName(options,writer.encrypted),
+        books:[...booksDone]
+      },patch||{}));
+    };
     if(options.books){
       for(let i=0;i<metas.length;i++){
+        if(backgroundJobCancelled())throw backupCancelledError();
         const m=metas[i];
         const title=m.displayTitle||m.title||m.id;
+        if(booksDone.has(String(m.id))){bookCount++;continue}
         currentIndex=i+1;currentTitle=title;currentStep='正在读取原始包…';paint(currentStep,true);
-        let src=null;
+        let info=null;
         if((options.sources||m.sourceBacked)&&m.hasSource){
-          try{src=await getBookSource(m.id)}catch(e){logDiag('warn','备份时读取原始包失败，改用解析内容',{id:m.id,message:e&&e.message||String(e)})}
+          try{info=await getBookSourceInfo(m.id)}catch(e){logDiag('warn','备份时读取原始包信息失败，改用解析内容',{id:m.id,message:e&&e.message||String(e)})}
         }
-        const raw=src&&(src.jwpub instanceof Blob?src.jwpub:(src.file instanceof Blob?src.file:null));
-        if(raw){
+        let rawIter=null,firstChunk=null;
+        if(info&&info.raw){
+          try{
+            const iter=bookSourceChunks(m.id);
+            const first=await iter.next();
+            if(!first.done){rawIter=iter;firstChunk=first.value}
+          }catch(e){logDiag('warn','备份时读取原始包失败，改用解析内容',{id:m.id,message:e&&e.message||String(e)})}
+        }
+        if(rawIter){
           currentStep='正在打包原始包…';paint(currentStep,true);
-          // Metadata first: it is small and lets restore rebuild navigation
-          // without running the full importer over the package.
           let light=null;
           try{light=await loadBookMetadataForSource(m.id)}catch(e){logDiag('warn','备份时读取书目元数据失败',{id:m.id,message:e&&e.message||String(e)})}
           if(light){
@@ -213,22 +276,29 @@ async function exportBackup(opts={}){
           }
           await writer.beginEntry(3,{
             kind:'book',mode:'source',bookId:String(m.id),title,
-            sourceName:src.name||m.sourceName||m.originalFilename||`${m.id}.jwpub`,
-            sourceSize:Number(src.size||raw.size||m.sourceSize||0),
+            sourceName:info.name||m.sourceName||m.originalFilename||`${m.id}.jwpub`,
+            sourceSize:Number(info.size||m.sourceSize||0),
             meta:backupPkgPickMeta(m),hasMeta:!!light
           },'store');
-          await writer.writeStoredBlob(raw);
+          await writer.writeStoredChunks((async function*(){yield firstChunk;yield* rawIter})());
           await writer.endEntry();
           sourceCount++;bookCount++;
+          recent.push(title);if(recent.length>5)recent.shift();
         }else{
           await writeParsedBookV2(writer,m,state,paint);
           parsedCount++;bookCount++;
+          recent.push(title);if(recent.length>5)recent.shift();
         }
+        booksDone.add(String(m.id));
+        currentStep='正在保存备份断点…';
+        await savePoint({phase:'books',personalDone:false});
+        paint(currentStep,true);
         await tick();
       }
     }
-    if(options.personal){
-      currentIndex=0;currentTitle='个人数据';currentStep='正在读取笔记、标签和划线…';paint(currentStep,true);
+    if(options.personal&&!(checkpoint&&checkpoint.personalDone)){
+      if(backgroundJobCancelled())throw backupCancelledError();
+      currentIndex=metas.length;currentTitle='个人数据';currentStep='正在读取笔记、标签和划线…';paint(currentStep,true);
       const data=await collectUserDataBundle();
       currentStep='正在打包个人数据…';paint(currentStep,true);
       await writer.beginEntry(1,{
@@ -240,28 +310,43 @@ async function exportBackup(opts={}){
       },'gzip');
       await writePackedValue(data,writer,()=>{},state);
       await writer.endEntry();
+      currentStep='正在保存备份断点…';paint(currentStep,true);
+      await savePoint({phase:'personal',personalDone:true});
     }
+    if(backgroundJobCancelled())throw backupCancelledError();
     currentStep='正在写入备份索引…';paint(currentStep,true);
     const out=await writer.finish();
+    writer=null;
+    await clearBackupCheckpoint();
     try{$('modal').style.display='none'}catch(e){}
-    const name=backupPackageName(options,writer.encrypted);
+    const name=checkpoint&&checkpoint.name?checkpoint.name:backupPackageName(options,out.encrypted);
     logDiag('info','导出备份',{
-      format:BACKUP_PKG_FORMAT,encrypted:writer.encrypted,books:bookCount,sources:sourceCount,parsed:parsedCount,
-      notes:options.personal?1:0,bytes:out.size
+      format:BACKUP_PKG_FORMAT,encrypted:out.encrypted,books:bookCount,sources:sourceCount,parsed:parsedCount,
+      notes:options.personal?1:0,bytes:out.size,resumed:resume?1:0
     });
     endPerf({books:bookCount,sources:sourceCount,bytes:out.size});
-    await deliverBackupOutput(out.blob,name,{
+    await deliverBackupOutput(out.file,name,{
       books:bookCount,sources:sourceCount,parsed:parsedCount,
-      personal:options.personal,encrypted:writer.encrypted
+      personal:options.personal,encrypted:out.encrypted,name
     });
   }catch(err){
-    if(!options.background){modalReturnToMenu=true;say(t('备份失败'),err&&err.message||String(err))}
-    logDiag('error','导出备份失败',{message:err&&err.message||String(err)});
-    endPerf({ok:0});
+    const cancelled=!!(err&&err.cancelled);
+    if(writer){
+      try{
+        if(cancelled)await discardBackupCheckpoint();
+        await writer.abort(cancelled,cancelled?null:lastCommitted);
+      }catch(e){}
+    }
+    if(cancelled&&!checkpoint){
+      try{await discardBackupCheckpoint()}catch(e){}
+    }
+    if(!options.background)say(t(cancelled?'备份已取消':'备份失败'),err&&err.message||String(err));
+    logDiag(cancelled?'warn':'error','导出备份失败',{message:err&&err.message||String(err),cancelled:cancelled?1:0});
+    endPerf({ok:0,cancelled:cancelled?1:0});
+    throw err;
   }
 }
-async function deliverBackupOutput(blob,name,info){
-  const file=typeof File==='function'?new File([blob],name,{type:'application/octet-stream'}):blob;
+async function deliverBackupOutput(file,name,info){
   await showBackupSavePanel(file,name,info);
 }
 // Kept as thin wrappers for old callers/tests. The unified panel calls
