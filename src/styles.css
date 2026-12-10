@@ -838,7 +838,7 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 .publication-content .sl{padding-inline-start:1.6em;text-indent:-1.6em}
 .publication-content .sp{margin-inline-start:1.6em}
 .publication-content .sz{margin-inline-start:3.2em}
-.publication-content ol.source,.publication-content ul.noMarker{list-style:none;margin-inline-start:0;padding-inline-start:0}
+.publication-content ol.source,.publication-content :is(ol,ul).du-listStyleType--source,.publication-content ul.noMarker{list-style:none;margin-inline-start:0;padding-inline-start:0}
 .publication-content .txtSrcBullet{display:inline-block;min-width:1.6em;text-indent:0}
 
 /* Collapsible sections used by the Research Guide. */

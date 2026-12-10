@@ -47,7 +47,9 @@ function publicationDeclarations(prop,side,value){
     case 'fontWeight':return value==='bold'?'font-weight:700':value==='normal'?'font-weight:400':'';
     case 'letterSpacing':{const n=Number(value);return Number.isFinite(n)?`letter-spacing:${n*0.0125}em`:''}
     case 'textAlign':return /^(center|start|end|left|right)$/.test(value)?`text-align:${value}`:'';
-    case 'listStyleType':{const t={none:'none',disc:'disc',circle:'circle',lowerAlpha:'lower-alpha',upperAlpha:'upper-alpha'}[value];return t?`list-style-type:${t}`:''}
+    // `source` means the publication writes its own marker ("1．", "•") inside
+    // the item, so the reader must not add a second browser marker.
+    case 'listStyleType':{const t={none:'none',source:'none',disc:'disc',circle:'circle',lowerAlpha:'lower-alpha',upperAlpha:'upper-alpha'}[value];return t?`list-style-type:${t}`:''}
     case 'color':case 'bgColor':case 'borderColor':{
       const color=publicationColor(value,prop==='bgColor');
       if(!color)return '';
