@@ -27,7 +27,7 @@
   }catch(e){}
 })();
 </script>
-<meta name="offline-library-version" content="3.6.1">
+<meta name="offline-library-version" content="3.7.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -2076,7 +2076,7 @@ else if (typeof exports === 'object'){
 <script>(() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.6.1';
+const APP_VERSION='3.7.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -2493,6 +2493,11 @@ async function persistBook(book,opts={}){
     if(meta.lastOpenedAt===undefined&&previous.lastOpenedAt!==undefined)meta.lastOpenedAt=previous.lastOpenedAt;
   }
   const sealedMeta=await sealUserRecord('bookMeta',meta);
+  // Documents are flushed by bytes as well as by count: a few huge articles
+  // must not sit in the trans-action queue, and a low-memory device flushes
+  // earlier while a roomy one keeps the transaction count low.
+  let DOC_BATCH_BYTES=4*1024*1024;
+  try{const mb=memoryBudget();DOC_BATCH_BYTES=Math.max(1024*1024,Number(mb.docBatchBytes)||DOC_BATCH_BYTES)}catch(e){}
   const DOC_BATCH=32,ASSET_BATCH_BYTES=8*1024*1024,ASSET_BATCH_MAX=24;
   const writeDocsBatch=async list=>{
     if(!list.length)return;
@@ -2513,14 +2518,21 @@ async function persistBook(book,opts={}){
     await tick();
   };
   try{
-    if(docs)for(let i=0;i<docs.length;i+=DOC_BATCH){
-      if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
-      const list=[];
-      for(let j=i;j<Math.min(i+DOC_BATCH,docs.length);j++){
-        const d=docs[j],docId=String(d.id);
-        list.push({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord:j,...d});
+    if(docs){
+      let i=0;
+      while(i<docs.length){
+        if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
+        const list=[];let bytes=0,j=i;
+        while(j<docs.length&&list.length<DOC_BATCH){
+          const d=docs[j],docId=String(d.id);
+          list.push({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord:j,...d});
+          bytes+=String(d.html||d.rawHtml||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0);
+          j++;
+          if(bytes>=DOC_BATCH_BYTES)break;
+        }
+        await writeDocsBatch(list);
+        i=j;
       }
-      await writeDocsBatch(list);
     }
     let assetQueue=[],assetBytes=0;
     const flushAssets=async()=>{if(!assetQueue.length)return;const q=assetQueue;assetQueue=[];assetBytes=0;await writeAssetBatch(q)};
@@ -3696,6 +3708,7 @@ const UI_ICONS={
   check:'<path d="m5 12.5 4.5 4.5L19 7"/>',
   language:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5S14.5 18.1 12 20.5c-2.5-2.4-3.8-5.3-3.8-8.5S9.5 5.9 12 3.5z"/>',
   history:'<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6.1"/><path d="M20.6 3.4v4.8h-4.8"/><path d="M12 7.6V12l3.1 1.9"/>',
+  refresh:'<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.2 4.2v5h-5"/><path d="M12 8.2V12l2.7 1.7"/>',
   pencil:'<path d="M4 20l4.1-1 10-10-3.1-3.1-10 10z"/><path d="M13.9 6.8l3.1 3.1"/>',
   trash:'<path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.8 6.5l.8 13h8.8l.8-13M10.5 10v6M13.5 10v6"/>',
   tag:'<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.2" cy="8.2" r="1.3"/>'
@@ -3732,6 +3745,18 @@ Object.assign(I18N.en,{
   '取消全部导入':'Cancel all imports',
   '全部取消':'Cancel all',
   '排队和正在整理的资料会停止，未完成的记录会删除。':'Queued and running imports will stop, and unfinished records will be removed.'
+});
+Object.assign(I18N.en,{
+ '重新整理':'Re-index','重新整理失败':'Re-index failed',
+ '这本出版物没有已保存的原始包，请重新导入。':'This publication has no saved original package; import it again.',
+ '这本出版物正在整理，请稍候。':'This publication is already being indexed. Please wait.',
+ '已加入整理队列，可以继续阅读其他资料。':'Added to the indexing queue; you can keep reading other publications.'
+});
+Object.assign(I18N.ja,{
+ '重新整理':'再整理','重新整理失败':'再整理に失敗しました',
+ '这本出版物没有已保存的原始包，请重新导入。':'この出版物には保存された元のパッケージがありません。もう一度インポートしてください。',
+ '这本出版物正在整理，请稍候。':'この出版物はすでに整理中です。しばらくお待ちください。',
+ '已加入整理队列，可以继续阅读其他资料。':'整理待ちに追加しました。他の資料を読み続けられます。'
 });
 
 // Language state, translation lookup and label helpers.
@@ -3820,6 +3845,11 @@ try{const saved=JSON.parse(localStorage.getItem('offlineLibraryLanguagePacks')||
 // Everything here is pure: it takes bytes/base64 and returns bytes or text.
 // No module state, no DOM, no IndexedDB.
 const XOR='11cbb5587e32846d4c26790c633da289f66fe5842a3a585ce1bc3a294af5ada7';
+// Large bodies go through the browser's asynchronous decompressor: pako runs
+// on the main thread and a 1-2MB article would block the UI and the second
+// import lane while it expands. Small blocks stay synchronous because the
+// stream API costs more than it saves there.
+const INFLATE_ASYNC_MIN=64*1024;
 
 function randomBytes(n){const u=new Uint8Array(n);crypto.getRandomValues(u);return u}
 
@@ -3974,21 +4004,30 @@ async function aesCbcDecryptData(blob,ki){
 
 async function keyIv(pub){let parts=[pub.lang,pub.symbol,pub.year];if(Number(pub.issue||0)!==0)parts.push(pub.issue);const digest=await sha256Digest(new TextEncoder().encode(parts.join('_')));const full=xor(digest,bytesHex(XOR));return {key:full.slice(0,16),iv:full.slice(16,32)}}
 
+function canStreamInflate(){return typeof DecompressionStream!=='undefined'&&typeof Blob!=='undefined'&&typeof Response!=='undefined'}
+
+async function inflateWithStream(data,format){
+  const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream(format));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 async function inflateZlib(data){
-  if(window.pako&&typeof window.pako.inflate==='function')return window.pako.inflate(data);
-  if(typeof DecompressionStream!=='undefined'){
-    const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+  const large=(Number(data&&data.byteLength)||0)>=INFLATE_ASYNC_MIN;
+  if(large&&canStreamInflate()){
+    try{return await inflateWithStream(data,'deflate')}catch(e){}
   }
+  if(window.pako&&typeof window.pako.inflate==='function')return window.pako.inflate(data);
+  if(canStreamInflate())return inflateWithStream(data,'deflate');
   throw new Error('内置解压组件未能加载，请重新打开完整的单文件 HTML。');
 }
 
 async function inflateRaw(data){
-  if(window.pako&&typeof window.pako.inflateRaw==='function')return window.pako.inflateRaw(data);
-  if(typeof DecompressionStream!=='undefined'){
-    const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+  const large=(Number(data&&data.byteLength)||0)>=INFLATE_ASYNC_MIN;
+  if(large&&canStreamInflate()){
+    try{return await inflateWithStream(data,'deflate-raw')}catch(e){}
   }
+  if(window.pako&&typeof window.pako.inflateRaw==='function')return window.pako.inflateRaw(data);
+  if(canStreamInflate())return inflateWithStream(data,'deflate-raw');
   throw new Error('内置 raw 解压组件未能加载，请重新打开完整的单文件 HTML。');
 }
 
@@ -5942,6 +5981,7 @@ function diagRuntime(){
   const out={
     deviceMemory:Number(navigator.deviceMemory||0)||null,
     hardwareConcurrency:Number(navigator.hardwareConcurrency||0)||null,
+    memoryTier:memoryTier(),
     crossOriginIsolated:!!window.crossOriginIsolated,
     features:{
       indexedDB:!!window.indexedDB,
@@ -5995,6 +6035,7 @@ async function buildDiagnostics(){
       generatedAt:new Date().toISOString(),
       userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
       runtime:diagRuntime(),
+      memory:memoryStats(),
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       appStorage,
       counts,
@@ -6011,6 +6052,159 @@ async function buildDiagnostics(){
 // Late binding: these helpers are created across several modules, so the
 // public diagnostics handle is installed once every module has loaded.
 try{window.__offlineLibrary={version:APP_VERSION,cryptoMode:hasWebCrypto()?'webcrypto':'js-fallback',diagnostics:buildDiagnostics,cleanOldGenerations,pinyinDebug,registerLanguagePack,setUiLanguage:(code)=>setUiLang(code),perf:perfSummary,perfReset,perfMarks:()=>perfMarks.slice(),events:()=>diagEvents.slice()} }catch(e){}
+
+// Adaptive memory budget for background work (import queue, restore).
+// The browser never reports physically free memory, so this module derives a
+// conservative working budget from the JS heap limit (Chromium), deviceMemory
+// and hardwareConcurrency. Background jobs ask it how many lanes may run and
+// how large their stream caches may be, and call memoryCheckpoint() at safe
+// points so a tight device backs off instead of reaching an OOM crash.
+const MEM_STREAM_CHUNK=8*1024*1024;
+const MEM_RESERVE_MIN=64*1024*1024;
+const MEM_RESERVE_MAX=128*1024*1024;
+const MEM_WORKING_MIN=48*1024*1024;
+const MEM_WORKING_MAX=512*1024*1024;
+const MEM_DB_STREAM_MIN=64*1024*1024;
+const MEM_DB_STREAM_MAX=192*1024*1024;
+const MEM_HIGH_WATER=0.78;
+const MEM_PANIC_WATER=0.88;
+let memTrimmers=null;
+const memCounters={samples:0,peakUsed:0,pauses:0,waits:0,startedAt:Date.now()};
+
+function memoryHeapSample(){
+  try{
+    const m=typeof performance!=='undefined'&&performance.memory;
+    if(!m)return null;
+    const used=Number(m.usedJSHeapSize||0),limit=Number(m.jsHeapSizeLimit||0);
+    if(!used||!limit)return null;
+    return {used,limit,total:Number(m.totalJSHeapSize||0)};
+  }catch(e){return null}
+}
+
+function memoryTier(){
+  const dm=Number(typeof navigator!=='undefined'&&navigator.deviceMemory||0);
+  const cores=Number(typeof navigator!=='undefined'&&navigator.hardwareConcurrency||0);
+  if(dm&&dm<=2)return 'constrained';
+  if(!dm&&cores&&cores<=4)return 'constrained';
+  if(dm>=6&&(!cores||cores>=8))return 'roomy';
+  return 'balanced';
+}
+
+// One call returns everything a background job needs. When the heap API is
+// missing (Safari/Firefox) the tier defaults are used, so the result is still
+// bounded instead of growing with the device's theoretical memory.
+function memoryBudget(){
+  const tier=memoryTier();
+  const heap=memoryHeapSample();
+  if(heap){
+    memCounters.samples++;
+    if(heap.used>memCounters.peakUsed)memCounters.peakUsed=heap.used;
+  }
+  const limit=heap?heap.limit:0;
+  const used=heap?heap.used:0;
+  let working;
+  if(heap){
+    const reserve=Math.min(MEM_RESERVE_MAX,Math.max(MEM_RESERVE_MIN,Math.round(limit*0.15)));
+    const headroom=Math.max(0,limit-used-reserve);
+    working=Math.round(headroom*0.5);
+  }else{
+    working=tier==='constrained'?MEM_WORKING_MIN:tier==='roomy'?256*1024*1024:128*1024*1024;
+  }
+  working=Math.min(MEM_WORKING_MAX,Math.max(MEM_WORKING_MIN,working));
+  // A 2GB phone may report a large heap limit; cap the tier below the raw
+  // headroom so the budget stays conservative on devices users actually have.
+  const tierCap=tier==='constrained'?128*1024*1024:tier==='balanced'?256*1024*1024:MEM_WORKING_MAX;
+  working=Math.min(tierCap,working);
+  const pressure=heap?used/limit:0;
+  let maxLanes=tier==='constrained'?1:2;
+  if(pressure>MEM_PANIC_WATER)maxLanes=1;
+  const totalStream=tier==='constrained'?8*1024*1024:tier==='roomy'?32*1024*1024:16*1024*1024;
+  const streamCache=Math.min(totalStream,Math.max(8*1024*1024,Math.round(working*0.25)));
+  let pageCache=Math.min(4*1024*1024,Math.max(1024*1024,Math.round(streamCache/Math.max(1,maxLanes)/4)));
+  let chunkCache=Math.min(3,Math.max(1,Math.round((streamCache/Math.max(1,maxLanes)-pageCache)/MEM_STREAM_CHUNK)||1));
+  const dbCap=tier==='constrained'?96*1024*1024:tier==='balanced'?160*1024*1024:MEM_DB_STREAM_MAX;
+  let dbStream=Math.min(dbCap,Math.max(MEM_DB_STREAM_MIN,Math.round(working*0.4)));
+  // Back off while the page is already under pressure. Only the caches shrink;
+  // a running job is never killed, it pauses at its next checkpoint.
+  if(pressure>MEM_PANIC_WATER){
+    chunkCache=1;pageCache=1024*1024;dbStream=MEM_DB_STREAM_MIN;
+  }else if(pressure>MEM_HIGH_WATER){
+    chunkCache=Math.max(1,chunkCache-1);pageCache=Math.max(1024*1024,Math.round(pageCache/2));
+  }
+  let docBatch=Math.min(12*1024*1024,Math.max(2*1024*1024,Math.round(working*0.06)));
+  if(tier==='constrained')docBatch=Math.min(docBatch,3*1024*1024);
+  return {
+    tier,heap:heap?{used,limit}:null,pressure,
+    workingBytes:working,
+    streamCacheBytes:streamCache,
+    streamPageCacheBytes:pageCache,
+    streamChunkCache:chunkCache,
+    streamChunkBytes:MEM_STREAM_CHUNK,
+    dbStreamBytes:dbStream,
+    docBatchBytes:docBatch,
+    maxLanes,
+    tight:!!heap&&pressure>MEM_HIGH_WATER
+  };
+}
+
+function memoryRegisterTrimmer(fn){
+  if(typeof fn!=='function')return ()=>{};
+  if(!memTrimmers)memTrimmers=new Set();
+  memTrimmers.add(fn);
+  return ()=>{if(memTrimmers)memTrimmers.delete(fn)};
+}
+
+function memoryTrimAll(){
+  if(!memTrimmers)return 0;
+  let n=0;
+  for(const fn of [...memTrimmers]){try{fn();n++}catch(e){}}
+  return n;
+}
+
+// Admission for a new lane. `extraBytes` is the caller's estimate of the work
+// it is about to start; a tight page refuses new lanes but keeps the running
+// one alive so nothing is lost.
+function memoryCanStart(extraBytes){
+  const b=memoryBudget();
+  if(!b.heap)return true;
+  const projected=(b.heap.used+Math.max(0,Number(extraBytes)||0))/b.heap.limit;
+  if(projected>MEM_HIGH_WATER){memCounters.waits++;return false}
+  return true;
+}
+
+// Called from an async import loop every N documents. It never aborts work; it
+// trims caches and briefly yields so the browser can reclaim memory.
+async function memoryCheckpoint(){
+  const b=memoryBudget();
+  if(b.heap&&b.pressure>MEM_PANIC_WATER){
+    memCounters.pauses++;
+    try{memoryTrimAll()}catch(e){}
+    try{await new Promise(r=>setTimeout(r,120))}catch(e){}
+  }
+  return b;
+}
+
+function memoryStats(){
+  const b=memoryBudget();
+  return {
+    tier:b.tier,
+    heap:b.heap,
+    pressure:Math.round(b.pressure*1000)/1000,
+    workingBytes:b.workingBytes,
+    streamCacheBytes:b.streamCacheBytes,
+    streamPageCacheBytes:b.streamPageCacheBytes,
+    streamChunkCache:b.streamChunkCache,
+    dbStreamBytes:b.dbStreamBytes,
+    docBatchBytes:b.docBatchBytes,
+    maxLanes:b.maxLanes,
+    tight:b.tight,
+    trimmers:memTrimmers?memTrimmers.size:0,
+    samples:memCounters.samples,
+    peakUsed:memCounters.peakUsed,
+    pauses:memCounters.pauses,
+    waits:memCounters.waits
+  };
+}
 
 // Daily-text publication helpers: date keys, labels and series detection.
 function isDailyTextPublication(b){
@@ -6507,10 +6701,20 @@ async function readJwpubManifestIdentity(file){
 const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
 const SQLITE_STREAM_CHUNK=8*1024*1024;
-const SQLITE_STREAM_PAGE_CACHE=512;
-const SQLITE_STREAM_CHUNK_CACHE=4;
-const SQLITE_STREAM_MEMORY_LIMIT=192*1024*1024;
 const SQLITE_STREAM_BATCH=4;
+// Cache sizes come from the adaptive budget (00-memory.js) instead of fixed
+// counts: a phone that is already under pressure keeps one 8MB chunk, while a
+// roomy desktop may keep three. The database itself still streams either way.
+function sqliteStreamLimits(){
+  try{
+    const b=memoryBudget();
+    return {
+      chunkCache:Math.max(1,Math.min(4,Number(b.streamChunkCache)||1)),
+      pageCacheBytes:Math.max(256*1024,Number(b.streamPageCacheBytes)||1024*1024),
+      dbStreamBytes:Math.max(48*1024*1024,Number(b.dbStreamBytes)||64*1024*1024)
+    };
+  }catch(e){return {chunkCache:2,pageCacheBytes:2*1024*1024,dbStreamBytes:96*1024*1024}}
+}
 
 function sqliteU16(b,o){return (b[o]<<8)|b[o+1]}
 function sqliteBE16(b,o){return sqliteU16(b,o)}
@@ -6668,15 +6872,17 @@ async function clearSqliteTempStorage(){
   try{const db=await openSqliteTempDb();await sqliteTempClearAll(db)}catch(e){}
 }
 
-function sqliteBlobStore(blob){
+function sqliteBlobStore(blob,opts){
   const size=Number(blob.size||0);
   const cache=new Map();
+  const maxChunks=Math.max(1,Number(opts&&opts.chunkCache)||sqliteStreamLimits().chunkCache);
+  const unregister=typeof memoryRegisterTrimmer==='function'?memoryRegisterTrimmer(()=>cache.clear()):()=>{};
   const getChunk=async i=>{
     if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
     const off=i*SQLITE_STREAM_CHUNK;
     const v=new Uint8Array(await blob.slice(off,Math.min(off+SQLITE_STREAM_CHUNK,size)).arrayBuffer());
     cache.set(i,v);
-    while(cache.size>SQLITE_STREAM_CHUNK_CACHE)cache.delete(cache.keys().next().value);
+    while(cache.size>maxChunks)cache.delete(cache.keys().next().value);
     return v;
   };
   return {
@@ -6695,7 +6901,8 @@ function sqliteBlobStore(blob){
       }
       return out;
     },
-    async cleanup(){cache.clear()}
+    async cleanup(){cache.clear();unregister()},
+    release(){cache.clear();unregister()}
   };
 }
 
@@ -6744,13 +6951,15 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress,shouldAbort){
   if(used)await storeBuffer(used);
   await flushBatch();
   const cache=new Map();
+  const maxChunks=sqliteStreamLimits().chunkCache;
+  const unregister=typeof memoryRegisterTrimmer==='function'?memoryRegisterTrimmer(()=>cache.clear()):()=>{};
   const readChunk=async(i)=>{
     if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
     const rec=await sqliteTempGet(db,sqliteChunkKey(session,i));
     if(!rec)throw new Error('临时数据库分块缺失');
     const v=new Uint8Array(await rec.blob.arrayBuffer());
     cache.set(i,v);
-    while(cache.size>SQLITE_STREAM_CHUNK_CACHE)cache.delete(cache.keys().next().value);
+    while(cache.size>maxChunks)cache.delete(cache.keys().next().value);
     return v;
   };
   return {
@@ -6769,12 +6978,14 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress,shouldAbort){
       }
       return out;
     },
-    async cleanup(){cache.clear();await sqliteTempCleanup(session)}
+    async cleanup(){cache.clear();unregister();await sqliteTempCleanup(session)},
+    release(){cache.clear();unregister()}
   };
 }
 
 async function openStreamingSqlite(source){
-  const store=source&&typeof source.read==='function'?source:sqliteBlobStore(source);
+  const limits=sqliteStreamLimits();
+  const store=source&&typeof source.read==='function'?source:sqliteBlobStore(source,limits);
   const head=await store.read(0,100);
   if(head.length<100||String.fromCharCode(...head.subarray(0,15))!=='SQLite format 3')throw new Error('不是有效的 SQLite 数据库');
   const raw=sqliteBE16(head,16);
@@ -6786,11 +6997,19 @@ async function openStreamingSqlite(source){
   let decoder=null;
   try{decoder=new TextDecoder(encoding===2?'utf-16le':encoding===3?'utf-16be':'utf-8')}catch(e){decoder=new TextDecoder('utf-8')}
   const pageCache=new Map();
+  let pageCacheBytes=0,pageLimit=limits.pageCacheBytes;
+  const unregister=typeof memoryRegisterTrimmer==='function'?memoryRegisterTrimmer(()=>{pageCache.clear();pageCacheBytes=0}):()=>{};
   const tables=new Map();
   const db={
     stream:true,
     pageSize,
-    async close(){pageCache.clear()},
+    async close(){
+      pageCache.clear();pageCacheBytes=0;unregister();
+      // Release the chunk store's cache and its global trim hook too, or a
+      // closed reader would keep its 8 MB chunks reachable forever.
+      try{if(store.release)store.release()}catch(e){}
+    },
+    trimCaches(){pageCache.clear();pageCacheBytes=0},
     async cleanup(){await store.cleanup()},
     rows,
     execAsync,
@@ -6878,8 +7097,12 @@ async function openStreamingSqlite(source){
     if(page<1)throw new Error('SQLite 页号无效');
     if(pageCache.has(page)){const v=pageCache.get(page);pageCache.delete(page);pageCache.set(page,v);return v}
     const bytes=await store.read((page-1)*pageSize,pageSize);
-    pageCache.set(page,bytes);
-    while(pageCache.size>SQLITE_STREAM_PAGE_CACHE)pageCache.delete(pageCache.keys().next().value);
+    pageCache.set(page,bytes);pageCacheBytes+=bytes.length;
+    while(pageCacheBytes>pageLimit&&pageCache.size>1){
+      const k=pageCache.keys().next().value;
+      pageCacheBytes-=pageCache.get(k).length;
+      pageCache.delete(k);
+    }
     return bytes;
   }
   async function readPayload(page,off,size,leafKind){
@@ -7127,7 +7350,7 @@ async function openJwpubDbStream(entry,session,onProgress,shouldAbort){
   // Phones with enough memory read the decompressed database from chunked
   // Blobs directly; this avoids writing and re-reading 200MB through
   // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
-  if(usize<=SQLITE_STREAM_MEMORY_LIMIT){
+  if(usize<=sqliteStreamLimits().dbStreamBytes){
     try{
       const blob=await inflateZipEntryToBlob(raw,onProgress,shouldAbort);
       const db=await openStreamingSqlite(sqliteBlobStore(blob));
@@ -7207,6 +7430,9 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   // For a source-backed book every body is thrown away after parsing, so the
   // streaming reader can skip BLOB payloads instead of allocating them.
   const shouldAbort=typeof opts.shouldAbort==='function'?opts.shouldAbort:null;
+  // Called every few documents/assets so a tight device can trim caches and
+  // yield once instead of being killed by the browser.
+  const onCheckpoint=typeof opts.onCheckpoint==='function'?opts.onCheckpoint:null;
   const rowOpts={shouldAbort};
   if(discardBodies)rowOpts.skipBlobs=true;
   const abortCheck=()=>{if(shouldAbort&&shouldAbort())throw importCancelledError()};
@@ -7586,7 +7812,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const mr of documentMetadataRows){const did=normId(pick(mr,['DocumentId'],''));if(!metadataByDoc.has(did))metadataByDoc.set(did,[]);metadataByDoc.get(did).push({key:String(pick(mr,['MetadataKey'],'')),value:String(pick(mr,['ValueRich','Value'],''))});}
   const docs=[];
   for(let i=0;i<docRows.length;i++){
-    if((i&15)===0)abortCheck();
+    if((i&15)===0){abortCheck();if(onCheckpoint)await onCheckpoint()}
     const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
     const hasBody=skipLen>0||(skipLen<0&&!!blob);
     if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
@@ -7752,9 +7978,11 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   }
   db.close();
   const assets=[];
+  let assetIndex=0;
   if(!skipAssets||isIndexPublication)
   for(const entry of archive.innerEntries){
     abortCheck();
+    if(onCheckpoint&&(++assetIndex&15)===0)await onCheckpoint();
     if(entry.dir||entry===dbEntry)continue;
     const name=entry.name;
     const lower=name.toLowerCase();
@@ -7986,6 +8214,7 @@ function openBookActions(book,anchor){
   add(book.favorite?t('取消收藏'):t('收藏该出版物'),async()=>{const meta=await getBookMeta(book.id);if(!meta)return;meta.favorite=!meta.favorite;await saveBookMeta(meta);renderSection()},'',book.favorite?'starOn':'star');
   add(t('移动分类'),()=>openCategoryPicker(book,anchor),'','folder');
   add(t('重新导入'),()=>updatePublication(book),'','download');
+  if(book.indexingError&&book.hasSource&&!book.indexing)add(t('重新整理'),()=>reindexPublication(book),'','refresh');
   add(t('分享'),()=>openShareMenu(book,anchor),'','upload');
   add(t('删除'),async()=>{if(!(await askConfirm(t('删除'),`确定删除《${book.displayTitle||book.title}》及其关联笔记、书签和阅读记录吗？`)))return;await deletePublication(book);renderSection()},'delete','trash');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
@@ -8019,8 +8248,44 @@ async function supplementBookSource(book){
     try{renderSection()}catch(e){}
   }catch(err){say(t('补充原始包失败'),err.message||String(err))}
 }
-async function removeBookSource(book){
-  if(lockEnabled()){say(t('删除原始包（释放空间）'),t('应用锁启用期间不能删除原始包；原始包是加密的数据来源。'));return}
+// A failed parse keeps the saved package, so retrying must not ask the user to
+// pick the file again. Re-enqueue the book as a parse-only item.
+async function reindexPublication(book){
+  try{
+    const meta=await getBookMeta(book.id);
+    if(!meta)return;
+    if(!meta.hasSource){say(t('重新整理失败'),t('这本出版物没有已保存的原始包，请重新导入。'));return}
+    if(meta.indexing){say(t('重新整理'),t('这本出版物正在整理，请稍候。'));return}
+    meta.indexing=true;meta.indexingError='';meta.indexingAttempts=0;meta.indexingStartedAt=Date.now();
+    await saveBookMeta(meta);
+    try{
+      await enqueueImportBook({
+        bookId:meta.id,
+        title:meta.displayTitle||meta.title||'',
+        needsSource:true,
+        sourceBacked:true,
+        size:Number(meta.sourceSize||0),
+        // A fresh generation makes the save overwrite/clean the records of the
+        // interrupted attempt instead of leaving stale documents behind.
+        gen:Date.now(),
+        heavy:true,
+        attempts:0,
+        lastError:'',
+        batchId:'reindex:'+Date.now(),
+        batch:1,
+        batchFinal:true,
+        createdAt:Date.now()
+      });
+    }catch(err){
+      meta.indexing=false;meta.indexingError=String(err&&err.message||err);
+      await saveBookMeta(meta).catch(()=>{});
+      throw err;
+    }
+    say(t('重新整理'),t('已加入整理队列，可以继续阅读其他资料。'));
+    try{renderSection()}catch(e){}
+  }catch(err){say(t('重新整理失败'),err.message||String(err))}
+}
+async function removeBookSource(book){  if(lockEnabled()){say(t('删除原始包（释放空间）'),t('应用锁启用期间不能删除原始包；原始包是加密的数据来源。'));return}
   if(!(await askConfirm(t('删除原始包（释放空间）'),t('删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？'))))return;
   await deleteBookSource(book.id);
   const meta=await getBookMeta(book.id);
@@ -8418,6 +8683,7 @@ function formatDiagnostics(d){
   if(d.runtime){
     const rt=d.runtime;
     if(rt.heap)lines.push(`运行内存：JS 堆 ${fmtMb(rt.heap.used)} / 上限 ${fmtMb(rt.heap.limit)}${rt.deviceMemory?` · 设备 ${rt.deviceMemory}GB`:''}${rt.hardwareConcurrency?` · ${rt.hardwareConcurrency} 核`:''}`);
+    if(d.memory)lines.push(`导入预算：${d.memory.tier==='constrained'?'低内存':d.memory.tier==='roomy'?'充裕':'均衡'} · 工作内存 ${fmtMb(d.memory.workingBytes)} · 流式缓存 ${fmtMb(d.memory.streamCacheBytes)} · 并发 ${d.memory.maxLanes} 条${d.memory.tight?' · 当前偏紧':''}${d.memory.pauses?` · 暂停 ${d.memory.pauses} 次`:''}`);
     const f=rt.features||{};
     lines.push(`运行能力：流式解压 ${f.decompressionStream?'原生':'pako 回退'} · 文件流 ${f.fileStream?'支持':'不支持'} · 持久化 ${f.storagePersist?'可用':'不可用'} · 保存对话框 ${f.savePicker?'支持':'回退下载'}`);
   }
@@ -8722,6 +8988,7 @@ function renderDiagnostics(box,d){
   if(d.runtime){
     kv(runtime,'设备内存',d.runtime.deviceMemory?`${d.runtime.deviceMemory} GB`:'—');
     kv(runtime,'CPU 核心',d.runtime.hardwareConcurrency?String(d.runtime.hardwareConcurrency):'—');
+    if(d.memory)kv(runtime,'导入并发',`${d.memory.maxLanes} 条${d.memory.tight?'（当前偏紧，已收缩缓存）':''}`);
     const f=d.runtime.features||{};
     chips(runtime,[
       {text:`流式解压 ${f.decompressionStream?'原生':'pako'}`,ok:!!f.decompressionStream},
@@ -13857,6 +14124,7 @@ const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  let queued=0;
+ const importBatchId='b'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
  const total=files.length;
@@ -13924,7 +14192,7 @@ async function importFiles(files,opts={}){
      // package and parses from it; nothing heavy runs before the UI returns.
      registerImportFile(id,f);
      await saveBookMeta(meta);
-     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,order:i+1,batch:total,createdAt:Date.now(),attempts:0});
+     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,batchId:importBatchId,batch:0,batchFinal:false,createdAt:Date.now(),attempts:0});
      queued++;
      ok.push(`${displayTitle}（${f.name}）（${t('后台整理')}）`);
      logDiag('info','已加入后台导入队列',{id,file:f.name,index:isIndex,keepSource:keepSource?1:0,size:f.size});
@@ -14012,6 +14280,7 @@ async function importFiles(files,opts={}){
   finally{b=null;}
   await new Promise(r=>setTimeout(r,0));
  }
+ if(queued)try{await finalizeImportQueueBatch(importBatchId,queued)}catch(e){}
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;
@@ -14143,6 +14412,20 @@ async function enqueueImportBook(item){
   try{updateLockIndicators(true)}catch(e){}
   scheduleImportQueue(300);
 }
+// The number of books that actually entered the queue is only known after the
+// staging loop. Until then the batch total stays open so a partially staged
+// batch is not reported as "the last one".
+async function finalizeImportQueueBatch(batchId,total){
+  if(!batchId)return;
+  await readImportQueue();
+  const count=Math.max(0,Number(total)||0);
+  let changed=false;
+  for(const item of importQueueCache){
+    if(String(item.batchId||'')!==String(batchId))continue;
+    item.batch=count;item.batchFinal=true;changed=true;
+  }
+  if(changed)await persistImportQueue();
+}
 async function pickImportQueueItem(lane){
   await readImportQueue();
   const item=importQueueCache.find(x=>!x.running&&x.stage!=='source'&&!!x.heavy===(lane==='heavy'));
@@ -14155,11 +14438,18 @@ async function finishImportQueueItem(item,remove,error){
   await readImportQueue();
   const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
   if(i>=0){
-    if(remove)importQueueCache.splice(i,1);
-    else{
-      importQueueCache[i].running=false;
-      importQueueCache[i].attempts=Number(item.attempts||importQueueCache[i].attempts||0);
-      importQueueCache[i].lastError=error||'';
+    const cur=importQueueCache[i];
+    // The item may already have been handed to another lane (for example a
+    // just-promoted source item that a parse lane picked up). Only the owner
+    // may clear its running flag or remove it.
+    const owned=!cur.running||!item.running||cur.running===item.running;
+    if(owned){
+      if(remove){importQueueCache.splice(i,1);dropImportFile(item.bookId)}
+      else{
+        cur.running=false;
+        cur.attempts=Number(item.attempts||cur.attempts||0);
+        cur.lastError=error||'';
+      }
     }
   }
   importQueueSort(importQueueCache);
@@ -14217,19 +14507,25 @@ async function processImportQueueItem(item){
         meta=await getBookMeta(item.bookId)||meta;
         try{bookLoadCache.delete(String(item.bookId))}catch(e){}
       }
+      // The package is now on device storage. Release the picked file handle so
+      // a long batch does not keep every chosen file (and its backing blob)
+      // alive for the rest of the session; parsing reads the stored copy.
+      dropImportFile(item.bookId);
       const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
       if(i>=0){importQueueCache[i].stage='parse';importQueueCache[i].running=false;}
       await persistImportQueue();
       return {remove:false,error:'',stage:'parse'};
     }
-    let file=getImportFile(item.bookId);
-    if(!file)file=await getBookSourceParseInput(item.bookId);
-    if(!file)throw new Error('原始包不可用，无法整理');
+    // Parse only from the saved package when one is required. The source-first
+    // mode then works even if the original file was deleted from the device.
+    let file=item.needsSource?await getBookSourceParseInput(item.bookId):getImportFile(item.bookId);
+    if(!file&&!item.needsSource)file=await getBookSourceParseInput(item.bookId);
+    if(!file)throw new Error(item.needsSource?'已保存的原始包不可用，无法整理':'原始包不可用，无法整理');
     // A queued book with a kept source package is source-backed: persistBook
     // blanks its parsed bodies, and reading takes images from the package.
     // Skip both here so a 200-300 MB book never holds all text and media.
     const sourceBacked=!!item.needsSource&&!meta.isIndex&&(!!item.sourceBacked||Number(item.size||0)>50*1024*1024);
-    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked,shouldAbort:()=>importCancelled(item.bookId)});
+    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked,shouldAbort:()=>importCancelled(item.bookId),onCheckpoint:()=>memoryCheckpoint()});
     if(String(b.id)!==String(item.bookId))throw new Error('整理后的出版物 ID 与原始包不一致');
     if(item.needsSource){
       b.hasSource=true;
@@ -14245,6 +14541,7 @@ async function processImportQueueItem(item){
     b.manifestName=meta.manifestName||b.manifestName;
     if(importCancelled(item.bookId))throw importCancelledError();
     await saveBook(b,parsedImportSaveOptions(b,!!item.needsSource,Number(item.size||0)));
+    dropImportFile(item.bookId);
     if(!item.needsSource){try{await deleteBookSource(item.bookId)}catch(e){}}
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length,source:item.needsSource?1:0});
@@ -14301,6 +14598,10 @@ async function runImportQueueSource(){
 }
 async function runImportQueueLane(lane){
   if(importQueueRunning[lane]||importBusy)return;
+  // Adaptive concurrency: the budget decides how many parse lanes may run at
+  // once. On a 2GB phone this is one; on a roomy device two small books can be
+  // parsed while a big one is skipped.
+  if(importQueueActiveLanes()>=importQueueLaneLimit())return;
   importQueueRunning[lane]=true;updateImportQueueBusy();
   let item=null;
   try{
@@ -14314,8 +14615,13 @@ async function runImportQueueLane(lane){
     importQueueRunning[lane]=false;updateImportQueueBusy();
     try{await updateLockIndicators(true)}catch(e){}
     try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
-    if(importQueueCache&&importQueueCache.length)scheduleImportQueue(700);
+    try{if(memoryBudget().tight)memoryTrimAll()}catch(e){}
+    if(importQueueCache&&importQueueCache.length)scheduleImportQueue(180);
   }
+}
+function importQueueActiveLanes(){return (importQueueRunning.light?1:0)+(importQueueRunning.heavy?1:0)}
+function importQueueLaneLimit(){
+  try{return Math.max(1,Number(memoryBudget().maxLanes)||1)}catch(e){return 1}
 }
 function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light||importQueueSourceBusy)}
 function scheduleImportQueue(delay=800){
@@ -14326,12 +14632,19 @@ function scheduleImportQueue(delay=800){
   importQueueTimer=setTimeout(()=>{
     importQueueTimer=null;
     readImportQueue().then(items=>{
-      // Copy every chosen package to device storage before parsing anything.
-      if(items.some(x=>x.stage==='source')){
-        if(!importQueueSourceBusy)runImportQueueSource();
-        return;
+      // Saving a package and parsing another one overlap: the package lives in
+      // the source database, so waiting for every copy before the first parse
+      // only delays the first readable book.
+      const hasSource=items.some(x=>x.stage==='source');
+      const hasParse=items.some(x=>x.stage!=='source');
+      if(hasSource&&!importQueueSourceBusy)runImportQueueSource();
+      if(hasParse&&importQueueActiveLanes()<importQueueLaneLimit()){
+        if(!memoryCanStart(0)){scheduleImportQueue(1200);return}
+        for(const lane of IMPORT_QUEUE_LANES){
+          if(importQueueActiveLanes()>=importQueueLaneLimit())break;
+          runImportQueueLane(lane);
+        }
       }
-      for(const lane of IMPORT_QUEUE_LANES)runImportQueueLane(lane);
     }).catch(()=>{});
   },Math.max(200,Number(delay)||0));
 }
@@ -14353,10 +14666,21 @@ function showImportQueueStatus(){
     if(!document.body.contains(panel))return;
     const items=await readImportQueue();
     const running=items.find(x=>x.running);
-    const current=running?items.indexOf(running)+1:(items.length?1:0);
-    const batchTotal=running&&Number(running.batch||0)?Number(running.batch):items.length;
-    const batchIndex=running&&Number(running.order||0)?Number(running.order):current;
-    title.textContent=items.length?`${t('导入队列')} · ${t('第')} ${batchIndex} / ${t('共')} ${batchTotal} ${t('份资料')}`:t('导入队列');
+    // Progress is counted per import batch and from completed queue items, not
+    // from the position the book had in the file picker: the queue sorts and
+    // removes items while it runs, so the original index would look frozen.
+    const focus=running||items[0]||null;
+    let batchIndex=0,batchTotal=0;
+    if(focus){
+      const keyOf=x=>x.batchId?String(x.batchId):'legacy:'+Number(x.batch||0);
+      const key=keyOf(focus);
+      const group=items.filter(x=>keyOf(x)===key);
+      const finalized=focus.batchId?focus.batchFinal!==false:true;
+      batchTotal=finalized?Math.max(Number(focus.batch||0),group.length):group.length;
+      const done=finalized?Math.max(0,batchTotal-group.length):0;
+      batchIndex=batchTotal?Math.min(batchTotal,done+1):0;
+    }
+    title.textContent=items.length&&batchTotal?`${t('导入队列')} · ${t('第')} ${batchIndex} / ${t('共')} ${batchTotal} ${t('份资料')}`:t('导入队列');
     if(running)sub.textContent=`《${running.title||running.bookId}》${running.running==='source'?t('正在保存原始包'):t('正在整理')}`;
     else sub.textContent=items.length?t('等待开始'):'';
     list.innerHTML='';
@@ -17722,12 +18046,17 @@ async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
   return newId;
 }
 const RESTORE_SOURCE_STREAM_MIN=48*1024*1024;
+// The same adaptive budget used by imports decides when a restored package is
+// too large to hold in memory and must stream into a temporary device file.
+function restoreSourceStreamMin(){
+  try{return Math.max(16*1024*1024,Math.min(96*1024*1024,Number(memoryBudget().dbStreamBytes)||RESTORE_SOURCE_STREAM_MIN))}catch(e){return RESTORE_SOURCE_STREAM_MIN}
+}
 let restoreTempSeq=0;
 // A restored original package can be 300 MB. Stream it into a temporary device
 // file; parse/encrypt then reads that File in slices instead of building one
 // giant Blob in JS memory.
 async function readBackupEntryFile(file,pkg,entry,paint){
-  if(Number(entry.rawBytes||0)<RESTORE_SOURCE_STREAM_MIN){
+  if(Number(entry.rawBytes||0)<restoreSourceStreamMin()){
     const fileObj=await readBackupEntryBlob(file,pkg,entry);
     return {file:fileObj,name:null,cleanup:async()=>{}};
   }
@@ -18674,6 +19003,7 @@ async function exportBookJwpub(book,mode='original'){
 // Shared download helper, update notes and the About dialog.
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.7.0 · 导入自适应并发/边存包边整理/按内存调整缓存/解析失败可重新整理',
   '3.6.1 · 导入后台化与取消/大备份修复/断点续传/可隐藏进度',
   '3.6.0 · 后台导入/备份/恢复/断点续传/原始包按需读取/夜间模式可读性',
   '3.5.0 · 流式备份/独立备份密码/圣经首页菜单/紧凑阅读控件',
