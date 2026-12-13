@@ -5,6 +5,7 @@ const SOURCE_PROMPT_BYTES=50*1024*1024;
 async function importFiles(files,opts={}){
  const ok=[],bad=[],skipped=[],overwriteNames=opts.overwriteNames||new Set();
  let queued=0;
+ const importBatchId='b'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const endImport=perfStart('导入出版物',{files:files.length});
  importBusy=true;
  const total=files.length;
@@ -72,7 +73,7 @@ async function importFiles(files,opts={}){
      // package and parses from it; nothing heavy runs before the UI returns.
      registerImportFile(id,f);
      await saveBookMeta(meta);
-     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,order:i+1,batch:total,createdAt:Date.now(),attempts:0});
+     await enqueueImportBook({bookId:id,gen,size:Number(f.size||0),title:displayTitle,prevMeta:old||null,hadSource:!!(old&&old.hasSource),sourceBacked:keepSource&&!isIndex&&(queuedBible||Number(f.size||0)>=50*1024*1024),bible:queuedBible,isIndex:!!isIndex,needsSource:keepSource,batchId:importBatchId,batch:0,batchFinal:false,createdAt:Date.now(),attempts:0});
      queued++;
      ok.push(`${displayTitle}（${f.name}）（${t('后台整理')}）`);
      logDiag('info','已加入后台导入队列',{id,file:f.name,index:isIndex,keepSource:keepSource?1:0,size:f.size});
@@ -160,6 +161,7 @@ async function importFiles(files,opts={}){
   finally{b=null;}
   await new Promise(r=>setTimeout(r,0));
  }
+ if(queued)try{await finalizeImportQueueBatch(importBatchId,queued)}catch(e){}
  endImport({books:ok.length,failed:bad.length});
  try{await refreshLockSourceStates()}catch(e){}
  importBusy=false;

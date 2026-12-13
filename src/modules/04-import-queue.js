@@ -68,6 +68,20 @@ async function enqueueImportBook(item){
   try{updateLockIndicators(true)}catch(e){}
   scheduleImportQueue(300);
 }
+// The number of books that actually entered the queue is only known after the
+// staging loop. Until then the batch total stays open so a partially staged
+// batch is not reported as "the last one".
+async function finalizeImportQueueBatch(batchId,total){
+  if(!batchId)return;
+  await readImportQueue();
+  const count=Math.max(0,Number(total)||0);
+  let changed=false;
+  for(const item of importQueueCache){
+    if(String(item.batchId||'')!==String(batchId))continue;
+    item.batch=count;item.batchFinal=true;changed=true;
+  }
+  if(changed)await persistImportQueue();
+}
 async function pickImportQueueItem(lane){
   await readImportQueue();
   const item=importQueueCache.find(x=>!x.running&&x.stage!=='source'&&!!x.heavy===(lane==='heavy'));
@@ -278,10 +292,21 @@ function showImportQueueStatus(){
     if(!document.body.contains(panel))return;
     const items=await readImportQueue();
     const running=items.find(x=>x.running);
-    const current=running?items.indexOf(running)+1:(items.length?1:0);
-    const batchTotal=running&&Number(running.batch||0)?Number(running.batch):items.length;
-    const batchIndex=running&&Number(running.order||0)?Number(running.order):current;
-    title.textContent=items.length?`${t('导入队列')} · ${t('第')} ${batchIndex} / ${t('共')} ${batchTotal} ${t('份资料')}`:t('导入队列');
+    // Progress is counted per import batch and from completed queue items, not
+    // from the position the book had in the file picker: the queue sorts and
+    // removes items while it runs, so the original index would look frozen.
+    const focus=running||items[0]||null;
+    let batchIndex=0,batchTotal=0;
+    if(focus){
+      const keyOf=x=>x.batchId?String(x.batchId):'legacy:'+Number(x.batch||0);
+      const key=keyOf(focus);
+      const group=items.filter(x=>keyOf(x)===key);
+      const finalized=focus.batchId?focus.batchFinal!==false:true;
+      batchTotal=finalized?Math.max(Number(focus.batch||0),group.length):group.length;
+      const done=finalized?Math.max(0,batchTotal-group.length):0;
+      batchIndex=batchTotal?Math.min(batchTotal,done+1):0;
+    }
+    title.textContent=items.length&&batchTotal?`${t('导入队列')} · ${t('第')} ${batchIndex} / ${t('共')} ${batchTotal} ${t('份资料')}`:t('导入队列');
     if(running)sub.textContent=`《${running.title||running.bookId}》${running.running==='source'?t('正在保存原始包'):t('正在整理')}`;
     else sub.textContent=items.length?t('等待开始'):'';
     list.innerHTML='';
