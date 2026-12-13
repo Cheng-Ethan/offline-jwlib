@@ -147,6 +147,7 @@ function diagRuntime(){
   const out={
     deviceMemory:Number(navigator.deviceMemory||0)||null,
     hardwareConcurrency:Number(navigator.hardwareConcurrency||0)||null,
+    memoryTier:memoryTier(),
     crossOriginIsolated:!!window.crossOriginIsolated,
     features:{
       indexedDB:!!window.indexedDB,
@@ -200,6 +201,7 @@ async function buildDiagnostics(){
       generatedAt:new Date().toISOString(),
       userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
       runtime:diagRuntime(),
+      memory:memoryStats(),
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       appStorage,
       counts,

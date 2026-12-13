@@ -16,6 +16,7 @@ function openBookActions(book,anchor){
   add(book.favorite?t('取消收藏'):t('收藏该出版物'),async()=>{const meta=await getBookMeta(book.id);if(!meta)return;meta.favorite=!meta.favorite;await saveBookMeta(meta);renderSection()},'',book.favorite?'starOn':'star');
   add(t('移动分类'),()=>openCategoryPicker(book,anchor),'','folder');
   add(t('重新导入'),()=>updatePublication(book),'','download');
+  if(book.indexingError&&book.hasSource&&!book.indexing)add(t('重新整理'),()=>reindexPublication(book),'','refresh');
   add(t('分享'),()=>openShareMenu(book,anchor),'','upload');
   add(t('删除'),async()=>{if(!(await askConfirm(t('删除'),`确定删除《${book.displayTitle||book.title}》及其关联笔记、书签和阅读记录吗？`)))return;await deletePublication(book);renderSection()},'delete','trash');
   document.body.appendChild(menu);positionBookMenu(menu,anchor);bookMenuOpenedAt=Date.now();
@@ -49,8 +50,44 @@ async function supplementBookSource(book){
     try{renderSection()}catch(e){}
   }catch(err){say(t('补充原始包失败'),err.message||String(err))}
 }
-async function removeBookSource(book){
-  if(lockEnabled()){say(t('删除原始包（释放空间）'),t('应用锁启用期间不能删除原始包；原始包是加密的数据来源。'));return}
+// A failed parse keeps the saved package, so retrying must not ask the user to
+// pick the file again. Re-enqueue the book as a parse-only item.
+async function reindexPublication(book){
+  try{
+    const meta=await getBookMeta(book.id);
+    if(!meta)return;
+    if(!meta.hasSource){say(t('重新整理失败'),t('这本出版物没有已保存的原始包，请重新导入。'));return}
+    if(meta.indexing){say(t('重新整理'),t('这本出版物正在整理，请稍候。'));return}
+    meta.indexing=true;meta.indexingError='';meta.indexingAttempts=0;meta.indexingStartedAt=Date.now();
+    await saveBookMeta(meta);
+    try{
+      await enqueueImportBook({
+        bookId:meta.id,
+        title:meta.displayTitle||meta.title||'',
+        needsSource:true,
+        sourceBacked:true,
+        size:Number(meta.sourceSize||0),
+        // A fresh generation makes the save overwrite/clean the records of the
+        // interrupted attempt instead of leaving stale documents behind.
+        gen:Date.now(),
+        heavy:true,
+        attempts:0,
+        lastError:'',
+        batchId:'reindex:'+Date.now(),
+        batch:1,
+        batchFinal:true,
+        createdAt:Date.now()
+      });
+    }catch(err){
+      meta.indexing=false;meta.indexingError=String(err&&err.message||err);
+      await saveBookMeta(meta).catch(()=>{});
+      throw err;
+    }
+    say(t('重新整理'),t('已加入整理队列，可以继续阅读其他资料。'));
+    try{renderSection()}catch(e){}
+  }catch(err){say(t('重新整理失败'),err.message||String(err))}
+}
+async function removeBookSource(book){  if(lockEnabled()){say(t('删除原始包（释放空间）'),t('应用锁启用期间不能删除原始包；原始包是加密的数据来源。'));return}
   if(!(await askConfirm(t('删除原始包（释放空间）'),t('删除后这本出版物将不能导出分享，阅读和检索仍然可用。确定删除吗？'))))return;
   await deleteBookSource(book.id);
   const meta=await getBookMeta(book.id);

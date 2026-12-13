@@ -25,6 +25,9 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   // For a source-backed book every body is thrown away after parsing, so the
   // streaming reader can skip BLOB payloads instead of allocating them.
   const shouldAbort=typeof opts.shouldAbort==='function'?opts.shouldAbort:null;
+  // Called every few documents/assets so a tight device can trim caches and
+  // yield once instead of being killed by the browser.
+  const onCheckpoint=typeof opts.onCheckpoint==='function'?opts.onCheckpoint:null;
   const rowOpts={shouldAbort};
   if(discardBodies)rowOpts.skipBlobs=true;
   const abortCheck=()=>{if(shouldAbort&&shouldAbort())throw importCancelledError()};
@@ -404,7 +407,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const mr of documentMetadataRows){const did=normId(pick(mr,['DocumentId'],''));if(!metadataByDoc.has(did))metadataByDoc.set(did,[]);metadataByDoc.get(did).push({key:String(pick(mr,['MetadataKey'],'')),value:String(pick(mr,['ValueRich','Value'],''))});}
   const docs=[];
   for(let i=0;i<docRows.length;i++){
-    if((i&15)===0)abortCheck();
+    if((i&15)===0){abortCheck();if(onCheckpoint)await onCheckpoint()}
     const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
     const hasBody=skipLen>0||(skipLen<0&&!!blob);
     if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
@@ -570,9 +573,11 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   }
   db.close();
   const assets=[];
+  let assetIndex=0;
   if(!skipAssets||isIndexPublication)
   for(const entry of archive.innerEntries){
     abortCheck();
+    if(onCheckpoint&&(++assetIndex&15)===0)await onCheckpoint();
     if(entry.dir||entry===dbEntry)continue;
     const name=entry.name;
     const lower=name.toLowerCase();

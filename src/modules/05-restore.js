@@ -195,12 +195,17 @@ async function restoreParsedBookV2(file,pkg,e,children,idMap,paint){
   return newId;
 }
 const RESTORE_SOURCE_STREAM_MIN=48*1024*1024;
+// The same adaptive budget used by imports decides when a restored package is
+// too large to hold in memory and must stream into a temporary device file.
+function restoreSourceStreamMin(){
+  try{return Math.max(16*1024*1024,Math.min(96*1024*1024,Number(memoryBudget().dbStreamBytes)||RESTORE_SOURCE_STREAM_MIN))}catch(e){return RESTORE_SOURCE_STREAM_MIN}
+}
 let restoreTempSeq=0;
 // A restored original package can be 300 MB. Stream it into a temporary device
 // file; parse/encrypt then reads that File in slices instead of building one
 // giant Blob in JS memory.
 async function readBackupEntryFile(file,pkg,entry,paint){
-  if(Number(entry.rawBytes||0)<RESTORE_SOURCE_STREAM_MIN){
+  if(Number(entry.rawBytes||0)<restoreSourceStreamMin()){
     const fileObj=await readBackupEntryBlob(file,pkg,entry);
     return {file:fileObj,name:null,cleanup:async()=>{}};
   }

@@ -326,6 +326,7 @@ const UI_ICONS={
   check:'<path d="m5 12.5 4.5 4.5L19 7"/>',
   language:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5S14.5 18.1 12 20.5c-2.5-2.4-3.8-5.3-3.8-8.5S9.5 5.9 12 3.5z"/>',
   history:'<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6.1"/><path d="M20.6 3.4v4.8h-4.8"/><path d="M12 7.6V12l3.1 1.9"/>',
+  refresh:'<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.2 4.2v5h-5"/><path d="M12 8.2V12l2.7 1.7"/>',
   pencil:'<path d="M4 20l4.1-1 10-10-3.1-3.1-10 10z"/><path d="M13.9 6.8l3.1 3.1"/>',
   trash:'<path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.8 6.5l.8 13h8.8l.8-13M10.5 10v6M13.5 10v6"/>',
   tag:'<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.2" cy="8.2" r="1.3"/>'
@@ -362,4 +363,16 @@ Object.assign(I18N.en,{
   '取消全部导入':'Cancel all imports',
   '全部取消':'Cancel all',
   '排队和正在整理的资料会停止，未完成的记录会删除。':'Queued and running imports will stop, and unfinished records will be removed.'
+});
+Object.assign(I18N.en,{
+ '重新整理':'Re-index','重新整理失败':'Re-index failed',
+ '这本出版物没有已保存的原始包，请重新导入。':'This publication has no saved original package; import it again.',
+ '这本出版物正在整理，请稍候。':'This publication is already being indexed. Please wait.',
+ '已加入整理队列，可以继续阅读其他资料。':'Added to the indexing queue; you can keep reading other publications.'
+});
+Object.assign(I18N.ja,{
+ '重新整理':'再整理','重新整理失败':'再整理に失敗しました',
+ '这本出版物没有已保存的原始包，请重新导入。':'この出版物には保存された元のパッケージがありません。もう一度インポートしてください。',
+ '这本出版物正在整理，请稍候。':'この出版物はすでに整理中です。しばらくお待ちください。',
+ '已加入整理队列，可以继续阅读其他资料。':'整理待ちに追加しました。他の資料を読み続けられます。'
 });

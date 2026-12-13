@@ -94,11 +94,18 @@ async function finishImportQueueItem(item,remove,error){
   await readImportQueue();
   const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
   if(i>=0){
-    if(remove)importQueueCache.splice(i,1);
-    else{
-      importQueueCache[i].running=false;
-      importQueueCache[i].attempts=Number(item.attempts||importQueueCache[i].attempts||0);
-      importQueueCache[i].lastError=error||'';
+    const cur=importQueueCache[i];
+    // The item may already have been handed to another lane (for example a
+    // just-promoted source item that a parse lane picked up). Only the owner
+    // may clear its running flag or remove it.
+    const owned=!cur.running||!item.running||cur.running===item.running;
+    if(owned){
+      if(remove){importQueueCache.splice(i,1);dropImportFile(item.bookId)}
+      else{
+        cur.running=false;
+        cur.attempts=Number(item.attempts||cur.attempts||0);
+        cur.lastError=error||'';
+      }
     }
   }
   importQueueSort(importQueueCache);
@@ -156,19 +163,25 @@ async function processImportQueueItem(item){
         meta=await getBookMeta(item.bookId)||meta;
         try{bookLoadCache.delete(String(item.bookId))}catch(e){}
       }
+      // The package is now on device storage. Release the picked file handle so
+      // a long batch does not keep every chosen file (and its backing blob)
+      // alive for the rest of the session; parsing reads the stored copy.
+      dropImportFile(item.bookId);
       const i=importQueueCache.findIndex(x=>String(x.bookId)===String(item.bookId));
       if(i>=0){importQueueCache[i].stage='parse';importQueueCache[i].running=false;}
       await persistImportQueue();
       return {remove:false,error:'',stage:'parse'};
     }
-    let file=getImportFile(item.bookId);
-    if(!file)file=await getBookSourceParseInput(item.bookId);
-    if(!file)throw new Error('原始包不可用，无法整理');
+    // Parse only from the saved package when one is required. The source-first
+    // mode then works even if the original file was deleted from the device.
+    let file=item.needsSource?await getBookSourceParseInput(item.bookId):getImportFile(item.bookId);
+    if(!file&&!item.needsSource)file=await getBookSourceParseInput(item.bookId);
+    if(!file)throw new Error(item.needsSource?'已保存的原始包不可用，无法整理':'原始包不可用，无法整理');
     // A queued book with a kept source package is source-backed: persistBook
     // blanks its parsed bodies, and reading takes images from the package.
     // Skip both here so a 200-300 MB book never holds all text and media.
     const sourceBacked=!!item.needsSource&&!meta.isIndex&&(!!item.sourceBacked||Number(item.size||0)>50*1024*1024);
-    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked,shouldAbort:()=>importCancelled(item.bookId)});
+    const b=await parseJwpub(file,()=>{}, {gen:item.gen,captureSource:false,discardBodies:sourceBacked,skipAssets:sourceBacked,shouldAbort:()=>importCancelled(item.bookId),onCheckpoint:()=>memoryCheckpoint()});
     if(String(b.id)!==String(item.bookId))throw new Error('整理后的出版物 ID 与原始包不一致');
     if(item.needsSource){
       b.hasSource=true;
@@ -184,6 +197,7 @@ async function processImportQueueItem(item){
     b.manifestName=meta.manifestName||b.manifestName;
     if(importCancelled(item.bookId))throw importCancelledError();
     await saveBook(b,parsedImportSaveOptions(b,!!item.needsSource,Number(item.size||0)));
+    dropImportFile(item.bookId);
     if(!item.needsSource){try{await deleteBookSource(item.bookId)}catch(e){}}
     try{bookLoadCache.delete(String(item.bookId))}catch(e){}
     logDiag('info','后台整理出版物完成',{id:item.bookId,docs:b.docs?.length,assets:b.assets?.length,source:item.needsSource?1:0});
@@ -240,6 +254,10 @@ async function runImportQueueSource(){
 }
 async function runImportQueueLane(lane){
   if(importQueueRunning[lane]||importBusy)return;
+  // Adaptive concurrency: the budget decides how many parse lanes may run at
+  // once. On a 2GB phone this is one; on a roomy device two small books can be
+  // parsed while a big one is skipped.
+  if(importQueueActiveLanes()>=importQueueLaneLimit())return;
   importQueueRunning[lane]=true;updateImportQueueBusy();
   let item=null;
   try{
@@ -253,8 +271,13 @@ async function runImportQueueLane(lane){
     importQueueRunning[lane]=false;updateImportQueueBusy();
     try{await updateLockIndicators(true)}catch(e){}
     try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
-    if(importQueueCache&&importQueueCache.length)scheduleImportQueue(700);
+    try{if(memoryBudget().tight)memoryTrimAll()}catch(e){}
+    if(importQueueCache&&importQueueCache.length)scheduleImportQueue(180);
   }
+}
+function importQueueActiveLanes(){return (importQueueRunning.light?1:0)+(importQueueRunning.heavy?1:0)}
+function importQueueLaneLimit(){
+  try{return Math.max(1,Number(memoryBudget().maxLanes)||1)}catch(e){return 1}
 }
 function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light||importQueueSourceBusy)}
 function scheduleImportQueue(delay=800){
@@ -265,12 +288,19 @@ function scheduleImportQueue(delay=800){
   importQueueTimer=setTimeout(()=>{
     importQueueTimer=null;
     readImportQueue().then(items=>{
-      // Copy every chosen package to device storage before parsing anything.
-      if(items.some(x=>x.stage==='source')){
-        if(!importQueueSourceBusy)runImportQueueSource();
-        return;
+      // Saving a package and parsing another one overlap: the package lives in
+      // the source database, so waiting for every copy before the first parse
+      // only delays the first readable book.
+      const hasSource=items.some(x=>x.stage==='source');
+      const hasParse=items.some(x=>x.stage!=='source');
+      if(hasSource&&!importQueueSourceBusy)runImportQueueSource();
+      if(hasParse&&importQueueActiveLanes()<importQueueLaneLimit()){
+        if(!memoryCanStart(0)){scheduleImportQueue(1200);return}
+        for(const lane of IMPORT_QUEUE_LANES){
+          if(importQueueActiveLanes()>=importQueueLaneLimit())break;
+          runImportQueueLane(lane);
+        }
       }
-      for(const lane of IMPORT_QUEUE_LANES)runImportQueueLane(lane);
     }).catch(()=>{});
   },Math.max(200,Number(delay)||0));
 }

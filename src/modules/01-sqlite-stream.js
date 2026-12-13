@@ -10,10 +10,20 @@
 const SQLITE_TEMP_DB='OfflineJwLibrarySqliteTemp';
 const SQLITE_TEMP_STORE='chunks';
 const SQLITE_STREAM_CHUNK=8*1024*1024;
-const SQLITE_STREAM_PAGE_CACHE=512;
-const SQLITE_STREAM_CHUNK_CACHE=4;
-const SQLITE_STREAM_MEMORY_LIMIT=192*1024*1024;
 const SQLITE_STREAM_BATCH=4;
+// Cache sizes come from the adaptive budget (00-memory.js) instead of fixed
+// counts: a phone that is already under pressure keeps one 8MB chunk, while a
+// roomy desktop may keep three. The database itself still streams either way.
+function sqliteStreamLimits(){
+  try{
+    const b=memoryBudget();
+    return {
+      chunkCache:Math.max(1,Math.min(4,Number(b.streamChunkCache)||1)),
+      pageCacheBytes:Math.max(256*1024,Number(b.streamPageCacheBytes)||1024*1024),
+      dbStreamBytes:Math.max(48*1024*1024,Number(b.dbStreamBytes)||64*1024*1024)
+    };
+  }catch(e){return {chunkCache:2,pageCacheBytes:2*1024*1024,dbStreamBytes:96*1024*1024}}
+}
 
 function sqliteU16(b,o){return (b[o]<<8)|b[o+1]}
 function sqliteBE16(b,o){return sqliteU16(b,o)}
@@ -171,15 +181,17 @@ async function clearSqliteTempStorage(){
   try{const db=await openSqliteTempDb();await sqliteTempClearAll(db)}catch(e){}
 }
 
-function sqliteBlobStore(blob){
+function sqliteBlobStore(blob,opts){
   const size=Number(blob.size||0);
   const cache=new Map();
+  const maxChunks=Math.max(1,Number(opts&&opts.chunkCache)||sqliteStreamLimits().chunkCache);
+  const unregister=typeof memoryRegisterTrimmer==='function'?memoryRegisterTrimmer(()=>cache.clear()):()=>{};
   const getChunk=async i=>{
     if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
     const off=i*SQLITE_STREAM_CHUNK;
     const v=new Uint8Array(await blob.slice(off,Math.min(off+SQLITE_STREAM_CHUNK,size)).arrayBuffer());
     cache.set(i,v);
-    while(cache.size>SQLITE_STREAM_CHUNK_CACHE)cache.delete(cache.keys().next().value);
+    while(cache.size>maxChunks)cache.delete(cache.keys().next().value);
     return v;
   };
   return {
@@ -198,7 +210,8 @@ function sqliteBlobStore(blob){
       }
       return out;
     },
-    async cleanup(){cache.clear()}
+    async cleanup(){cache.clear();unregister()},
+    release(){cache.clear();unregister()}
   };
 }
 
@@ -247,13 +260,15 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress,shouldAbort){
   if(used)await storeBuffer(used);
   await flushBatch();
   const cache=new Map();
+  const maxChunks=sqliteStreamLimits().chunkCache;
+  const unregister=typeof memoryRegisterTrimmer==='function'?memoryRegisterTrimmer(()=>cache.clear()):()=>{};
   const readChunk=async(i)=>{
     if(cache.has(i)){const v=cache.get(i);cache.delete(i);cache.set(i,v);return v}
     const rec=await sqliteTempGet(db,sqliteChunkKey(session,i));
     if(!rec)throw new Error('临时数据库分块缺失');
     const v=new Uint8Array(await rec.blob.arrayBuffer());
     cache.set(i,v);
-    while(cache.size>SQLITE_STREAM_CHUNK_CACHE)cache.delete(cache.keys().next().value);
+    while(cache.size>maxChunks)cache.delete(cache.keys().next().value);
     return v;
   };
   return {
@@ -272,12 +287,14 @@ async function inflateZipEntryToIdbStore(entry,session,onProgress,shouldAbort){
       }
       return out;
     },
-    async cleanup(){cache.clear();await sqliteTempCleanup(session)}
+    async cleanup(){cache.clear();unregister();await sqliteTempCleanup(session)},
+    release(){cache.clear();unregister()}
   };
 }
 
 async function openStreamingSqlite(source){
-  const store=source&&typeof source.read==='function'?source:sqliteBlobStore(source);
+  const limits=sqliteStreamLimits();
+  const store=source&&typeof source.read==='function'?source:sqliteBlobStore(source,limits);
   const head=await store.read(0,100);
   if(head.length<100||String.fromCharCode(...head.subarray(0,15))!=='SQLite format 3')throw new Error('不是有效的 SQLite 数据库');
   const raw=sqliteBE16(head,16);
@@ -289,11 +306,19 @@ async function openStreamingSqlite(source){
   let decoder=null;
   try{decoder=new TextDecoder(encoding===2?'utf-16le':encoding===3?'utf-16be':'utf-8')}catch(e){decoder=new TextDecoder('utf-8')}
   const pageCache=new Map();
+  let pageCacheBytes=0,pageLimit=limits.pageCacheBytes;
+  const unregister=typeof memoryRegisterTrimmer==='function'?memoryRegisterTrimmer(()=>{pageCache.clear();pageCacheBytes=0}):()=>{};
   const tables=new Map();
   const db={
     stream:true,
     pageSize,
-    async close(){pageCache.clear()},
+    async close(){
+      pageCache.clear();pageCacheBytes=0;unregister();
+      // Release the chunk store's cache and its global trim hook too, or a
+      // closed reader would keep its 8 MB chunks reachable forever.
+      try{if(store.release)store.release()}catch(e){}
+    },
+    trimCaches(){pageCache.clear();pageCacheBytes=0},
     async cleanup(){await store.cleanup()},
     rows,
     execAsync,
@@ -381,8 +406,12 @@ async function openStreamingSqlite(source){
     if(page<1)throw new Error('SQLite 页号无效');
     if(pageCache.has(page)){const v=pageCache.get(page);pageCache.delete(page);pageCache.set(page,v);return v}
     const bytes=await store.read((page-1)*pageSize,pageSize);
-    pageCache.set(page,bytes);
-    while(pageCache.size>SQLITE_STREAM_PAGE_CACHE)pageCache.delete(pageCache.keys().next().value);
+    pageCache.set(page,bytes);pageCacheBytes+=bytes.length;
+    while(pageCacheBytes>pageLimit&&pageCache.size>1){
+      const k=pageCache.keys().next().value;
+      pageCacheBytes-=pageCache.get(k).length;
+      pageCache.delete(k);
+    }
     return bytes;
   }
   async function readPayload(page,off,size,leafKind){
@@ -630,7 +659,7 @@ async function openJwpubDbStream(entry,session,onProgress,shouldAbort){
   // Phones with enough memory read the decompressed database from chunked
   // Blobs directly; this avoids writing and re-reading 200MB through
   // IndexedDB. Chunks are separate Blobs, never one huge ArrayBuffer.
-  if(usize<=SQLITE_STREAM_MEMORY_LIMIT){
+  if(usize<=sqliteStreamLimits().dbStreamBytes){
     try{
       const blob=await inflateZipEntryToBlob(raw,onProgress,shouldAbort);
       const db=await openStreamingSqlite(sqliteBlobStore(blob));

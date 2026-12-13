@@ -20,6 +20,7 @@ function formatDiagnostics(d){
   if(d.runtime){
     const rt=d.runtime;
     if(rt.heap)lines.push(`运行内存：JS 堆 ${fmtMb(rt.heap.used)} / 上限 ${fmtMb(rt.heap.limit)}${rt.deviceMemory?` · 设备 ${rt.deviceMemory}GB`:''}${rt.hardwareConcurrency?` · ${rt.hardwareConcurrency} 核`:''}`);
+    if(d.memory)lines.push(`导入预算：${d.memory.tier==='constrained'?'低内存':d.memory.tier==='roomy'?'充裕':'均衡'} · 工作内存 ${fmtMb(d.memory.workingBytes)} · 流式缓存 ${fmtMb(d.memory.streamCacheBytes)} · 并发 ${d.memory.maxLanes} 条${d.memory.tight?' · 当前偏紧':''}${d.memory.pauses?` · 暂停 ${d.memory.pauses} 次`:''}`);
     const f=rt.features||{};
     lines.push(`运行能力：流式解压 ${f.decompressionStream?'原生':'pako 回退'} · 文件流 ${f.fileStream?'支持':'不支持'} · 持久化 ${f.storagePersist?'可用':'不可用'} · 保存对话框 ${f.savePicker?'支持':'回退下载'}`);
   }
@@ -324,6 +325,7 @@ function renderDiagnostics(box,d){
   if(d.runtime){
     kv(runtime,'设备内存',d.runtime.deviceMemory?`${d.runtime.deviceMemory} GB`:'—');
     kv(runtime,'CPU 核心',d.runtime.hardwareConcurrency?String(d.runtime.hardwareConcurrency):'—');
+    if(d.memory)kv(runtime,'导入并发',`${d.memory.maxLanes} 条${d.memory.tight?'（当前偏紧，已收缩缓存）':''}`);
     const f=d.runtime.features||{};
     chips(runtime,[
       {text:`流式解压 ${f.decompressionStream?'原生':'pako'}`,ok:!!f.decompressionStream},

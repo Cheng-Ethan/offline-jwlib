@@ -202,6 +202,11 @@ async function persistBook(book,opts={}){
     if(meta.lastOpenedAt===undefined&&previous.lastOpenedAt!==undefined)meta.lastOpenedAt=previous.lastOpenedAt;
   }
   const sealedMeta=await sealUserRecord('bookMeta',meta);
+  // Documents are flushed by bytes as well as by count: a few huge articles
+  // must not sit in the trans-action queue, and a low-memory device flushes
+  // earlier while a roomy one keeps the transaction count low.
+  let DOC_BATCH_BYTES=4*1024*1024;
+  try{const mb=memoryBudget();DOC_BATCH_BYTES=Math.max(1024*1024,Number(mb.docBatchBytes)||DOC_BATCH_BYTES)}catch(e){}
   const DOC_BATCH=32,ASSET_BATCH_BYTES=8*1024*1024,ASSET_BATCH_MAX=24;
   const writeDocsBatch=async list=>{
     if(!list.length)return;
@@ -222,14 +227,21 @@ async function persistBook(book,opts={}){
     await tick();
   };
   try{
-    if(docs)for(let i=0;i<docs.length;i+=DOC_BATCH){
-      if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
-      const list=[];
-      for(let j=i;j<Math.min(i+DOC_BATCH,docs.length);j++){
-        const d=docs[j],docId=String(d.id);
-        list.push({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord:j,...d});
+    if(docs){
+      let i=0;
+      while(i<docs.length){
+        if(typeof importCancelled==='function'&&importCancelled(id))throw importCancelledError();
+        const list=[];let bytes=0,j=i;
+        while(j<docs.length&&list.length<DOC_BATCH){
+          const d=docs[j],docId=String(d.id);
+          list.push({key:`${id}:${gen}:${docId}`,bookId:id,gen,docId,mepsId:Number(d.mepsId||0),ord:j,...d});
+          bytes+=String(d.html||d.rawHtml||'').length*2+Number(d.cipher&&(d.cipher.byteLength||d.cipher.length)||0);
+          j++;
+          if(bytes>=DOC_BATCH_BYTES)break;
+        }
+        await writeDocsBatch(list);
+        i=j;
       }
-      await writeDocsBatch(list);
     }
     let assetQueue=[],assetBytes=0;
     const flushAssets=async()=>{if(!assetQueue.length)return;const q=assetQueue;assetQueue=[];assetBytes=0;await writeAssetBatch(q)};

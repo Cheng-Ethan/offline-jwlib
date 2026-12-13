@@ -2,6 +2,11 @@
 // Everything here is pure: it takes bytes/base64 and returns bytes or text.
 // No module state, no DOM, no IndexedDB.
 const XOR='11cbb5587e32846d4c26790c633da289f66fe5842a3a585ce1bc3a294af5ada7';
+// Large bodies go through the browser's asynchronous decompressor: pako runs
+// on the main thread and a 1-2MB article would block the UI and the second
+// import lane while it expands. Small blocks stay synchronous because the
+// stream API costs more than it saves there.
+const INFLATE_ASYNC_MIN=64*1024;
 
 function randomBytes(n){const u=new Uint8Array(n);crypto.getRandomValues(u);return u}
 
@@ -156,21 +161,30 @@ async function aesCbcDecryptData(blob,ki){
 
 async function keyIv(pub){let parts=[pub.lang,pub.symbol,pub.year];if(Number(pub.issue||0)!==0)parts.push(pub.issue);const digest=await sha256Digest(new TextEncoder().encode(parts.join('_')));const full=xor(digest,bytesHex(XOR));return {key:full.slice(0,16),iv:full.slice(16,32)}}
 
+function canStreamInflate(){return typeof DecompressionStream!=='undefined'&&typeof Blob!=='undefined'&&typeof Response!=='undefined'}
+
+async function inflateWithStream(data,format){
+  const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream(format));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 async function inflateZlib(data){
-  if(window.pako&&typeof window.pako.inflate==='function')return window.pako.inflate(data);
-  if(typeof DecompressionStream!=='undefined'){
-    const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+  const large=(Number(data&&data.byteLength)||0)>=INFLATE_ASYNC_MIN;
+  if(large&&canStreamInflate()){
+    try{return await inflateWithStream(data,'deflate')}catch(e){}
   }
+  if(window.pako&&typeof window.pako.inflate==='function')return window.pako.inflate(data);
+  if(canStreamInflate())return inflateWithStream(data,'deflate');
   throw new Error('内置解压组件未能加载，请重新打开完整的单文件 HTML。');
 }
 
 async function inflateRaw(data){
-  if(window.pako&&typeof window.pako.inflateRaw==='function')return window.pako.inflateRaw(data);
-  if(typeof DecompressionStream!=='undefined'){
-    const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+  const large=(Number(data&&data.byteLength)||0)>=INFLATE_ASYNC_MIN;
+  if(large&&canStreamInflate()){
+    try{return await inflateWithStream(data,'deflate-raw')}catch(e){}
   }
+  if(window.pako&&typeof window.pako.inflateRaw==='function')return window.pako.inflateRaw(data);
+  if(canStreamInflate())return inflateWithStream(data,'deflate-raw');
   throw new Error('内置 raw 解压组件未能加载，请重新打开完整的单文件 HTML。');
 }
 
