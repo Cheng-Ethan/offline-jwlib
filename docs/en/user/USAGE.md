@@ -8,7 +8,7 @@
 2. Go to **More → Import PUB** (or use the main import button).
 3. Select one or more `.jwpub` / `.pub` files. Batch import is supported.
 4. In the confirmation dialog you can tick files individually, use Select all, or Select all new; ticking an already imported file overwrites and re-parses it.
-5. After importing, open material from the Bible / Publications / Daily Text / Meetings sections. With “full import / keep original package”, the package is saved first and the contents are indexed in a background queue; the book appears in the library immediately and becomes openable when its turn finishes. Small books are processed first; only one large book or Bible is indexed at a time.
+5. After importing, open material from the Bible / Publications / Daily Text / Meetings sections. With “full import / keep original package”, the package is saved first and the contents are indexed in a background queue; the book appears in the library immediately and becomes openable when its turn finishes. Parsing starts as soon as that book's package is saved instead of waiting for the whole batch; a low-memory device indexes one book at a time, a roomy one may index small books in parallel, and a large book or Bible always takes one slot.
 6. Opening a Bible chapter caches it on demand and prefetches the previous/next chapter; startup does not pre-cache the whole Bible. Upgrading to a new version automatically clears the previous version's chapter cache.
 
 After opening the selection dialog from **More → Import PUB**, cancelling or closing it returns to the More menu instead of dismissing the menu too.
@@ -236,7 +236,7 @@ The Research Guide can be imported in two ways:
 
 A lean book is marked "Offline rebuild" and cannot be exported as a JWPUB. To share it, choose **Add original package…** in the book's Share menu and select the official file; export then works normally. **Remove original package** frees about 150MB without affecting reading or lookup.
 
-Files over 50 MB ask whether to keep the original package, and index publications ask between full and lean import; everything else follows **Keep original package for sharing** in Settings (forced on while app lock is enabled). Once those choices are made the foreground returns immediately and both saving the package and organising run in the background. The home-header exclamation mark opens the import queue, showing “X of N” and whether it is saving a package or organising; use **Cancel/Stop** on one book or **Cancel all** to abandon queued or running work, and unfinished placeholder records are removed.
+Files over 50 MB ask whether to keep the original package, and index publications ask between full and lean import; everything else follows **Keep original package for sharing** in Settings (forced on while app lock is enabled). Once those choices are made the foreground returns immediately and both saving the package and organising run in the background. The home-header exclamation mark opens the import queue, showing “X of N” and whether it is saving a package or organising; use **Cancel/Stop** on one book or **Cancel all** to abandon queued or running work, and unfinished placeholder records are removed. If organising fails after the package was saved, the library menu offers **Re-index**, so the file does not have to be picked again.
 
 ## 10. Appearance: automatic day/night theme
 

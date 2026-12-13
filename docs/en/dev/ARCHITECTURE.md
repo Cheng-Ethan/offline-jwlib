@@ -44,6 +44,7 @@ src/index.template.html
 | `00-source-read.js` | On-demand source reads: documents, extracts, dated text, commentary and assets, with chapter/asset caches |
 | `00-source-strip.js` | `strip*` cleanup: remove parsed bodies and assets once the original package is the source of truth |
 | `00-diagnostics.js` | Event log, timings, long-task observer, import memory sampling and `buildDiagnostics()` |
+| `00-memory.js` | Adaptive memory budget: derives working memory, lane count, stream caches and document batch size from heap headroom, `deviceMemory` and core count; exposes trim and checkpoint hooks |
 | `00-daily.js` | Daily-text date keys, labels and series detection |
 | `01-importer-archive.js` | JWPUB size limits, ZIP magic checks, damaged-ZIP repair, streaming ZIP member reads and archive identity |
 | `01-sqlite-stream.js` | Page-by-page reads for large SQLite databases: Blob/IndexedDB chunks, record decoding and a small SQL subset, so the whole DB never enters memory |
@@ -80,7 +81,7 @@ src/index.template.html
 | `03-reader-dig.js` | Index extract lookup and the verse/paragraph dig panel |
 | `04-bible-toc.js` | Bible table of contents: book/chapter numbers, names and TOC rendering |
 | `04-import-dialog.js` | Import dialog: file staging, overwrite selection, import progress and button |
-| `04-import-queue.js` | Background indexing queue with light/heavy lanes, small-first ordering and resume support |
+| `04-import-queue.js` | Background indexing queue: package/parse pipeline, memory-adaptive 1–2 lanes, small-first ordering, resume and re-index |
 | `04-reader-up.js` | Reader up stack: section snapshots, TOC levels and exit-to-section |
 | `04-navigation-history.js` | Sidebar, page turning/swipe, font size, bookmarks and the reader tools menu |
 | `06-theme.js` | Automatic day/night theme, time-zone coordinates, sunrise/sunset approximation, Appearance settings group, automatic text/background contrast correction |
@@ -227,15 +228,38 @@ Limits at the top of `01-importer-security.js`: 380 MB per file, 8000 internal f
 ### 5.1 Large-file memory boundaries
 
 - JWPUB outer/inner ZIP: only the central directory and the requested member are read; STORED `contents` is addressed by offset without copying the whole package.
-- Large databases: read page by page. When memory allows (database ≤192 MB) the decompressed bytes stay as chunked Blobs; otherwise they are written to temporary IndexedDB chunks. The page cache holds 512 pages (~2 MB) and the chunk cache 4×8 MB; both are cleared on success or failure. The source-reading cache keeps recently opened databases up to a 256 MB total, so two ~100 MB books can be switched without decompressing again.
+- Large databases: read page by page. The decompressed DB stays as chunked Blobs when it fits the adaptive budget; otherwise it is written to temporary IndexedDB chunks. Cache sizes come from `00-memory.js` (roughly 1–4 MB of pages and 1–3×8 MB of chunks per lane) instead of a fixed 512 pages / 4 chunks, and a page under memory pressure keeps only one chunk. All caches are cleared on success or failure, and the queue can trim every open stream cache at a checkpoint. The source-reading cache keeps recently opened databases up to a 256 MB total, so two ~100 MB books can be switched without decompressing again.
 - A Bible imported with its original package kept stores only the book/chapter index and each chapter's `chapterId`; chapter bodies are read from the package on demand and cached per chapter on first open (encrypted while the app lock is on). Startup/unlock only warms the most recently used source database; chapters are cached on demand and the previous/next chapters are prefetched. Full pre-caching is manual from Diagnostics. Only lean/no-source Bibles get split chapter caches. Lookups use `chapterId` (`BibleChapterId`, the rowid) to seek directly in the source SQLite B-tree, and verse ranges seek to the first `BibleVerseId`, so only that chapter/range is decrypted instead of scanning the whole table. Decrypted text is cached per chapter; the whole Bible is never held as one JS text array. The database chunk cache is capped at 4×8 MB.
-- A standard PUB import writes only a placeholder record in the foreground and hands the file handle to the queue. The queue first writes every original package to the device (chunk-encrypted under app lock; plaintext above 32 MB in 8 MB chunks), and only after that parses TOC and bodies book by book. The book appears first and is openable only after the `indexing` flag is cleared. The queue supports per-book and cancel-all actions; `importCancelRequested` is checked during source saving, parsing and storage writes. Cancelling removes the placeholder and restores the previous book record when overwriting. After each book the queue closes only that book's source database (`closeBookSourceDb()`), keeping a Bible the user is reading warm; orphan cleanup closes source caches only when it actually removed records, so a later scripture link does not re-inflate the whole Bible.
+- A standard PUB import writes only a placeholder record in the foreground and hands the file handle to the queue. The queue writes the original package to the device (chunk-encrypted under app lock; plaintext above 32 MB in 8 MB chunks) and starts parsing that book as soon as its package is on disk, while the remaining packages keep saving. The book appears first and is openable only after the `indexing` flag is cleared. Concurrency comes from `00-memory.js`: a low-memory device runs one parse lane, a roomy one may run two, and a large book or Bible always occupies one. Every few documents or assets the parser checks memory and yields at a safe point. The queue supports per-book and cancel-all actions; `importCancelRequested` is checked during source saving, parsing and storage writes. Cancelling removes the placeholder and restores the previous book record when overwriting. The picked file handle is released once its package is saved, and parsing reads the stored package, so a failed parse can be retried from the library menu with **Re-index** without picking the file again. After each book the queue closes only that book's source database (`closeBookSourceDb()`), keeping a Bible the user is reading warm; orphan cleanup closes source caches only when it actually removed records, so a later scripture link does not re-inflate the whole Bible.
 - A non-index publication with its original package kept and a source file over 50 MB uses `sourceBacked`: only book/TOC/document metadata is written; bodies, extracts, images and fonts are read from the package on demand, so no second media copy is stored. A publication that kept its original package reads article images and fonts directly from the package's inner ZIP by the `jwpub-media://` file name and no longer stores a second `bookAssets` copy; only publications without a package use the images stored in `bookAssets` at import time.
 - Save documents, images and Bible chapters in batches, yielding between batches; this avoids one huge readwrite transaction freezing the interface.
 - Parsed-book backups: split into book, document blocks, image/extract packs and an aux entry; restore writes them one at a time instead of `JSON.parse`-ing the whole book.
 - Legacy JWPUB sharing: reuse the inner ZIP and write the outer ZIP as a stream; CRC is computed per chunk.
 - Official `.jwlibrary`: read and copy Blob members; only `userData.db` still enters sql.js as a whole database (260 MB cap).
 - Compatibility paths that remain: old `parsed` whole-book backups and old `jwpubEnc` whole-package encrypted sources; they are only used when reading old data and use more memory than the new formats.
+
+### 5.2 Adaptive memory budget
+
+`00-memory.js` is the single budget source for background jobs; it samples on every call instead of caching:
+
+```
+reserve  = clamp(heap limit × 15%, 64 MB, 128 MB)
+headroom = max(0, heap limit − used − reserve)
+working  = clamp(headroom × 0.5, 48 MB, 512 MB)
+```
+
+The tier comes from `navigator.deviceMemory` and `hardwareConcurrency` (Chrome caps `deviceMemory` at 8):
+
+| Tier | Condition | Parse lanes | Total stream cache | DB streaming threshold | Document batch |
+|---|---|---|---|---|---|
+| constrained | ≤2 GB or ≤4 cores | 1 | 8 MB | 64 MB | 2–3 MB |
+| balanced | 3–4 GB | 2 | 16 MB | `clamp(working×0.4, 64, 160 MB)` | 4–6 MB |
+| roomy | ≥6 GB and ≥8 cores | 2 | 32 MB | `min(192 MB, working×0.4)` | 8–12 MB |
+
+- `memoryBudget()` returns `maxLanes`, `streamPageCacheBytes`, `streamChunkCache`, `dbStreamBytes`, `docBatchBytes` and `tight`. Without `performance.memory` (Safari/Firefox) it falls back to tier defaults, which are still bounded.
+- Above 0.78 pressure (`used/limit`) no new lane starts and caches are halved; above 0.88 only one chunk is kept and `memoryCheckpoint()` yields once. Checkpoints run every 16 documents/assets, never in the middle of one item.
+- Streaming readers register `trimCaches` through `memoryRegisterTrimmer()`; the queue calls `memoryTrimAll()` when memory is tight or a lane finishes, and closes unregister.
+- Restore uses the same `dbStreamBytes` to decide whether a package stays in memory or streams into a temporary device file.
 
 ## 6. Reader and security boundary
 
