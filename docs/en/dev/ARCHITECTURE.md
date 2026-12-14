@@ -44,7 +44,8 @@ src/index.template.html
 | `00-source-read.js` | On-demand source reads: documents, extracts, dated text, commentary and assets, with chapter/asset caches |
 | `00-source-strip.js` | `strip*` cleanup: remove parsed bodies and assets once the original package is the source of truth |
 | `00-diagnostics.js` | Event log, timings, long-task observer, import memory sampling and `buildDiagnostics()` |
-| `00-memory.js` | Adaptive memory budget: derives working memory, lane count, stream caches and document batch size from heap headroom, `deviceMemory` and core count; exposes trim and checkpoint hooks |
+| `00-memory.js` | Adaptive memory budget: derives working memory, lane count, decode worker count, stream caches and document batch size from heap headroom, `deviceMemory` and core count; exposes trim and checkpoint hooks |
+| `00-decode.js` | Body decode worker pool: AES decrypt, zlib/raw inflate and UTF-8 decode run in parallel background threads, sized from memory and remaining queue items |
 | `00-daily.js` | Daily-text date keys, labels and series detection |
 | `01-importer-archive.js` | JWPUB size limits, ZIP magic checks, damaged-ZIP repair, streaming ZIP member reads and archive identity |
 | `01-sqlite-stream.js` | Page-by-page reads for large SQLite databases: Blob/IndexedDB chunks, record decoding and a small SQL subset, so the whole DB never enters memory |
@@ -250,16 +251,25 @@ working  = clamp(headroom × 0.5, 48 MB, 512 MB)
 
 The tier comes from `navigator.deviceMemory` and `hardwareConcurrency` (Chrome caps `deviceMemory` at 8):
 
-| Tier | Condition | Parse lanes | Total stream cache | DB streaming threshold | Document batch |
-|---|---|---|---|---|---|
-| constrained | ≤2 GB or ≤4 cores | 1 | 8 MB | 64 MB | 2–3 MB |
-| balanced | 3–4 GB | 2 | 16 MB | `clamp(working×0.4, 64, 160 MB)` | 4–6 MB |
-| roomy | ≥6 GB and ≥8 cores | 2 | 32 MB | `min(192 MB, working×0.4)` | 8–12 MB |
+| Tier | Condition | Parse lanes | Decode workers | Total stream cache | DB streaming threshold | Document batch |
+|---|---|---|---|---|---|---|
+| constrained | ≤2 GB or ≤4 cores | 1 | 1 | 8 MB | 64 MB | 2–3 MB |
+| balanced | 3–4 GB | 2 | 2 (capped by cores) | 16 MB | `clamp(working×0.4, 64, 160 MB)` | 4–6 MB |
+| roomy | ≥6 GB and ≥8 cores | 2 | 3 (capped by cores) | 32 MB | `min(192 MB, working×0.4)` | 8–12 MB |
 
-- `memoryBudget()` returns `maxLanes`, `streamPageCacheBytes`, `streamChunkCache`, `dbStreamBytes`, `docBatchBytes` and `tight`. Without `performance.memory` (Safari/Firefox) it falls back to tier defaults, which are still bounded.
+- `memoryBudget()` returns `maxLanes`, `decodeWorkers`, `streamPageCacheBytes`, `streamChunkCache`, `dbStreamBytes`, `docBatchBytes` and `tight`. Without `performance.memory` (Safari/Firefox) it falls back to tier defaults, which are still bounded.
 - Above 0.78 pressure (`used/limit`) no new lane starts and caches are halved; above 0.88 only one chunk is kept and `memoryCheckpoint()` yields once. Checkpoints run every 16 documents/assets, never in the middle of one item.
 - Streaming readers register `trimCaches` through `memoryRegisterTrimmer()`; the queue calls `memoryTrimAll()` when memory is tight or a lane finishes, and closes unregister.
 - Restore uses the same `dbStreamBytes` to decide whether a package stays in memory or streams into a temporary device file.
+
+### 5.3 Body decode workers
+
+`00-decode.js` moves AES-CBC decrypt, zlib/raw inflate and UTF-8 decode of document bodies into a Worker pool; SQLite page reads and IndexedDB writes stay on the main thread. One large book can therefore use several cores instead of a single serial decode chain.
+
+- The pool size starts at `memoryBudget().decodeWorkers` and the queue bounds it by the remaining items: `min(budget, max(2, queue length))`. It drops to one under memory pressure, shuts down when the queue is empty, and mutates after 15 seconds idle.
+- The document loop keeps 2–4 decodes in flight and collects results in order. Cancelling does not wait for in-flight jobs; their rejections are silenced.
+- Workers receive only a `Blob`, the key and the IV, and return the HTML string plus the decode mode. A failed or crashed worker falls back to the main-thread `decryptContentAny()` with the same behaviour as before.
+- Without `Worker`, `DecompressionStream` or `crypto.subtle` the main-thread path is used, so compatibility does not regress. Diagnostics show the current worker count, decoded documents and fallback count.
 
 ## 6. Reader and security boundary
 

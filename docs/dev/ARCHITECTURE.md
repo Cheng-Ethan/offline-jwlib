@@ -44,7 +44,8 @@ src/index.template.html
 | `00-source-read.js` | 按需读取原始包：正文、摘录、日期文本、注释与图片，含章节/资源缓存 |
 | `00-source-strip.js` | `strip*` 清理：原始包成为唯一来源后移除已解析正文与资源 |
 | `00-diagnostics.js` | 事件日志、计时、长任务观察、导入内存采样与 `buildDiagnostics()` |
-| `00-memory.js` | 自适应内存预算：按 JS 堆余量、`deviceMemory` 与核心数给出工作内存、并发车道数、流式缓存与文档批次，并提供收缩/检查点钩子 |
+| `00-memory.js` | 自适应内存预算：按 JS 堆余量、`deviceMemory` 与核心数给出工作内存、并发车道数、解码线程数、流式缓存与文档批次，并提供收缩/检查点钩子 |
+| `00-decode.js` | 正文解码线程池：AES 解密、zlib/raw 解压与 UTF-8 解码在后台线程并行完成，按内存与剩余资料数调整线程数 |
 | `00-daily.js` | 每日经文的日期键、日期标签与系列识别 |
 | `01-importer-archive.js` | JWPUB 体积上限、ZIP 魔数校验、损坏 ZIP 重建、流式 ZIP 成员读取与归档身份读取 |
 | `01-sqlite-stream.js` | 大体积 SQLite 按页读取：Blob/IndexedDB 分块、记录解码、简化 SQL 查询，避免整库进入内存 |
@@ -253,16 +254,25 @@ working  = clamp(headroom × 0.5, 48 MB, 512 MB)
 
 档位由 `navigator.deviceMemory` 与 `hardwareConcurrency` 决定（Chrome 的 `deviceMemory` 最多报 8）：
 
-| 档位 | 条件 | 解析车道 | 流式缓存总量 | 数据库流式阈值 | 文档批次 |
-|---|---|---|---|---|---|
-| constrained | ≤2 GB 或 ≤4 核 | 1 | 8 MB | 64 MB | 2–3 MB |
-| balanced | 3–4 GB | 2 | 16 MB | `clamp(working×0.4, 64, 160 MB)` | 4–6 MB |
-| roomy | ≥6 GB 且 ≥8 核 | 2 | 32 MB | `min(192 MB, working×0.4)` | 8–12 MB |
+| 档位 | 条件 | 解析车道 | 解码线程 | 流式缓存总量 | 数据库流式阈值 | 文档批次 |
+|---|---|---|---|---|---|---|
+| constrained | ≤2 GB 或 ≤4 核 | 1 | 1 | 8 MB | 64 MB | 2–3 MB |
+| balanced | 3–4 GB | 2 | 2（受核心数限制） | 16 MB | `clamp(working×0.4, 64, 160 MB)` | 4–6 MB |
+| roomy | ≥6 GB 且 ≥8 核 | 2 | 3（受核心数限制） | 32 MB | `min(192 MB, working×0.4)` | 8–12 MB |
 
-- `memoryBudget()` 返回 `maxLanes`、`streamPageCacheBytes`、`streamChunkCache`、`dbStreamBytes`、`docBatchBytes`、`tight`。`performance.memory` 不可用时（Safari/Firefox）退回档位默认值，结果仍然有界。
+- `memoryBudget()` 返回 `maxLanes`、`decodeWorkers`、`streamPageCacheBytes`、`streamChunkCache`、`dbStreamBytes`、`docBatchBytes`、`tight`。`performance.memory` 不可用时（Safari/Firefox）退回档位默认值，结果仍然有界。
 - 压力（`used/limit`）超过 0.78 时不再放新车道，缓存收缩一半；超过 0.88 时只保留 1 个分块，并在 `memoryCheckpoint()` 里让出一次。检查点只在解析每 16 篇文档/资源时调用，不中断正在处理的那一篇。
 - 流式读取把 `trimCaches` 注册到 `memoryRegisterTrimmer()`，队列在内存紧张或车道结束时调用 `memoryTrimAll()`；句柄关闭时注销，避免泄漏。
 - 恢复使用同一个 `dbStreamBytes` 决定原始包是留在内存还是写入临时设备文件。
+
+### 5.3 正文解码线程
+
+`00-decode.js` 把正文的 AES-CBC 解密、zlib/raw 解压和 UTF-8 解码放进 Worker 池；SQLite 翻页和 IndexedDB 写入仍在主线程。这样一本大书也能同时占用多个核心，而不是只有一条串行解压链。
+
+- 线程数取 `memoryBudget().decodeWorkers`，再由队列用剩余资料数收口：`min(预算, max(2, 队列长度))`；内存偏紧或队列为空时降为 1 或全部关闭，空闲 15 秒后自动回收。
+- 文档循环保持 2–4 个解码任务在途，按原顺序收集结果；取消时不再等待在途任务，未完成的 Promise 做静默处理。
+- 工作线程只接收 `Blob`、密钥和 IV，返回 HTML 字符串与解码模式；失败或线程崩溃时回退到主线程的 `decryptContentAny()`，行为与旧路径一致。
+- 浏览器不支持 `Worker`、`DecompressionStream` 或 `crypto.subtle` 时直接用主线程路径，不会降低兼容性。诊断面板会显示当前线程数、已解码篇数和回退次数。
 
 ## 6. 阅读与安全边界
 
