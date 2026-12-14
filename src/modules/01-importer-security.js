@@ -263,7 +263,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
     const rawContent=pick(er,['Content','Html','HTML','Data'],null),skipLen=skippedBlobLen(rawContent);
     const blob=skipLen>=0?null:bytes(rawContent);
     let html='';
-    if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedExtracts++;console.warn('无法解密摘录',id,e)}}
+    if(blob){try{const r=await decodeContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedExtracts++;console.warn('无法解密摘录',id,e)}}
     if(!html){const plain=pick(er,['Html','HTML','Text'],null);if(typeof plain==='string')html=plain;}
     if(!html&&!(discardBodies&&skipLen>0))continue;
     for(const de of related){
@@ -305,7 +305,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const row of datedTextRows){
     abortCheck();
     const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
-    if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedDated++}}
+    if(blob){try{const r=await decodeContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedDated++}}
     if(!html&&!(discardBodies&&skipLen>0))continue;
     datedTexts.push({id:Number(pick(row,['DatedTextId','Id'],0)),documentId:Number(pick(row,['DocumentId'],0)),link:String(pick(row,['Link'],'')),firstDateOffset:Number(pick(row,['FirstDateOffset'],0)),lastDateOffset:Number(pick(row,['LastDateOffset'],pick(row,['FirstDateOffset'],0))),caption:String(pick(row,['CaptionRich','Caption','Title'],'每日经文')||'每日经文'),html:discardBodies?'':html,beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0))});
   }
@@ -314,7 +314,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const [kind,list] of [['paragraph',paragraphCommentaryRows],['verse',verseCommentaryRows]]){
     for(const row of list){
       const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
-      if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedCommentary++}}
+      if(blob){try{const r=await decodeContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedCommentary++}}
       if(!html&&!(discardBodies&&skipLen>0))continue;
       commentaries.push({id:Number(pick(row,[kind==='paragraph'?'ParagraphCommentaryId':'VerseCommentaryId','Id'],0)),kind,label:String(pick(row,['Label','Title'],kind==='paragraph'?'段落注释':'经文注释')||''),html:discardBodies?'':html,commentaryMepsDocumentId:Number(pick(row,['CommentaryMepsDocumentId'],0)),beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0)),commentaryType:Number(pick(row,['CommentaryType'],0))});
     }
@@ -406,23 +406,45 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const metadataByDoc=new Map();
   for(const mr of documentMetadataRows){const did=normId(pick(mr,['DocumentId'],''));if(!metadataByDoc.has(did))metadataByDoc.set(did,[]);metadataByDoc.get(did).push({key:String(pick(mr,['MetadataKey'],'')),value:String(pick(mr,['ValueRich','Value'],''))});}
   const docs=[];
+  // Keep several body decodes in flight: the worker pool can then use more than
+  // one core for a single large publication instead of one document at a time.
+  const decodeWindow=Math.max(2,Math.min(4,(typeof decodePoolLimit==='function'?decodePoolLimit():1)*2));
+  let docNext=0;
+  const docPending=[];
+  const docFailure=(i,e)=>{importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)};
+  const scheduleDocs=async()=>{
+    while(docPending.length<decodeWindow&&docNext<docRows.length){
+      const i=docNext++;
+      if((i&15)===0){abortCheck();if(onCheckpoint)await onCheckpoint()}
+      const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
+      const hasBody=skipLen>0||(skipLen<0&&!!blob);
+      if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;docPending.push({i,kind:'empty'});continue}
+      if(blob&&blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);docPending.push({i,kind:'dropped'});continue}
+      try{
+        const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
+        if(isIndexPublication){docPending.push({i,kind:'cipher',meta,cipher:blob});}
+        else if(blob){
+          const p=decodeContentAny(blob,ki);
+          // A cancel may abort the scheduling loop before every promise is
+          // awaited; keep those rejections from surfacing as unhandled.
+          p.catch(()=>{});
+          docPending.push({i,kind:'body',meta,p});
+        }else{
+          docPending.push({i,kind:'body',meta,p:Promise.resolve({html:'',mode:''})});
+        }
+      }catch(e){docFailure(i,e);docPending.push({i,kind:'dropped'});}
+    }
+  };
   for(let i=0;i<docRows.length;i++){
-    if((i&15)===0){abortCheck();if(onCheckpoint)await onCheckpoint()}
-    const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
-    const hasBody=skipLen>0||(skipLen<0&&!!blob);
-    if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
-    if(blob&&blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);continue}
-    try{
-      const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
-      if(isIndexPublication){docs.push({...meta,cipher:blob});}
-      else if(blob){
-        const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
-        docs.push({...meta,rawHtml:discardBodies?'':decoded.html});
-      }else{
-        docs.push({...meta,rawHtml:''});
-      }
-    }catch(e){importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)}
-    if(i%5===0)onProgress(isIndexPublication?`正在整理文档… ${i+1}/${docRows.length}`:`正在解密正文… ${i+1}/${docRows.length}`);
+    await scheduleDocs();
+    const item=docPending.shift();
+    if(!item)break;
+    if(item.kind==='cipher')docs.push({...item.meta,cipher:item.cipher});
+    else if(item.kind==='body'){
+      try{const decoded=await item.p;noteMode(decoded.mode);docs.push({...item.meta,rawHtml:discardBodies?'':decoded.html});}
+      catch(e){docFailure(item.i,e);}
+    }
+    if(item.i%5===0)onProgress(isIndexPublication?`正在整理文档… ${item.i+1}/${docRows.length}`:`正在解密正文… ${item.i+1}/${docRows.length}`);
   }
   if(!docs.length&&!bibleData)throw new Error(`没有成功解密任何正文，也没有识别到圣经经文表。\n已读取 Document ${docRows.length} 条，失败 ${importReport.failedDocs} 条。\n请确认此 PUB 版本是否受支持，并把这条信息反馈。`);
   const attemptedDocs=docRows.length-Number(importReport.emptyDocs||0);

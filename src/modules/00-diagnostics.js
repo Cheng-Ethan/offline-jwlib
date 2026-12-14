@@ -153,6 +153,7 @@ function diagRuntime(){
       indexedDB:!!window.indexedDB,
       fileStream:typeof Blob!=='undefined'&&typeof Blob.prototype.stream==='function',
       decompressionStream:typeof DecompressionStream==='function',
+      worker:typeof Worker==='function',
       storagePersist:!!(navigator.storage&&navigator.storage.persist),
       savePicker:typeof window.showSaveFilePicker==='function',
       shareFiles:!!(navigator.canShare&&navigator.share)
@@ -202,6 +203,7 @@ async function buildDiagnostics(){
       userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
       runtime:diagRuntime(),
       memory:memoryStats(),
+      decode:decodePoolSnapshot(),
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       appStorage,
       counts,

@@ -26,6 +26,11 @@ function memoryHeapSample(){
   }catch(e){return null}
 }
 
+function memoryCoreCount(){
+  const cores=Number(typeof navigator!=='undefined'&&navigator.hardwareConcurrency||0);
+  return cores>0?cores:4;
+}
+
 function memoryTier(){
   const dm=Number(typeof navigator!=='undefined'&&navigator.deviceMemory||0);
   const cores=Number(typeof navigator!=='undefined'&&navigator.hardwareConcurrency||0);
@@ -78,6 +83,12 @@ function memoryBudget(){
   }
   let docBatch=Math.min(12*1024*1024,Math.max(2*1024*1024,Math.round(working*0.06)));
   if(tier==='constrained')docBatch=Math.min(docBatch,3*1024*1024);
+  // Decode workers leave one core for the UI and the SQLite reader. More
+  // workers mostly help text-heavy books; a 2GB phone gets one, and a page that
+  // is already tight drops back to one until pressure falls.
+  const cores=memoryCoreCount();
+  let decodeWorkers=tier==='constrained'?1:tier==='roomy'?Math.min(3,Math.max(1,cores-1)):Math.min(2,Math.max(1,cores-1));
+  if(pressure>MEM_HIGH_WATER)decodeWorkers=1;
   return {
     tier,heap:heap?{used,limit}:null,pressure,
     workingBytes:working,
@@ -88,6 +99,7 @@ function memoryBudget(){
     dbStreamBytes:dbStream,
     docBatchBytes:docBatch,
     maxLanes,
+    decodeWorkers,
     tight:!!heap&&pressure>MEM_HIGH_WATER
   };
 }
@@ -142,6 +154,7 @@ function memoryStats(){
     dbStreamBytes:b.dbStreamBytes,
     docBatchBytes:b.docBatchBytes,
     maxLanes:b.maxLanes,
+    decodeWorkers:b.decodeWorkers,
     tight:b.tight,
     trimmers:memTrimmers?memTrimmers.size:0,
     samples:memCounters.samples,

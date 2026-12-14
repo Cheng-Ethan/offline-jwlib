@@ -273,11 +273,26 @@ async function runImportQueueLane(lane){
     try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
     try{if(memoryBudget().tight)memoryTrimAll()}catch(e){}
     if(importQueueCache&&importQueueCache.length)scheduleImportQueue(180);
+    else try{if(typeof decodePoolShutdown==='function')decodePoolShutdown()}catch(e){}
   }
 }
 function importQueueActiveLanes(){return (importQueueRunning.light?1:0)+(importQueueRunning.heavy?1:0)}
 function importQueueLaneLimit(){
   try{return Math.max(1,Number(memoryBudget().maxLanes)||1)}catch(e){return 1}
+}
+// Decode workers follow the memory tier and the work that is actually left: a
+// single remaining book keeps at most two (one to decode while the main thread
+// reads SQLite), a longer batch may use the full pool, and an empty queue
+// releases them instead of leaving idle threads for the rest of the session.
+function syncDecodePool(items){
+  try{
+    if(typeof decodePoolSetBudget!=='function')return;
+    if(typeof decodePoolShutdown!=='function')return;
+    if(!items||!items.length){decodePoolShutdown();return}
+    const b=memoryBudget();
+    const want=Math.min(Math.max(1,Number(b.decodeWorkers)||1),Math.max(2,items.length));
+    decodePoolSetBudget(b.tight?1:want);
+  }catch(e){}
 }
 function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light||importQueueSourceBusy)}
 function scheduleImportQueue(delay=800){
@@ -293,6 +308,7 @@ function scheduleImportQueue(delay=800){
       // only delays the first readable book.
       const hasSource=items.some(x=>x.stage==='source');
       const hasParse=items.some(x=>x.stage!=='source');
+      syncDecodePool(items);
       if(hasSource&&!importQueueSourceBusy)runImportQueueSource();
       if(hasParse&&importQueueActiveLanes()<importQueueLaneLimit()){
         if(!memoryCanStart(0)){scheduleImportQueue(1200);return}
