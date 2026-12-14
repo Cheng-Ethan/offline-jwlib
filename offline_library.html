@@ -5987,6 +5987,7 @@ function diagRuntime(){
       indexedDB:!!window.indexedDB,
       fileStream:typeof Blob!=='undefined'&&typeof Blob.prototype.stream==='function',
       decompressionStream:typeof DecompressionStream==='function',
+      worker:typeof Worker==='function',
       storagePersist:!!(navigator.storage&&navigator.storage.persist),
       savePicker:typeof window.showSaveFilePicker==='function',
       shareFiles:!!(navigator.canShare&&navigator.share)
@@ -6036,6 +6037,7 @@ async function buildDiagnostics(){
       userAgent:(typeof navigator!=='undefined'&&navigator.userAgent)||'',
       runtime:diagRuntime(),
       memory:memoryStats(),
+      decode:decodePoolSnapshot(),
       storage:storage?{usage:storage.usage,quota:storage.quota,persisted}:null,
       appStorage,
       counts,
@@ -6079,6 +6081,11 @@ function memoryHeapSample(){
     if(!used||!limit)return null;
     return {used,limit,total:Number(m.totalJSHeapSize||0)};
   }catch(e){return null}
+}
+
+function memoryCoreCount(){
+  const cores=Number(typeof navigator!=='undefined'&&navigator.hardwareConcurrency||0);
+  return cores>0?cores:4;
 }
 
 function memoryTier(){
@@ -6133,6 +6140,12 @@ function memoryBudget(){
   }
   let docBatch=Math.min(12*1024*1024,Math.max(2*1024*1024,Math.round(working*0.06)));
   if(tier==='constrained')docBatch=Math.min(docBatch,3*1024*1024);
+  // Decode workers leave one core for the UI and the SQLite reader. More
+  // workers mostly help text-heavy books; a 2GB phone gets one, and a page that
+  // is already tight drops back to one until pressure falls.
+  const cores=memoryCoreCount();
+  let decodeWorkers=tier==='constrained'?1:tier==='roomy'?Math.min(3,Math.max(1,cores-1)):Math.min(2,Math.max(1,cores-1));
+  if(pressure>MEM_HIGH_WATER)decodeWorkers=1;
   return {
     tier,heap:heap?{used,limit}:null,pressure,
     workingBytes:working,
@@ -6143,6 +6156,7 @@ function memoryBudget(){
     dbStreamBytes:dbStream,
     docBatchBytes:docBatch,
     maxLanes,
+    decodeWorkers,
     tight:!!heap&&pressure>MEM_HIGH_WATER
   };
 }
@@ -6197,12 +6211,218 @@ function memoryStats(){
     dbStreamBytes:b.dbStreamBytes,
     docBatchBytes:b.docBatchBytes,
     maxLanes:b.maxLanes,
+    decodeWorkers:b.decodeWorkers,
     tight:b.tight,
     trimmers:memTrimmers?memTrimmers.size:0,
     samples:memCounters.samples,
     peakUsed:memCounters.peakUsed,
     pauses:memCounters.pauses,
     waits:memCounters.waits
+  };
+}
+
+// Off-main-thread body decoding: AES-CBC decrypt, zlib/raw inflate and UTF-8
+// decode. SQLite page traversal and IndexedDB writes stay on the main thread,
+// but this is the CPU-heavy half of a text import, and a small pool lets one
+// large publication use more than one core.
+//
+// The pool size comes from the memory budget and the number of items left in
+// the queue: a 2GB phone keeps one worker, a roomy desktop may run three, and
+// a nearly finished batch does not leave idle workers behind.
+const DECODE_WORKER_SOURCE=`var keyCache={};
+function hexToBytes(h){var n=(h||'').length>>1,u=new Uint8Array(n);for(var i=0;i<n;i++)u[i]=parseInt(h.substr(i*2,2),16);return u}
+function inflate(u8,fmt){var stream=new Blob([u8]).stream().pipeThrough(new DecompressionStream(fmt));return new Response(stream).arrayBuffer().then(function(b){return new Uint8Array(b)})}
+function text(u8){return new TextDecoder('utf-8',{fatal:false}).decode(u8)}
+async function importKey(hex){
+  if(keyCache[hex])return keyCache[hex];
+  var key=await crypto.subtle.importKey('raw',hexToBytes(hex),{name:'AES-CBC'},false,['decrypt']);
+  keyCache[hex]=key;return key;
+}
+self.onmessage=async function(e){
+  var m=e.data||{},id=m.id;
+  try{
+    var buf=await m.blob.arrayBuffer();
+    var raw=new Uint8Array(buf),plain=null;
+    try{
+      var key=await importKey(m.keyHex);
+      plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-CBC',iv:hexToBytes(m.ivHex)},key,buf));
+    }catch(err){plain=null}
+    var attempts=[];
+    if(plain)attempts.push(['aes+zlib',plain,'deflate'],['aes+raw',plain,'deflate-raw']);
+    attempts.push(['plain+zlib',raw,'deflate'],['plain+raw',raw,'deflate-raw']);
+    for(var i=0;i<attempts.length;i++){
+      try{
+        var out=await inflate(attempts[i][1],attempts[i][2]);
+        var html=text(out);
+        if(html)return self.postMessage({id:id,ok:true,html:html,mode:attempts[i][0]});
+      }catch(err){}
+    }
+    try{
+      var txt=text(raw);
+      if(/<\\s*[a-zA-Z!]/.test(txt))return self.postMessage({id:id,ok:true,html:txt,mode:'plain-text'});
+    }catch(err){}
+    self.postMessage({id:id,ok:false,error:'decode-failed'});
+  }catch(err){
+    self.postMessage({id:id,ok:false,error:String(err&&err.message||err)});
+  }
+};`;
+let decodeWorkerUrl=null;
+let decodePoolBudget=0;
+let decodeSeq=0;
+let decodeIdleTimer=null;
+const decodeWorkers=[];
+const decodeQueue=[];
+const decodePoolStats={created:0,decoded:0,failed:0,fallbacks:0,peakActive:0};
+
+function decodeWorkersSupported(){
+  try{
+    return typeof Worker==='function'&&typeof Blob==='function'&&typeof DecompressionStream==='function'
+      &&typeof crypto!=='undefined'&&!!crypto.subtle&&typeof URL!=='undefined'&&typeof URL.createObjectURL==='function';
+  }catch(e){return false}
+}
+function decodeWorkerUrlFor(){
+  if(decodeWorkerUrl)return decodeWorkerUrl;
+  decodeWorkerUrl=URL.createObjectURL(new Blob([DECODE_WORKER_SOURCE],{type:'text/javascript'}));
+  return decodeWorkerUrl;
+}
+// 0 means "ask the memory budget". The queue overrides it with the number of
+// remaining items so a final book does not spin up the whole pool.
+function decodePoolSetBudget(n){
+  decodePoolBudget=Math.max(0,Math.min(4,Number(n)||0));
+  decodePoolPump();
+}
+function decodePoolLimit(){
+  if(!decodeWorkersSupported())return 0;
+  if(decodePoolBudget>0)return decodePoolBudget;
+  try{return Math.max(0,Math.min(4,Number(memoryBudget().decodeWorkers)||1))}catch(e){return 1}
+}
+function decodePoolIdleWorker(){
+  for(const rec of decodeWorkers)if(!rec.job)return rec;
+  return null;
+}
+function decodeKillWorker(rec){
+  const i=decodeWorkers.indexOf(rec);
+  if(i>=0)decodeWorkers.splice(i,1);
+  try{rec.worker.terminate()}catch(e){}
+}
+function decodePoolFallback(job,error){
+  decodePoolStats.fallbacks++;
+  // Keep the same fallback chain as the main thread; this also covers a worker
+  // that failed to start or crashed halfway through a batch.
+  decryptContentAny(job.blob,job.ki).then(
+    r=>job.resolve(r),
+    e=>{decodePoolStats.failed++;job.reject(e||new Error(error||'解码失败'))}
+  );
+}
+function decodeEnsureWorker(){
+  if(decodeWorkers.length>=decodePoolLimit())return null;
+  try{
+    const worker=new Worker(decodeWorkerUrlFor());
+    const rec={worker,job:null};
+    worker.onmessage=e=>{
+      const m=e.data||{},job=rec.job;
+      if(!job||job.id!==m.id)return;
+      rec.job=null;
+      if(m.ok){decodePoolStats.decoded++;job.resolve({html:m.html,mode:m.mode})}
+      else decodePoolFallback(job,m.error);
+      decodePoolPump();
+    };
+    worker.onerror=e=>{
+      const job=rec.job;rec.job=null;
+      const msg=String(e&&e.message||'解码线程出错');
+      decodeKillWorker(rec);
+      if(job)decodePoolFallback(job,msg);
+      decodePoolPump();
+    };
+    worker.onmessageerror=()=>{
+      const job=rec.job;rec.job=null;
+      decodeKillWorker(rec);
+      if(job)decodePoolFallback(job,'解码线程消息错误');
+      decodePoolPump();
+    };
+    decodeWorkers.push(rec);
+    decodePoolStats.created++;
+    return rec;
+  }catch(e){return null}
+}
+function decodePoolScheduleIdle(){
+  try{clearTimeout(decodeIdleTimer)}catch(e){}
+  decodeIdleTimer=setTimeout(()=>{
+    decodeIdleTimer=null;
+    if(decodeQueue.length||decodeWorkers.some(w=>!!w.job))return;
+    decodePoolShutdown();
+  },15000);
+}
+function decodePoolShutdown(){
+  try{clearTimeout(decodeIdleTimer)}catch(e){}
+  decodeIdleTimer=null;
+  for(const rec of decodeWorkers.splice(0)){
+    const job=rec.job;
+    rec.job=null;
+    try{rec.worker.terminate()}catch(e){}
+    if(job)decodePoolFallback(job,'解码线程已关闭');
+  }
+  const rest=decodeQueue.splice(0);
+  for(const job of rest)decodePoolFallback(job,'解码线程已关闭');
+}
+function decodePoolPump(){
+  while(decodeQueue.length){
+    const rec=decodePoolIdleWorker()||decodeEnsureWorker();
+    if(!rec){
+      // Only fall back when no worker exists at all (creation failed or the
+      // feature is unavailable). If the pool is simply full, leave the job
+      // queued; the next finished worker picks it up.
+      if(!decodeWorkers.length||decodePoolLimit()<1){
+        const rest=decodeQueue.splice(0);
+        for(const job of rest)decodePoolFallback(job,'解码线程不可用');
+      }
+      break;
+    }
+    const job=decodeQueue.shift();
+    job.id=++decodeSeq;
+    rec.job=job;
+    try{
+      const wire=job.blob instanceof Blob?job.blob:new Blob([job.blob]);
+      rec.worker.postMessage({id:job.id,keyHex:job.keyHex,ivHex:job.ivHex,blob:wire});
+    }catch(e){
+      rec.job=null;
+      decodePoolFallback(job,e&&e.message||String(e));
+    }
+  }
+  const busy=decodeWorkers.filter(w=>!!w.job).length;
+  if(busy>decodePoolStats.peakActive)decodePoolStats.peakActive=busy;
+  if(!decodeQueue.length&&!busy)decodePoolScheduleIdle();
+}
+function decodeKeyHex(u8){
+  let out='';
+  for(const b of u8)out+=b.toString(16).padStart(2,'0');
+  return out;
+}
+// Drop-in replacement for decryptContentAny when a worker pool is available.
+// Keeps the original blob so a worker failure can fall back to the main thread.
+function decodeContentAny(blob,ki){
+  const size=blob instanceof Blob?blob.size:Number(blob&&blob.length||0);
+  if(!size||!ki||!ki.key)return decryptContentAny(blob,ki);
+  if(!decodeWorkersSupported()||decodePoolLimit()<1)return decryptContentAny(blob,ki);
+  if(decodeIdleTimer){try{clearTimeout(decodeIdleTimer)}catch(e){};decodeIdleTimer=null}
+  const keyHex=decodeKeyHex(ki.key),ivHex=decodeKeyHex(ki.iv);
+  return new Promise((resolve,reject)=>{
+    decodeQueue.push({blob,ki,keyHex,ivHex,resolve,reject});
+    decodePoolPump();
+  });
+}
+function decodePoolSnapshot(){
+  return {
+    supported:decodeWorkersSupported(),
+    limit:decodePoolLimit(),
+    workers:decodeWorkers.length,
+    busy:decodeWorkers.filter(w=>!!w.job).length,
+    queued:decodeQueue.length,
+    created:decodePoolStats.created,
+    decoded:decodePoolStats.decoded,
+    failed:decodePoolStats.failed,
+    fallbacks:decodePoolStats.fallbacks,
+    peakActive:decodePoolStats.peakActive
   };
 }
 
@@ -7668,7 +7888,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
     const rawContent=pick(er,['Content','Html','HTML','Data'],null),skipLen=skippedBlobLen(rawContent);
     const blob=skipLen>=0?null:bytes(rawContent);
     let html='';
-    if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedExtracts++;console.warn('无法解密摘录',id,e)}}
+    if(blob){try{const r=await decodeContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedExtracts++;console.warn('无法解密摘录',id,e)}}
     if(!html){const plain=pick(er,['Html','HTML','Text'],null);if(typeof plain==='string')html=plain;}
     if(!html&&!(discardBodies&&skipLen>0))continue;
     for(const de of related){
@@ -7710,7 +7930,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const row of datedTextRows){
     abortCheck();
     const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
-    if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedDated++}}
+    if(blob){try{const r=await decodeContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedDated++}}
     if(!html&&!(discardBodies&&skipLen>0))continue;
     datedTexts.push({id:Number(pick(row,['DatedTextId','Id'],0)),documentId:Number(pick(row,['DocumentId'],0)),link:String(pick(row,['Link'],'')),firstDateOffset:Number(pick(row,['FirstDateOffset'],0)),lastDateOffset:Number(pick(row,['LastDateOffset'],pick(row,['FirstDateOffset'],0))),caption:String(pick(row,['CaptionRich','Caption','Title'],'每日经文')||'每日经文'),html:discardBodies?'':html,beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0))});
   }
@@ -7719,7 +7939,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   for(const [kind,list] of [['paragraph',paragraphCommentaryRows],['verse',verseCommentaryRows]]){
     for(const row of list){
       const rawContent=pick(row,['Content'],null),skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);let html='';
-      if(blob){try{const r=await decryptContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedCommentary++}}
+      if(blob){try{const r=await decodeContentAny(blob,ki);html=r.html;noteMode(r.mode)}catch(e){importReport.failedCommentary++}}
       if(!html&&!(discardBodies&&skipLen>0))continue;
       commentaries.push({id:Number(pick(row,[kind==='paragraph'?'ParagraphCommentaryId':'VerseCommentaryId','Id'],0)),kind,label:String(pick(row,['Label','Title'],kind==='paragraph'?'段落注释':'经文注释')||''),html:discardBodies?'':html,commentaryMepsDocumentId:Number(pick(row,['CommentaryMepsDocumentId'],0)),beginParagraphOrdinal:Number(pick(row,['BeginParagraphOrdinal'],0)),endParagraphOrdinal:Number(pick(row,['EndParagraphOrdinal'],0)),commentaryType:Number(pick(row,['CommentaryType'],0))});
     }
@@ -7811,23 +8031,45 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
   const metadataByDoc=new Map();
   for(const mr of documentMetadataRows){const did=normId(pick(mr,['DocumentId'],''));if(!metadataByDoc.has(did))metadataByDoc.set(did,[]);metadataByDoc.get(did).push({key:String(pick(mr,['MetadataKey'],'')),value:String(pick(mr,['ValueRich','Value'],''))});}
   const docs=[];
+  // Keep several body decodes in flight: the worker pool can then use more than
+  // one core for a single large publication instead of one document at a time.
+  const decodeWindow=Math.max(2,Math.min(4,(typeof decodePoolLimit==='function'?decodePoolLimit():1)*2));
+  let docNext=0;
+  const docPending=[];
+  const docFailure=(i,e)=>{importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)};
+  const scheduleDocs=async()=>{
+    while(docPending.length<decodeWindow&&docNext<docRows.length){
+      const i=docNext++;
+      if((i&15)===0){abortCheck();if(onCheckpoint)await onCheckpoint()}
+      const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
+      const hasBody=skipLen>0||(skipLen<0&&!!blob);
+      if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;docPending.push({i,kind:'empty'});continue}
+      if(blob&&blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);docPending.push({i,kind:'dropped'});continue}
+      try{
+        const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
+        if(isIndexPublication){docPending.push({i,kind:'cipher',meta,cipher:blob});}
+        else if(blob){
+          const p=decodeContentAny(blob,ki);
+          // A cancel may abort the scheduling loop before every promise is
+          // awaited; keep those rejections from surfacing as unhandled.
+          p.catch(()=>{});
+          docPending.push({i,kind:'body',meta,p});
+        }else{
+          docPending.push({i,kind:'body',meta,p:Promise.resolve({html:'',mode:''})});
+        }
+      }catch(e){docFailure(i,e);docPending.push({i,kind:'dropped'});}
+    }
+  };
   for(let i=0;i<docRows.length;i++){
-    if((i&15)===0){abortCheck();if(onCheckpoint)await onCheckpoint()}
-    const r=docRows[i],rawContent=r.Content,skipLen=skippedBlobLen(rawContent),blob=skipLen>=0?null:bytes(rawContent);
-    const hasBody=skipLen>0||(skipLen<0&&!!blob);
-    if(!hasBody){importReport.emptyDocs=(importReport.emptyDocs||0)+1;continue}
-    if(blob&&blob.length>JWPUB_MAX_DOC_BYTES){importReport.failedDocs++;importReport.warnings.push(`文档 ${i} 超过单篇上限`);continue}
-    try{
-      const meta={id:Number(pick(r,['DocumentId','Id','RowId'],i)),mepsId:Number(pick(r,['MepsDocumentId'],0)),title:String(pick(r,['Title','Name'],`章节 ${i+1}`)),titleRich:String(pick(r,['TitleRich'],'')),subtitle:String(pick(r,['Subtitle'],'')),subtitleRich:String(pick(r,['SubtitleRich'],'')),contextTitle:String(pick(r,['ContextTitle'],'')),contextTitleRich:String(pick(r,['ContextTitleRich'],'')),featureTitleRich:String(pick(r,['FeatureTitleRich'],'')),documentClass:Number(pick(r,['Class'],0)),documentType:Number(pick(r,['Type'],0)),sectionNumber:Number(pick(r,['SectionNumber'],0)),chapterNumber:Number(pick(r,['ChapterNumber'],0)),tocTitle:String(pick(r,['TocTitle'],'')),firstPageNumber:Number(pick(r,['FirstPageNumber'],0)),lastPageNumber:Number(pick(r,['LastPageNumber'],0)),metadata:metadataByDoc.get(normId(pick(r,['DocumentId','Id','RowId'],i)))||[]};
-      if(isIndexPublication){docs.push({...meta,cipher:blob});}
-      else if(blob){
-        const decoded=await decryptContentAny(blob,ki);noteMode(decoded.mode);
-        docs.push({...meta,rawHtml:discardBodies?'':decoded.html});
-      }else{
-        docs.push({...meta,rawHtml:''});
-      }
-    }catch(e){importReport.failedDocs++;if(importReport.warnings.length<8)importReport.warnings.push(`文档 ${i} 解码失败：${e&&e.message||e}`)}
-    if(i%5===0)onProgress(isIndexPublication?`正在整理文档… ${i+1}/${docRows.length}`:`正在解密正文… ${i+1}/${docRows.length}`);
+    await scheduleDocs();
+    const item=docPending.shift();
+    if(!item)break;
+    if(item.kind==='cipher')docs.push({...item.meta,cipher:item.cipher});
+    else if(item.kind==='body'){
+      try{const decoded=await item.p;noteMode(decoded.mode);docs.push({...item.meta,rawHtml:discardBodies?'':decoded.html});}
+      catch(e){docFailure(item.i,e);}
+    }
+    if(item.i%5===0)onProgress(isIndexPublication?`正在整理文档… ${item.i+1}/${docRows.length}`:`正在解密正文… ${item.i+1}/${docRows.length}`);
   }
   if(!docs.length&&!bibleData)throw new Error(`没有成功解密任何正文，也没有识别到圣经经文表。\n已读取 Document ${docRows.length} 条，失败 ${importReport.failedDocs} 条。\n请确认此 PUB 版本是否受支持，并把这条信息反馈。`);
   const attemptedDocs=docRows.length-Number(importReport.emptyDocs||0);
@@ -8683,7 +8925,7 @@ function formatDiagnostics(d){
   if(d.runtime){
     const rt=d.runtime;
     if(rt.heap)lines.push(`运行内存：JS 堆 ${fmtMb(rt.heap.used)} / 上限 ${fmtMb(rt.heap.limit)}${rt.deviceMemory?` · 设备 ${rt.deviceMemory}GB`:''}${rt.hardwareConcurrency?` · ${rt.hardwareConcurrency} 核`:''}`);
-    if(d.memory)lines.push(`导入预算：${d.memory.tier==='constrained'?'低内存':d.memory.tier==='roomy'?'充裕':'均衡'} · 工作内存 ${fmtMb(d.memory.workingBytes)} · 流式缓存 ${fmtMb(d.memory.streamCacheBytes)} · 并发 ${d.memory.maxLanes} 条${d.memory.tight?' · 当前偏紧':''}${d.memory.pauses?` · 暂停 ${d.memory.pauses} 次`:''}`);
+    if(d.memory)lines.push(`导入预算：${d.memory.tier==='constrained'?'低内存':d.memory.tier==='roomy'?'充裕':'均衡'} · 工作内存 ${fmtMb(d.memory.workingBytes)} · 流式缓存 ${fmtMb(d.memory.streamCacheBytes)} · 并发 ${d.memory.maxLanes} 条${d.decode&&d.decode.limit?` · 解码线程 ${d.decode.workers}/${d.decode.limit}`:''}${d.memory.tight?' · 当前偏紧':''}${d.memory.pauses?` · 暂停 ${d.memory.pauses} 次`:''}`);
     const f=rt.features||{};
     lines.push(`运行能力：流式解压 ${f.decompressionStream?'原生':'pako 回退'} · 文件流 ${f.fileStream?'支持':'不支持'} · 持久化 ${f.storagePersist?'可用':'不可用'} · 保存对话框 ${f.savePicker?'支持':'回退下载'}`);
   }
@@ -8989,6 +9231,7 @@ function renderDiagnostics(box,d){
     kv(runtime,'设备内存',d.runtime.deviceMemory?`${d.runtime.deviceMemory} GB`:'—');
     kv(runtime,'CPU 核心',d.runtime.hardwareConcurrency?String(d.runtime.hardwareConcurrency):'—');
     if(d.memory)kv(runtime,'导入并发',`${d.memory.maxLanes} 条${d.memory.tight?'（当前偏紧，已收缩缓存）':''}`);
+    if(d.decode&&d.decode.limit)kv(runtime,'并行解码',`${d.decode.workers} / ${d.decode.limit} 线程${d.decode.decoded?` · 已解码 ${d.decode.decoded} 篇`:''}${d.decode.fallbacks?` · 回退 ${d.decode.fallbacks}`:''}`);
     const f=d.runtime.features||{};
     chips(runtime,[
       {text:`流式解压 ${f.decompressionStream?'原生':'pako'}`,ok:!!f.decompressionStream},
@@ -14617,11 +14860,26 @@ async function runImportQueueLane(lane){
     try{if(typeof warmBibleSourceDb==='function')setTimeout(()=>warmBibleSourceDb(),1200)}catch(e){}
     try{if(memoryBudget().tight)memoryTrimAll()}catch(e){}
     if(importQueueCache&&importQueueCache.length)scheduleImportQueue(180);
+    else try{if(typeof decodePoolShutdown==='function')decodePoolShutdown()}catch(e){}
   }
 }
 function importQueueActiveLanes(){return (importQueueRunning.light?1:0)+(importQueueRunning.heavy?1:0)}
 function importQueueLaneLimit(){
   try{return Math.max(1,Number(memoryBudget().maxLanes)||1)}catch(e){return 1}
+}
+// Decode workers follow the memory tier and the work that is actually left: a
+// single remaining book keeps at most two (one to decode while the main thread
+// reads SQLite), a longer batch may use the full pool, and an empty queue
+// releases them instead of leaving idle threads for the rest of the session.
+function syncDecodePool(items){
+  try{
+    if(typeof decodePoolSetBudget!=='function')return;
+    if(typeof decodePoolShutdown!=='function')return;
+    if(!items||!items.length){decodePoolShutdown();return}
+    const b=memoryBudget();
+    const want=Math.min(Math.max(1,Number(b.decodeWorkers)||1),Math.max(2,items.length));
+    decodePoolSetBudget(b.tight?1:want);
+  }catch(e){}
 }
 function updateImportQueueBusy(){importQueueBusy=!!(importQueueRunning.heavy||importQueueRunning.light||importQueueSourceBusy)}
 function scheduleImportQueue(delay=800){
@@ -14637,6 +14895,7 @@ function scheduleImportQueue(delay=800){
       // only delays the first readable book.
       const hasSource=items.some(x=>x.stage==='source');
       const hasParse=items.some(x=>x.stage!=='source');
+      syncDecodePool(items);
       if(hasSource&&!importQueueSourceBusy)runImportQueueSource();
       if(hasParse&&importQueueActiveLanes()<importQueueLaneLimit()){
         if(!memoryCanStart(0)){scheduleImportQueue(1200);return}
@@ -19003,7 +19262,7 @@ async function exportBookJwpub(book,mode='original'){
 // Shared download helper, update notes and the About dialog.
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
-  '3.7.0 · 导入自适应并发/边存包边整理/按内存调整缓存/解析失败可重新整理',
+  '3.7.0 · 导入自适应并发/边存包边整理/多核心解码/按内存调整缓存/解析失败可重新整理',
   '3.6.1 · 导入后台化与取消/大备份修复/断点续传/可隐藏进度',
   '3.6.0 · 后台导入/备份/恢复/断点续传/原始包按需读取/夜间模式可读性',
   '3.5.0 · 流式备份/独立备份密码/圣经首页菜单/紧凑阅读控件',
