@@ -71,7 +71,10 @@ async function searchAllPublicationsForReader(run,q,status){
     let opened=false;
     if(docId!==undefined&&docId!==null)opened=await openDocInBook(book,docId,hit.pid?'#p'+hit.pid:'',readerSearchTab);
     else opened=await openBook(book.id);
-    if(opened){const target=readerSearchPublicationTarget(hit);if(target)revealReaderSearchTargets(target)}
+    if(opened){
+      const target=readerSearchPublicationTarget(hit);
+      if(target)revealReaderSearchTargets(target,()=>showBlockActions(target));
+    }
   });
   if(truncated){
     const box=$('readerSearchResults');
@@ -99,7 +102,10 @@ async function searchBibleForReader(run,q,status){
   }
   renderReaderSearchHits(q,hits,async hit=>{
     const opened=await openBibleChapterReader(book.id,hit.b,hit.c,hit.v,readerSearchTab||'bible');
-    if(opened){const targets=readerSearchBibleTargets(hit.b,hit.c,hit.v);if(targets.length)revealReaderSearchTargets(targets)}
+    if(opened){
+      const targets=readerSearchBibleTargets(hit.b,hit.c,hit.v);
+      if(targets.length)revealReaderSearchTargets(targets,()=>showVerseActions(targets[0]));
+    }
   });
 }
 async function ensureBibleSearchIndex(book,run,status){

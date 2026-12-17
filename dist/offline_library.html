@@ -12434,12 +12434,14 @@ function appendReaderSearchHighlight(container,text,q){
 // Keep one highlighted target after jumping from search results. It uses the
 // same soft paragraph/verse treatment as tapping text in the reader, but stays
 // visible after the jump scroll instead of closing with the context bar.
-let readerSearchRevealEls=[];
+let readerSearchRevealEls=[],readerSearchRevealTimer=null,readerSearchRevealCancel=null;
 function clearReaderSearchReveal(){
+  if(readerSearchRevealTimer){clearTimeout(readerSearchRevealTimer);readerSearchRevealTimer=null}
+  if(readerSearchRevealCancel){document.removeEventListener('pointerdown',readerSearchRevealCancel,true);readerSearchRevealCancel=null}
   for(const el of readerSearchRevealEls)if(el&&el.classList)el.classList.remove('search-reveal-active');
   readerSearchRevealEls=[];
 }
-function revealReaderSearchTargets(targets){
+function revealReaderSearchTargets(targets,showActions){
   clearReaderSearchReveal();
   const list=(Array.isArray(targets)?targets:[targets]).filter(el=>el&&el.classList);
   if(!list.length)return false;
@@ -12448,7 +12450,24 @@ function revealReaderSearchTargets(targets){
   // Cancel a delayed history-scroll restore so it cannot pull the reader away
   // from the search hit a few hundred milliseconds after opening.
   try{if(typeof cancelReaderPositionRestore==='function')cancelReaderPositionRestore()}catch(e){}
-  requestAnimationFrame(()=>{try{list[0].scrollIntoView({block:'center'})}catch(e){}});
+  requestAnimationFrame(()=>{
+    try{list[0].scrollIntoView({block:'center'})}catch(e){}
+    if(typeof showActions!=='function')return;
+    // Wait for the jump scroll to finish before opening the action bar: the
+    // reader hides it on every scroll so it does not float over moving text.
+    const cancel=()=>{
+      document.removeEventListener('pointerdown',cancel,true);
+      if(readerSearchRevealCancel===cancel)readerSearchRevealCancel=null;
+      if(readerSearchRevealTimer){clearTimeout(readerSearchRevealTimer);readerSearchRevealTimer=null}
+    };
+    readerSearchRevealCancel=cancel;
+    document.addEventListener('pointerdown',cancel,true);
+    readerSearchRevealTimer=setTimeout(()=>{
+      readerSearchRevealTimer=null;
+      if(readerSearchRevealCancel===cancel){document.removeEventListener('pointerdown',cancel,true);readerSearchRevealCancel=null}
+      if(list.every(el=>el&&el.isConnected!==false))try{showActions()}catch(e){}
+    },180);
+  });
   return true;
 }
 function readerSearchPublicationTarget(hit){
@@ -12628,7 +12647,10 @@ async function searchAllPublicationsForReader(run,q,status){
     let opened=false;
     if(docId!==undefined&&docId!==null)opened=await openDocInBook(book,docId,hit.pid?'#p'+hit.pid:'',readerSearchTab);
     else opened=await openBook(book.id);
-    if(opened){const target=readerSearchPublicationTarget(hit);if(target)revealReaderSearchTargets(target)}
+    if(opened){
+      const target=readerSearchPublicationTarget(hit);
+      if(target)revealReaderSearchTargets(target,()=>showBlockActions(target));
+    }
   });
   if(truncated){
     const box=$('readerSearchResults');
@@ -12656,7 +12678,10 @@ async function searchBibleForReader(run,q,status){
   }
   renderReaderSearchHits(q,hits,async hit=>{
     const opened=await openBibleChapterReader(book.id,hit.b,hit.c,hit.v,readerSearchTab||'bible');
-    if(opened){const targets=readerSearchBibleTargets(hit.b,hit.c,hit.v);if(targets.length)revealReaderSearchTargets(targets)}
+    if(opened){
+      const targets=readerSearchBibleTargets(hit.b,hit.c,hit.v);
+      if(targets.length)revealReaderSearchTargets(targets,()=>showVerseActions(targets[0]));
+    }
   });
 }
 async function ensureBibleSearchIndex(book,run,status){
