@@ -77,7 +77,7 @@ async function openPublicationReference(href,anchorEl,opts={}){
   return true;
 }
 async function openExtractInReader(book,extract,anchorEl,notice='',opts={}){
-  const title=extract.captionText||String(extract.caption||'').replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim()||t('链接内容');
+  const title=extract.captionText||normalizeText(String(extract.caption||'').replace(/<[^>]+>/g,' '))||t('链接内容');
   const linkHref=String(opts.linkHref||extract.sourceLink||extract.link||'');
   const publicationLink=!!parsePublicationLink(normalizePubHref(linkHref));
   const available=publicationLink?await publicationLinkResolvable(linkHref):false;

@@ -18,7 +18,7 @@ async function publicationSearchRecord(meta){
       const hasPid=!!doc.querySelector('[data-pid]');
       const nodes=hasPid?[...doc.querySelectorAll('[data-pid]')]:[...doc.querySelectorAll('p,li,h1,h2,h3,blockquote')];
       for(const node of nodes){
-        const text=(node.textContent||'').replace(/[\s\u200b-\u200d]+/g,' ').trim();
+        const text=normalizeText(node.textContent);
         if(text)blocks.push({pid:node.getAttribute('data-pid')||'',text});
       }
     docs.push({docId:d.id,title:d.title||'',blocks});
@@ -29,7 +29,7 @@ async function publicationSearchRecord(meta){
 }
 async function searchAllPublicationsForReader(run,q,status){
   const metas=await searchScopeMetas();if(run!==readerSearchRunId)return;
-  const lower=q.toLowerCase(),hits=[],seen=new Set();
+  const lower=normalizeText(q).toLowerCase(),hits=[],seen=new Set();
   let truncated=false;
   if(!metas.length){
     if(readerSearchScope==='selected'){
@@ -46,8 +46,8 @@ async function searchAllPublicationsForReader(run,q,status){
     if(!rec){await new Promise(r=>setTimeout(r,0));continue}
     let bookHits=0;
     for(const d of rec.docs){
-      const docTitle=String(d.title||'');
-      if(docTitle&&docTitle.toLowerCase().includes(lower)){
+      const docTitle=String(d.title||''),docTitleKey=normalizeText(docTitle).toLowerCase();
+      if(docTitleKey&&docTitleKey.includes(lower)){
         const key=meta.id+':'+d.docId+':title';
         if(!seen.has(key)){seen.add(key);hits.push({bookId:meta.id,docId:d.docId,pid:'',label:docTitle,text:docTitle,groupKey:meta.id,groupTitle:bookTitle});bookHits++}
       }
@@ -80,7 +80,7 @@ async function searchBibleForReader(run,q,status){
   const book=readerSearchBook;if(!book||!book.bibleData)return;
   const cache=await ensureBibleSearchIndex(book,run,status);
   if(run!==readerSearchRunId)return;
-  const data=book.bibleData,lower=q.toLowerCase(),hits=[];
+  const data=book.bibleData,lower=normalizeText(q).toLowerCase(),hits=[];
   const keys=[...cache.keys()].sort((a,b)=>{const x=a.split(':').map(Number),y=b.split(':').map(Number);return x[0]-y[0]||x[1]-y[1]});
   for(const key of keys){
     if(run!==readerSearchRunId)return;
@@ -151,7 +151,7 @@ function versesFromChapterHtml(html){
   const out=[];
   if(!nodes.length){
     doc.querySelectorAll('rt,rp,.tt,.fn,.m,.vl,.cl,.fcc,script,style').forEach(n=>n.remove());
-    const text=(doc.body?doc.body.textContent:'').replace(/[\s\u200b-\u200d]+/g,' ').trim();
+    const text=normalizeText(doc.body?doc.body.textContent:'');
     if(text)out.push({v:1,text});
     return out;
   }
@@ -161,7 +161,7 @@ function versesFromChapterHtml(html){
     let num=m?Number(m[1]):0;
     if(!num){const label=node.querySelector('.vl,.cl');const n=parseInt(String(label&&label.textContent||''),10);if(Number.isFinite(n))num=n}
     node.querySelectorAll('rt,rp,.tt,.fn,.m,.vl,.cl,.fcc,script,style').forEach(n=>n.remove());
-    const text=(node.textContent||'').replace(/[\s\u200b-\u200d]+/g,' ').trim();
+    const text=normalizeText(node.textContent);
     if(!num||!text)continue;
     if(!byVerse.has(num))byVerse.set(num,[]);
     byVerse.get(num).push(text);

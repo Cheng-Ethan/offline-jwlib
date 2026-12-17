@@ -96,12 +96,18 @@ function normId(v){return String(v??'').trim()}
 
 function normMepsId(v){return String(v??'').trim().replace(/^0+(?=\d)/,'')}
 
+// JW Chinese ruby markup puts U+200B between word groups. Zero-width marks are
+// invisible and must disappear rather than become a space, or phrases such as
+// "不计较" turn into "不 计较" and stop matching in search.
+function normalizeText(value){
+  return String(value||'').replace(/[\u200b-\u200d\ufeff]/g,'').replace(/\s+/g,' ').trim();
+}
 function plainText(html){
   try{
     const doc=new DOMParser().parseFromString(String(html||''),'text/html');
     doc.querySelectorAll('rt,rp,script,style').forEach(n=>n.remove());
-    return (doc.body?doc.body.textContent:'').replace(/[\s\u200b]+/g,' ').trim();
-  }catch(e){return String(html||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()}
+    return normalizeText(doc.body?doc.body.textContent:'');
+  }catch(e){return normalizeText(String(html||'').replace(/<[^>]+>/g,' '))}
 }
 
 function resourceKey(v){return String(v||'').replace(/^jwpub-media:\/\//i,'').replace(/[?#].*$/,'').replace(/\\/g,'/').replace(/^\.\//,'').toLowerCase()}

@@ -294,7 +294,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       if(/^p\//i.test(link))link='jwpub://'+link;
       else if(/^\/p\//i.test(link))link='jwpub:/'+link;
       const caption=String(pick(meta,['Caption','CaptionRich','Title','Label'],pick(er,['Caption','CaptionRich','Title','Label'],''))||'');
-      const captionText=caption.replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim();
+      const captionText=normalizeText(caption.replace(/<[^>]+>/g,' '));
       // `html` is the decrypted Extracts.Content. Without storing it here the
       // link opens a popover with a title but no article text.
       extracts.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,sourceLink,html:discardBodies?'':html,caption,captionText,refDocId,refSymbol,refEnglishSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated,refIssue,refTitle,beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','BeginParagraphOrdinal','ParagraphNumber'],0)),endPid:Number(pick(meta,['EndPID','EndParagraphNumber','EndParagraphOrdinal','LastParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});

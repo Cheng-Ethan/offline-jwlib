@@ -4147,12 +4147,18 @@ function normId(v){return String(v??'').trim()}
 
 function normMepsId(v){return String(v??'').trim().replace(/^0+(?=\d)/,'')}
 
+// JW Chinese ruby markup puts U+200B between word groups. Zero-width marks are
+// invisible and must disappear rather than become a space, or phrases such as
+// "不计较" turn into "不 计较" and stop matching in search.
+function normalizeText(value){
+  return String(value||'').replace(/[\u200b-\u200d\ufeff]/g,'').replace(/\s+/g,' ').trim();
+}
 function plainText(html){
   try{
     const doc=new DOMParser().parseFromString(String(html||''),'text/html');
     doc.querySelectorAll('rt,rp,script,style').forEach(n=>n.remove());
-    return (doc.body?doc.body.textContent:'').replace(/[\s\u200b]+/g,' ').trim();
-  }catch(e){return String(html||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim()}
+    return normalizeText(doc.body?doc.body.textContent:'');
+  }catch(e){return normalizeText(String(html||'').replace(/<[^>]+>/g,' '))}
 }
 
 function resourceKey(v){return String(v||'').replace(/^jwpub-media:\/\//i,'').replace(/[?#].*$/,'').replace(/\\/g,'/').replace(/^\.\//,'').toLowerCase()}
@@ -5701,7 +5707,7 @@ async function extractsFromDb(db,ki){
       let link=rawLink;
       if(/^p\//i.test(link))link='jwpub://'+link; else if(/^\/p\//i.test(link))link='jwpub:/'+link;
       const caption=String(pick(meta,['Caption','CaptionRich','Title','Label'],pick(er,['Caption','CaptionRich','Title','Label'],''))||'');
-      const captionText=caption.replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim();
+      const captionText=normalizeText(caption.replace(/<[^>]+>/g,' '));
       out.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,html,caption,captionText,refDocId,refSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated:String(pick(meta,['RefUndated'],pick(er,['RefUndated'],''))||''),refIssue:Number(pick(meta,['RefIssue'],pick(er,['RefIssue'],0))||0),beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','ParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});
     }
   }
@@ -7919,7 +7925,7 @@ async function parseJwpubSession(file,onProgress,opts,setCleanup){
       if(/^p\//i.test(link))link='jwpub://'+link;
       else if(/^\/p\//i.test(link))link='jwpub:/'+link;
       const caption=String(pick(meta,['Caption','CaptionRich','Title','Label'],pick(er,['Caption','CaptionRich','Title','Label'],''))||'');
-      const captionText=caption.replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim();
+      const captionText=normalizeText(caption.replace(/<[^>]+>/g,' '));
       // `html` is the decrypted Extracts.Content. Without storing it here the
       // link opens a popover with a title but no article text.
       extracts.push({id:`${id}:${String(pick(de||{},['DocumentId','DocId'],''))}`,extractId:id,sourceDocId:Number(pick(de||{},['DocumentId','DocId'],0)),link,sourceLink,html:discardBodies?'':html,caption,captionText,refDocId,refSymbol,refEnglishSymbol,refBegin,refEnd,refPublicationId,refClass:Number(pick(meta,['RefMepsDocumentClass','RefClass'],pick(er,['RefMepsDocumentClass','RefClass'],0))||0),refUndated,refIssue,refTitle,beginPid:Number(pick(meta,['BeginPID','BeginParagraphNumber','BeginParagraphOrdinal','ParagraphNumber'],0)),endPid:Number(pick(meta,['EndPID','EndParagraphNumber','EndParagraphOrdinal','LastParagraphNumber'],0)),sort:Number(pick(meta,['Sort','SortOrder','ViewOrder'],0))});
@@ -9798,7 +9804,7 @@ async function findWatchtowerStudy(books){
   return all.find(x=>todayKey>=x.range.start&&todayKey<=x.range.end)||all.find(x=>x.range.start>=todayKey)||all[all.length-1]||null;
 }
 function meetingDateRangeLabel(own,start,end){
-  const raw=String(own||'').replace(/[\u200b-\u200d]/g,' ').replace(/\s+/g,' ').trim();
+  const raw=normalizeText(own);
   if(raw)return raw;
   const s=dailyDateLabel(start),e=dailyDateLabel(end);
   return s&&e?`${s} – ${e}`:'';
@@ -12451,7 +12457,7 @@ function renderReaderSearchHits(q,hits,openResult){
   }
 }
 async function runReaderSearch(raw,remember){
-  const q=String(raw||'').trim();const box=$('readerSearchResults');if(!box)return;
+  const q=normalizeText(raw);const box=$('readerSearchResults');if(!box)return;
   renderReaderSearchRecent();
   if(!q){
     if(readerSearchKind==='publications'&&readerSearchFiltersActive())await renderReaderSearchFilteredBooks();
@@ -12489,7 +12495,7 @@ async function publicationSearchRecord(meta){
       const hasPid=!!doc.querySelector('[data-pid]');
       const nodes=hasPid?[...doc.querySelectorAll('[data-pid]')]:[...doc.querySelectorAll('p,li,h1,h2,h3,blockquote')];
       for(const node of nodes){
-        const text=(node.textContent||'').replace(/[\s\u200b-\u200d]+/g,' ').trim();
+        const text=normalizeText(node.textContent);
         if(text)blocks.push({pid:node.getAttribute('data-pid')||'',text});
       }
     docs.push({docId:d.id,title:d.title||'',blocks});
@@ -12500,7 +12506,7 @@ async function publicationSearchRecord(meta){
 }
 async function searchAllPublicationsForReader(run,q,status){
   const metas=await searchScopeMetas();if(run!==readerSearchRunId)return;
-  const lower=q.toLowerCase(),hits=[],seen=new Set();
+  const lower=normalizeText(q).toLowerCase(),hits=[],seen=new Set();
   let truncated=false;
   if(!metas.length){
     if(readerSearchScope==='selected'){
@@ -12517,8 +12523,8 @@ async function searchAllPublicationsForReader(run,q,status){
     if(!rec){await new Promise(r=>setTimeout(r,0));continue}
     let bookHits=0;
     for(const d of rec.docs){
-      const docTitle=String(d.title||'');
-      if(docTitle&&docTitle.toLowerCase().includes(lower)){
+      const docTitle=String(d.title||''),docTitleKey=normalizeText(docTitle).toLowerCase();
+      if(docTitleKey&&docTitleKey.includes(lower)){
         const key=meta.id+':'+d.docId+':title';
         if(!seen.has(key)){seen.add(key);hits.push({bookId:meta.id,docId:d.docId,pid:'',label:docTitle,text:docTitle,groupKey:meta.id,groupTitle:bookTitle});bookHits++}
       }
@@ -12551,7 +12557,7 @@ async function searchBibleForReader(run,q,status){
   const book=readerSearchBook;if(!book||!book.bibleData)return;
   const cache=await ensureBibleSearchIndex(book,run,status);
   if(run!==readerSearchRunId)return;
-  const data=book.bibleData,lower=q.toLowerCase(),hits=[];
+  const data=book.bibleData,lower=normalizeText(q).toLowerCase(),hits=[];
   const keys=[...cache.keys()].sort((a,b)=>{const x=a.split(':').map(Number),y=b.split(':').map(Number);return x[0]-y[0]||x[1]-y[1]});
   for(const key of keys){
     if(run!==readerSearchRunId)return;
@@ -12622,7 +12628,7 @@ function versesFromChapterHtml(html){
   const out=[];
   if(!nodes.length){
     doc.querySelectorAll('rt,rp,.tt,.fn,.m,.vl,.cl,.fcc,script,style').forEach(n=>n.remove());
-    const text=(doc.body?doc.body.textContent:'').replace(/[\s\u200b-\u200d]+/g,' ').trim();
+    const text=normalizeText(doc.body?doc.body.textContent:'');
     if(text)out.push({v:1,text});
     return out;
   }
@@ -12632,7 +12638,7 @@ function versesFromChapterHtml(html){
     let num=m?Number(m[1]):0;
     if(!num){const label=node.querySelector('.vl,.cl');const n=parseInt(String(label&&label.textContent||''),10);if(Number.isFinite(n))num=n}
     node.querySelectorAll('rt,rp,.tt,.fn,.m,.vl,.cl,.fcc,script,style').forEach(n=>n.remove());
-    const text=(node.textContent||'').replace(/[\s\u200b-\u200d]+/g,' ').trim();
+    const text=normalizeText(node.textContent);
     if(!num||!text)continue;
     if(!byVerse.has(num))byVerse.set(num,[]);
     byVerse.get(num).push(text);
@@ -13221,7 +13227,7 @@ async function openPublicationReference(href,anchorEl,opts={}){
   return true;
 }
 async function openExtractInReader(book,extract,anchorEl,notice='',opts={}){
-  const title=extract.captionText||String(extract.caption||'').replace(/<[^>]+>/g,' ').replace(/[\s\u200b]+/g,' ').trim()||t('链接内容');
+  const title=extract.captionText||normalizeText(String(extract.caption||'').replace(/<[^>]+>/g,' '))||t('链接内容');
   const linkHref=String(opts.linkHref||extract.sourceLink||extract.link||'');
   const publicationLink=!!parsePublicationLink(normalizePubHref(linkHref));
   const available=publicationLink?await publicationLinkResolvable(linkHref):false;

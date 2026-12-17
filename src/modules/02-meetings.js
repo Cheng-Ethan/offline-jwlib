@@ -84,7 +84,7 @@ async function findWatchtowerStudy(books){
   return all.find(x=>todayKey>=x.range.start&&todayKey<=x.range.end)||all.find(x=>x.range.start>=todayKey)||all[all.length-1]||null;
 }
 function meetingDateRangeLabel(own,start,end){
-  const raw=String(own||'').replace(/[\u200b-\u200d]/g,' ').replace(/\s+/g,' ').trim();
+  const raw=normalizeText(own);
   if(raw)return raw;
   const s=dailyDateLabel(start),e=dailyDateLabel(end);
   return s&&e?`${s} – ${e}`:'';

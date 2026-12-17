@@ -339,7 +339,7 @@ function renderReaderSearchHits(q,hits,openResult){
   }
 }
 async function runReaderSearch(raw,remember){
-  const q=String(raw||'').trim();const box=$('readerSearchResults');if(!box)return;
+  const q=normalizeText(raw);const box=$('readerSearchResults');if(!box)return;
   renderReaderSearchRecent();
   if(!q){
     if(readerSearchKind==='publications'&&readerSearchFiltersActive())await renderReaderSearchFilteredBooks();
