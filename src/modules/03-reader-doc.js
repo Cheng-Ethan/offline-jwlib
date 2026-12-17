@@ -2,6 +2,7 @@ async function showDoc(anchor=''){
   const epoch=tabEpoch;
   const endPerf=perfStart('显示文章',{bookId:currentBook&&currentBook.id,docId:currentBook&&currentBook.docs[currentIndex]&&currentBook.docs[currentIndex].id});
   hideVerseActions();
+  try{if(typeof clearReaderSearchReveal==='function')clearReaderSearchReveal()}catch(e){}
   closeReaderToolsMenu();
   resetReaderChromeScroll();
   const _doc=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];

@@ -521,6 +521,8 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .reader-search-result:last-child{border-bottom:0}
 .reader-search-result strong{display:block;font-size:var(--text-xs);color:var(--accent-text);font-weight:750;margin-bottom:2px}
 .reader-search-result span{display:block;color:var(--muted);overflow-wrap:anywhere}
+.reader-search-mark{background:#ffe58a;color:#1c2326;padding:0 2px;border-radius:3px;font-weight:700}
+html[data-theme="dark"] .reader-search-mark{background:#d9b84a;color:#1c2326}
 .reader-search-status{padding:10px 2px;color:var(--muted);font-size:var(--text-xs);line-height:1.5}
 #readerSearchBtn{display:inline-flex;align-items:center;justify-content:center}
 
@@ -535,15 +537,19 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
    like they selected everything. */
 .publication-content .v.verse-action-active,
 .publication-content .bible-verse.verse-action-active,
-.publication-content .block-action-active{background:#d9e8f1;box-shadow:0 0 0 2px #8db4c8;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.publication-content .block-action-active,
+.publication-content .search-reveal-active{background:#d9e8f1;box-shadow:0 0 0 2px #8db4c8;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 html[data-theme="dark"] .publication-content .v.verse-action-active,
 html[data-theme="dark"] .publication-content .bible-verse.verse-action-active,
-html[data-theme="dark"] .publication-content .block-action-active{background:#d9e8f1!important;box-shadow:0 0 0 2px #8db4c8}
+html[data-theme="dark"] .publication-content .block-action-active,
+html[data-theme="dark"] .publication-content .search-reveal-active{background:#d9e8f1!important;box-shadow:0 0 0 2px #8db4c8}
 /* Any bright highlight or selection background must carry dark text in dark mode. */
 html[data-theme="dark"] .publication-content .verse-action-active,
 html[data-theme="dark"] .publication-content .verse-action-active *,
 html[data-theme="dark"] .publication-content .block-action-active,
 html[data-theme="dark"] .publication-content .block-action-active *,
+html[data-theme="dark"] .publication-content .search-reveal-active,
+html[data-theme="dark"] .publication-content .search-reveal-active *,
 html[data-theme="dark"] .publication-content .hl,
 html[data-theme="dark"] .publication-content .hl *{color:#1c2326!important}
 

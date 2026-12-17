@@ -65,7 +65,7 @@ Prepare at least:
 4. external link clicks are intercepted; the warning sits above the link popover and closes independently;
 5. remote images/CSS produce no network requests;
 6. desktop three-pane and mobile full-screen transitions;
-7. TOC, search, paging, bookmark, notes, language, pronunciation and font size in the three-dot menu; Chinese phrases separated by pinyin ruby word groups (for example "不计较" or "信赖耶和华") match in both articles and Bible verses;
+7. TOC, search, paging, bookmark, notes, language, pronunciation and font size in the three-dot menu; Chinese phrases separated by pinyin ruby word groups (for example "不计较" or "信赖耶和华") match in both articles and Bible verses; matched keywords are highlighted in search results; opening a result scrolls to the matching paragraph or verse and marks it with the same blue block highlight used when tapping text, clearing on another tap or article switch;
 8. switching tabs resumes the same paragraph, and reload/reopen/import preserves position and history;
 9. link-preview titles navigate to the target article and back returns to the source publication;
 10. pencil note markers, active block highlight, and one merged outline per highlighted line; a verse laid out on several lines is highlighted, copied and read as a whole from any line; a selection across several lines or paragraphs of one verse colours every selected character and is restored per block after reload; while dragging, the selection already shows the highlight colour that will be used, so the range is visible before release; when a selection overlaps already-highlighted text, the uncoloured part is still painted and both old and new highlights stay aligned after reload.

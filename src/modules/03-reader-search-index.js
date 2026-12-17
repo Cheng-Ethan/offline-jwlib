@@ -68,8 +68,10 @@ async function searchAllPublicationsForReader(run,q,status){
   renderReaderSearchHits(q,hits,async hit=>{
     const book=await loadBook(hit.bookId);if(!book)return;
     const docId=hit.docId||(book.docs&&book.docs[0]&&book.docs[0].id);
-    if(docId!==undefined&&docId!==null)await openDocInBook(book,docId,hit.pid?'#p'+hit.pid:'',readerSearchTab);
-    else await openBook(book.id);
+    let opened=false;
+    if(docId!==undefined&&docId!==null)opened=await openDocInBook(book,docId,hit.pid?'#p'+hit.pid:'',readerSearchTab);
+    else opened=await openBook(book.id);
+    if(opened){const target=readerSearchPublicationTarget(hit);if(target)revealReaderSearchTargets(target)}
   });
   if(truncated){
     const box=$('readerSearchResults');
@@ -95,7 +97,10 @@ async function searchBibleForReader(run,q,status){
     }
     if(hits.length>=READER_SEARCH_TOTAL_LIMIT)break;
   }
-  renderReaderSearchHits(q,hits,hit=>openBibleChapterReader(book.id,hit.b,hit.c,hit.v,readerSearchTab||'bible'));
+  renderReaderSearchHits(q,hits,async hit=>{
+    const opened=await openBibleChapterReader(book.id,hit.b,hit.c,hit.v,readerSearchTab||'bible');
+    if(opened){const targets=readerSearchBibleTargets(hit.b,hit.c,hit.v);if(targets.length)revealReaderSearchTargets(targets)}
+  });
 }
 async function ensureBibleSearchIndex(book,run,status){
   const data=book&&book.bibleData;if(!data)return new Map();

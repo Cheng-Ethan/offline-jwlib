@@ -285,10 +285,81 @@ function readerSearchStatus(box,text){
   const d=document.createElement('div');d.className='reader-search-status';d.textContent=text;box.appendChild(d);return d;
 }
 function readerSearchSnippet(text,q){
-  const value=String(text||''),at=value.toLowerCase().indexOf(String(q||'').toLowerCase());
+  const value=String(text||''),needle=normalizeText(q).toLowerCase();
+  const at=value.toLowerCase().indexOf(needle);
   if(at<0)return value.slice(0,100)+(value.length>100?'…':'');
-  const start=Math.max(0,at-28),end=Math.min(value.length,at+Math.max(56,String(q||'').length+28));
+  const start=Math.max(0,at-28),end=Math.min(value.length,at+Math.max(56,needle.length+28));
   return (start>0?'…':'')+value.slice(start,end)+(end<value.length?'…':'');
+}
+function appendReaderSearchHighlight(container,text,q){
+  const value=String(text||''),needle=normalizeText(q).toLowerCase();
+  if(!needle){container.appendChild(document.createTextNode(value));return}
+  const lower=value.toLowerCase();let pos=0;
+  while(pos<value.length){
+    const at=lower.indexOf(needle,pos);
+    if(at<0)break;
+    if(at>pos)container.appendChild(document.createTextNode(value.slice(pos,at)));
+    const mark=document.createElement('mark');mark.className='reader-search-mark';
+    mark.textContent=value.slice(at,at+needle.length);
+    container.appendChild(mark);
+    pos=at+needle.length;
+  }
+  if(pos<value.length)container.appendChild(document.createTextNode(value.slice(pos)));
+}
+// Keep one highlighted target after jumping from search results. It uses the
+// same soft paragraph/verse treatment as tapping text in the reader, but stays
+// visible after the jump scroll instead of closing with the context bar.
+let readerSearchRevealEls=[];
+function clearReaderSearchReveal(){
+  for(const el of readerSearchRevealEls)if(el&&el.classList)el.classList.remove('search-reveal-active');
+  readerSearchRevealEls=[];
+}
+function revealReaderSearchTargets(targets){
+  clearReaderSearchReveal();
+  const list=(Array.isArray(targets)?targets:[targets]).filter(el=>el&&el.classList);
+  if(!list.length)return false;
+  readerSearchRevealEls=list;
+  for(const el of list)el.classList.add('search-reveal-active');
+  // Cancel a delayed history-scroll restore so it cannot pull the reader away
+  // from the search hit a few hundred milliseconds after opening.
+  try{if(typeof cancelReaderPositionRestore==='function')cancelReaderPositionRestore()}catch(e){}
+  requestAnimationFrame(()=>{try{list[0].scrollIntoView({block:'center'})}catch(e){}});
+  return true;
+}
+function readerSearchPublicationTarget(hit){
+  const root=$('article');if(!root)return null;
+  if(hit&&hit.pid){try{const el=root.querySelector('[data-pid="'+CSS.escape(String(hit.pid))+'"]');if(el)return el}catch(e){}}
+  const quote=normalizeText(hit&&hit.text||'').slice(0,80);if(!quote)return null;
+  const nodes=root.querySelectorAll('[data-pid],p,li,h1,h2,h3,h4,blockquote');
+  for(const node of nodes){
+    const text=normalizeText(typeof visibleText==='function'?visibleText(node):node.textContent);
+    if(text.slice(0,80)===quote)return node;
+  }
+  return null;
+}
+function readerSearchBibleTargets(bookNum,chapter,verseNum){
+  const root=$('article');if(!root)return [];
+  const data=(currentBook&&currentBook.bibleData)||{};
+  let first=null;
+  try{first=root.querySelector(`[id^="v${bookNum}-${chapter}-${verseNum}-"]`)}catch(e){}
+  if(!first){try{first=root.querySelector(`#v${bookNum}-${chapter}-${verseNum}`)}catch(e){}}
+  if(!first){
+    let id=null;
+    try{if(typeof resolveBibleVerseId==='function')id=resolveBibleVerseId(data,bookNum,chapter,verseNum)}catch(e){}
+    if(id!==undefined&&id!==null){
+      try{first=root.querySelector(`.v[data-bible-verse="${Number(id)}"],.bible-verse[data-bible-verse="${Number(id)}"]`)}catch(e){}
+    }
+  }
+  if(!first&&typeof verseNodeMatchesContext==='function'){
+    const ctx={data,bookNum,chapter,verseNum};
+    for(const node of root.querySelectorAll('.v,.bible-verse')){
+      if(verseNodeMatchesContext(node,ctx)){first=node;break}
+    }
+  }
+  if(!first)return [];
+  const ctx={el:first,data,bookNum,chapter,verseNum};
+  try{if(typeof verseElementsForContext==='function')return verseElementsForContext(ctx)}catch(e){}
+  return [first];
 }
 function renderReaderSearchHits(q,hits,openResult){
   const box=$('readerSearchResults');if(!box)return;box.innerHTML='';
@@ -313,8 +384,10 @@ function renderReaderSearchHits(q,hits,openResult){
     const renderRange=(from,to)=>{
       for(const hit of group.hits.slice(from,to)){
         const b=document.createElement('button');b.type='button';b.className='reader-search-result';
-        const title=document.createElement('strong');title.textContent=hit.label||group.title;
-        const snippet=document.createElement('span');snippet.textContent=readerSearchSnippet(hit.text,q);
+        const title=document.createElement('strong');
+        appendReaderSearchHighlight(title,hit.label||group.title,q);
+        const snippet=document.createElement('span');
+        appendReaderSearchHighlight(snippet,readerSearchSnippet(hit.text,q),q);
         b.append(title,snippet);
         b.onclick=async()=>{
           rememberReaderSearch(q);prepareReaderSearchReturn(q);closeReaderSearch();

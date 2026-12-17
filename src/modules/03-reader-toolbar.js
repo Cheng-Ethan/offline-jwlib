@@ -112,6 +112,7 @@ function placeSelectionToolbar(bar,rect){
 function showContextActions(state,rect){
   if(!state)return;
   hideContextActions();
+  try{if(typeof clearReaderSearchReveal==='function')clearReaderSearchReveal()}catch(e){}
   const bar=$('contextActions');if(!bar)return;
   contextActionState=state;
   bar.classList.add('show','mode-'+state.kind);

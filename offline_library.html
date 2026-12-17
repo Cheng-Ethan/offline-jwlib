@@ -27,7 +27,7 @@
   }catch(e){}
 })();
 </script>
-<meta name="offline-library-version" content="3.7.0">
+<meta name="offline-library-version" content="3.8.0">
 <title>我的私人图书馆</title>
 <style>
 :root{
@@ -552,6 +552,8 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
 .reader-search-result:last-child{border-bottom:0}
 .reader-search-result strong{display:block;font-size:var(--text-xs);color:var(--accent-text);font-weight:750;margin-bottom:2px}
 .reader-search-result span{display:block;color:var(--muted);overflow-wrap:anywhere}
+.reader-search-mark{background:#ffe58a;color:#1c2326;padding:0 2px;border-radius:3px;font-weight:700}
+html[data-theme="dark"] .reader-search-mark{background:#d9b84a;color:#1c2326}
 .reader-search-status{padding:10px 2px;color:var(--muted);font-size:var(--text-xs);line-height:1.5}
 #readerSearchBtn{display:inline-flex;align-items:center;justify-content:center}
 
@@ -566,15 +568,19 @@ body.section-mode main{max-width:none;padding-left:clamp(16px,3vw,44px);padding-
    like they selected everything. */
 .publication-content .v.verse-action-active,
 .publication-content .bible-verse.verse-action-active,
-.publication-content .block-action-active{background:#d9e8f1;box-shadow:0 0 0 2px #8db4c8;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.publication-content .block-action-active,
+.publication-content .search-reveal-active{background:#d9e8f1;box-shadow:0 0 0 2px #8db4c8;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 html[data-theme="dark"] .publication-content .v.verse-action-active,
 html[data-theme="dark"] .publication-content .bible-verse.verse-action-active,
-html[data-theme="dark"] .publication-content .block-action-active{background:#d9e8f1!important;box-shadow:0 0 0 2px #8db4c8}
+html[data-theme="dark"] .publication-content .block-action-active,
+html[data-theme="dark"] .publication-content .search-reveal-active{background:#d9e8f1!important;box-shadow:0 0 0 2px #8db4c8}
 /* Any bright highlight or selection background must carry dark text in dark mode. */
 html[data-theme="dark"] .publication-content .verse-action-active,
 html[data-theme="dark"] .publication-content .verse-action-active *,
 html[data-theme="dark"] .publication-content .block-action-active,
 html[data-theme="dark"] .publication-content .block-action-active *,
+html[data-theme="dark"] .publication-content .search-reveal-active,
+html[data-theme="dark"] .publication-content .search-reveal-active *,
 html[data-theme="dark"] .publication-content .hl,
 html[data-theme="dark"] .publication-content .hl *{color:#1c2326!important}
 
@@ -2076,7 +2082,7 @@ else if (typeof exports === 'object'){
 <script>(() => {
 'use strict';
 const $ = id => document.getElementById(id);
-const APP_VERSION='3.7.0';
+const APP_VERSION='3.8.0';
 const DB_NAME='OfflineJwLibrary', DB_VERSION=5;
 let idb, SQL, currentBook=null, currentIndex=0, fontSize=19, bibleMode=false;
 let assetUrlCache=new Map(), pronunciationOn=false, historyWriteAt=0, readerReturnSection=null, readerNavSection=null, readerOriginSection=null, readerReturnTarget=null, readerSessionTab=null;
@@ -11403,6 +11409,7 @@ async function showDoc(anchor=''){
   const epoch=tabEpoch;
   const endPerf=perfStart('显示文章',{bookId:currentBook&&currentBook.id,docId:currentBook&&currentBook.docs[currentIndex]&&currentBook.docs[currentIndex].id});
   hideVerseActions();
+  try{if(typeof clearReaderSearchReveal==='function')clearReaderSearchReveal()}catch(e){}
   closeReaderToolsMenu();
   resetReaderChromeScroll();
   const _doc=currentBook&&currentBook.docs&&currentBook.docs[currentIndex];
@@ -12403,10 +12410,81 @@ function readerSearchStatus(box,text){
   const d=document.createElement('div');d.className='reader-search-status';d.textContent=text;box.appendChild(d);return d;
 }
 function readerSearchSnippet(text,q){
-  const value=String(text||''),at=value.toLowerCase().indexOf(String(q||'').toLowerCase());
+  const value=String(text||''),needle=normalizeText(q).toLowerCase();
+  const at=value.toLowerCase().indexOf(needle);
   if(at<0)return value.slice(0,100)+(value.length>100?'…':'');
-  const start=Math.max(0,at-28),end=Math.min(value.length,at+Math.max(56,String(q||'').length+28));
+  const start=Math.max(0,at-28),end=Math.min(value.length,at+Math.max(56,needle.length+28));
   return (start>0?'…':'')+value.slice(start,end)+(end<value.length?'…':'');
+}
+function appendReaderSearchHighlight(container,text,q){
+  const value=String(text||''),needle=normalizeText(q).toLowerCase();
+  if(!needle){container.appendChild(document.createTextNode(value));return}
+  const lower=value.toLowerCase();let pos=0;
+  while(pos<value.length){
+    const at=lower.indexOf(needle,pos);
+    if(at<0)break;
+    if(at>pos)container.appendChild(document.createTextNode(value.slice(pos,at)));
+    const mark=document.createElement('mark');mark.className='reader-search-mark';
+    mark.textContent=value.slice(at,at+needle.length);
+    container.appendChild(mark);
+    pos=at+needle.length;
+  }
+  if(pos<value.length)container.appendChild(document.createTextNode(value.slice(pos)));
+}
+// Keep one highlighted target after jumping from search results. It uses the
+// same soft paragraph/verse treatment as tapping text in the reader, but stays
+// visible after the jump scroll instead of closing with the context bar.
+let readerSearchRevealEls=[];
+function clearReaderSearchReveal(){
+  for(const el of readerSearchRevealEls)if(el&&el.classList)el.classList.remove('search-reveal-active');
+  readerSearchRevealEls=[];
+}
+function revealReaderSearchTargets(targets){
+  clearReaderSearchReveal();
+  const list=(Array.isArray(targets)?targets:[targets]).filter(el=>el&&el.classList);
+  if(!list.length)return false;
+  readerSearchRevealEls=list;
+  for(const el of list)el.classList.add('search-reveal-active');
+  // Cancel a delayed history-scroll restore so it cannot pull the reader away
+  // from the search hit a few hundred milliseconds after opening.
+  try{if(typeof cancelReaderPositionRestore==='function')cancelReaderPositionRestore()}catch(e){}
+  requestAnimationFrame(()=>{try{list[0].scrollIntoView({block:'center'})}catch(e){}});
+  return true;
+}
+function readerSearchPublicationTarget(hit){
+  const root=$('article');if(!root)return null;
+  if(hit&&hit.pid){try{const el=root.querySelector('[data-pid="'+CSS.escape(String(hit.pid))+'"]');if(el)return el}catch(e){}}
+  const quote=normalizeText(hit&&hit.text||'').slice(0,80);if(!quote)return null;
+  const nodes=root.querySelectorAll('[data-pid],p,li,h1,h2,h3,h4,blockquote');
+  for(const node of nodes){
+    const text=normalizeText(typeof visibleText==='function'?visibleText(node):node.textContent);
+    if(text.slice(0,80)===quote)return node;
+  }
+  return null;
+}
+function readerSearchBibleTargets(bookNum,chapter,verseNum){
+  const root=$('article');if(!root)return [];
+  const data=(currentBook&&currentBook.bibleData)||{};
+  let first=null;
+  try{first=root.querySelector(`[id^="v${bookNum}-${chapter}-${verseNum}-"]`)}catch(e){}
+  if(!first){try{first=root.querySelector(`#v${bookNum}-${chapter}-${verseNum}`)}catch(e){}}
+  if(!first){
+    let id=null;
+    try{if(typeof resolveBibleVerseId==='function')id=resolveBibleVerseId(data,bookNum,chapter,verseNum)}catch(e){}
+    if(id!==undefined&&id!==null){
+      try{first=root.querySelector(`.v[data-bible-verse="${Number(id)}"],.bible-verse[data-bible-verse="${Number(id)}"]`)}catch(e){}
+    }
+  }
+  if(!first&&typeof verseNodeMatchesContext==='function'){
+    const ctx={data,bookNum,chapter,verseNum};
+    for(const node of root.querySelectorAll('.v,.bible-verse')){
+      if(verseNodeMatchesContext(node,ctx)){first=node;break}
+    }
+  }
+  if(!first)return [];
+  const ctx={el:first,data,bookNum,chapter,verseNum};
+  try{if(typeof verseElementsForContext==='function')return verseElementsForContext(ctx)}catch(e){}
+  return [first];
 }
 function renderReaderSearchHits(q,hits,openResult){
   const box=$('readerSearchResults');if(!box)return;box.innerHTML='';
@@ -12431,8 +12509,10 @@ function renderReaderSearchHits(q,hits,openResult){
     const renderRange=(from,to)=>{
       for(const hit of group.hits.slice(from,to)){
         const b=document.createElement('button');b.type='button';b.className='reader-search-result';
-        const title=document.createElement('strong');title.textContent=hit.label||group.title;
-        const snippet=document.createElement('span');snippet.textContent=readerSearchSnippet(hit.text,q);
+        const title=document.createElement('strong');
+        appendReaderSearchHighlight(title,hit.label||group.title,q);
+        const snippet=document.createElement('span');
+        appendReaderSearchHighlight(snippet,readerSearchSnippet(hit.text,q),q);
         b.append(title,snippet);
         b.onclick=async()=>{
           rememberReaderSearch(q);prepareReaderSearchReturn(q);closeReaderSearch();
@@ -12545,8 +12625,10 @@ async function searchAllPublicationsForReader(run,q,status){
   renderReaderSearchHits(q,hits,async hit=>{
     const book=await loadBook(hit.bookId);if(!book)return;
     const docId=hit.docId||(book.docs&&book.docs[0]&&book.docs[0].id);
-    if(docId!==undefined&&docId!==null)await openDocInBook(book,docId,hit.pid?'#p'+hit.pid:'',readerSearchTab);
-    else await openBook(book.id);
+    let opened=false;
+    if(docId!==undefined&&docId!==null)opened=await openDocInBook(book,docId,hit.pid?'#p'+hit.pid:'',readerSearchTab);
+    else opened=await openBook(book.id);
+    if(opened){const target=readerSearchPublicationTarget(hit);if(target)revealReaderSearchTargets(target)}
   });
   if(truncated){
     const box=$('readerSearchResults');
@@ -12572,7 +12654,10 @@ async function searchBibleForReader(run,q,status){
     }
     if(hits.length>=READER_SEARCH_TOTAL_LIMIT)break;
   }
-  renderReaderSearchHits(q,hits,hit=>openBibleChapterReader(book.id,hit.b,hit.c,hit.v,readerSearchTab||'bible'));
+  renderReaderSearchHits(q,hits,async hit=>{
+    const opened=await openBibleChapterReader(book.id,hit.b,hit.c,hit.v,readerSearchTab||'bible');
+    if(opened){const targets=readerSearchBibleTargets(hit.b,hit.c,hit.v);if(targets.length)revealReaderSearchTargets(targets)}
+  });
 }
 async function ensureBibleSearchIndex(book,run,status){
   const data=book&&book.bibleData;if(!data)return new Map();
@@ -12761,6 +12846,7 @@ function placeSelectionToolbar(bar,rect){
 function showContextActions(state,rect){
   if(!state)return;
   hideContextActions();
+  try{if(typeof clearReaderSearchReveal==='function')clearReaderSearchReveal()}catch(e){}
   const bar=$('contextActions');if(!bar)return;
   contextActionState=state;
   bar.classList.add('show','mode-'+state.kind);
@@ -19268,6 +19354,7 @@ async function exportBookJwpub(book,mode='original'){
 // Shared download helper, update notes and the About dialog.
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();const t=setTimeout(()=>URL.revokeObjectURL(u),600000);try{if(t&&t.unref)t.unref()}catch(e){}}
 const APP_UPDATE_NOTES=[
+  '3.8.0 · 搜索结果高亮关键词/打开结果定位并高亮段落或经文',
   '3.7.0 · 导入自适应并发/边存包边整理/多核心解码/按内存调整缓存/解析失败可重新整理',
   '3.6.1 · 导入后台化与取消/大备份修复/断点续传/可隐藏进度',
   '3.6.0 · 后台导入/备份/恢复/断点续传/原始包按需读取/夜间模式可读性',
