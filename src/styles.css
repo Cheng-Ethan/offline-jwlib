@@ -145,7 +145,7 @@ button.settings-row:disabled{opacity:.5;cursor:not-allowed}
 @media(min-width:700px){main{padding-top:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}.reader-body{padding-top:42px}.reader-body article{font-size:var(--text-xl)}}
 
 .top-actions{display:flex;align-items:center;gap:3px;flex:none}.source-file{display:block;max-width:100%;overflow-wrap:anywhere;margin-top:4px;color:var(--muted)!important;font-size:var(--text-2xs)!important}
-ruby rt{display:none!important}rp{display:none!important}html:not(.pinyin-on) ruby,html:not(.pinyin-on) ruby rb,html:not(.pinyin-on) ruby rtc{display:inline}html.pinyin-on ruby rt{display:ruby-text!important}html.pinyin-on.pinyin-fallback ruby rt{display:inline!important}#article img,#linkPopoverBody img{max-width:100%;height:auto;object-fit:contain}#article picture{display:block;max-width:100%}#article{overflow-wrap:anywhere}
+ruby rt{display:none!important}rp{display:none!important}html:not(.pinyin-on) ruby{display:contents}html:not(.pinyin-on) ruby rb,html:not(.pinyin-on) ruby rtc{display:inline}html.pinyin-on ruby rt{display:ruby-text!important}html.pinyin-on.pinyin-fallback ruby rt{display:inline!important}#article img,#linkPopoverBody img{max-width:100%;height:auto;object-fit:contain}#article picture{display:block;max-width:100%}#article{overflow-wrap:anywhere}
 @media(min-width:900px){.app{padding-bottom:0}main{max-width:1280px;padding-left:34px;padding-right:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.book{min-height:205px}.reader-head{padding:env(safe-area-inset-top) max(24px,calc((100vw - 1100px)/2)) 0}.reader-body{padding:28px 24px}.reader-body article{max-width:900px;margin:0 auto}}
 
 
