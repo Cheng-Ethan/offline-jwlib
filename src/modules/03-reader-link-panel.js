@@ -1,6 +1,6 @@
 // Link popovers/side panel: open, close, title, position and snapshots.
 function linkPanelDocked(){return window.innerWidth>=1100}
-let linkPopovers=[];
+let linkPopovers=[],linkPopoverPositionRaf=0;
 function topLinkPopover(){return linkPopovers[linkPopovers.length-1]||null}
 function linkPanelTitleEl(){return linkPanelDocked()?$('readerSidePanelTitle'):(topLinkPopover()&&topLinkPopover().titleEl||null)}
 function linkPanelOpen(){return linkPanelDocked()?document.body.classList.contains('reader-panel-open'):linkPopovers.length>0}
@@ -16,7 +16,9 @@ function newLinkPopover(){
   const body=root.querySelector('.link-popover-body');
   if(body)body.addEventListener('click',handleLinkPanelClick);
   document.body.appendChild(root);
-  return {root,titleEl:root.querySelector('.link-popover-title'),bodyEl:body,anchor:null};
+  const entry={root,titleEl:root.querySelector('.link-popover-title'),bodyEl:body,anchor:null};
+  watchLinkPopoverSize(entry);
+  return entry;
 }
 function ensureLinkPopover(){
   if(linkPopovers.length)return topLinkPopover();
@@ -24,10 +26,12 @@ function ensureLinkPopover(){
   root.style.display='block';
   const entry={root,titleEl:$('linkPopoverTitle'),bodyEl:$('linkPopoverBody'),anchor:null};
   linkPopovers=[entry];
+  watchLinkPopoverSize(entry);
   return entry;
 }
 function closeTopLinkPopover(){
   const entry=linkPopovers.pop();if(!entry)return false;
+  if(entry.resizeObserver){try{entry.resizeObserver.disconnect()}catch(e){}entry.resizeObserver=null}
   if(entry.bodyEl)entry.bodyEl.innerHTML='';
   if(entry.root&&entry.root.id==='linkPopover')entry.root.style.display='none';
   else if(entry.root&&entry.root.parentNode)entry.root.parentNode.removeChild(entry.root);
@@ -37,6 +41,7 @@ function closeTopLinkPopover(){
 }
 function closeLinkPopover(restore=true){
   const pop=$('linkPopover');
+  if(linkPopoverPositionRaf){cancelAnimationFrame(linkPopoverPositionRaf);linkPopoverPositionRaf=0}
   while(linkPopovers.length)closeTopLinkPopover();
   document.body.classList.remove('reader-panel-open');
   if(pop){pop.style.display='none';if(restore)restorePanelFocus(pop)}
@@ -96,6 +101,28 @@ function positionLinkPopover(anchorEl,index){
   left=Math.max(vb.left+10,Math.min(left,vb.left+vw-w-10));
   top=Math.max(vb.top+62,Math.min(top,vb.top+vh-h-10));
   root.style.left=left+'px';root.style.top=top+'px';clampToViewport(root,10);
+}
+// Cross-reference verse bodies are filled in asynchronously after the popup
+// opens, so it can grow from a short placeholder to its full max-height. Keep
+// the box on screen while it grows; otherwise a popup opened near the bottom
+// stays anchored low and its lower lines remain below the viewport even at max
+// scroll.
+function scheduleLinkPopoverPosition(){
+  if(linkPopoverPositionRaf)return;
+  linkPopoverPositionRaf=requestAnimationFrame(()=>{
+    linkPopoverPositionRaf=0;
+    if(linkPanelDocked())return;
+    linkPopovers.forEach((entry,index)=>{
+      if(entry&&entry.root&&entry.root.style.display!=='none')positionLinkPopover(entry.anchor,index);
+    });
+  });
+}
+function watchLinkPopoverSize(entry){
+  if(!entry||!entry.root||typeof ResizeObserver==='undefined')return;
+  try{
+    entry.resizeObserver=new ResizeObserver(scheduleLinkPopoverPosition);
+    entry.resizeObserver.observe(entry.root);
+  }catch(e){entry.resizeObserver=null}
 }
 function setLinkPanelTitle(title,onClick,disabled){
   const el=linkPanelTitleEl();if(!el)return;

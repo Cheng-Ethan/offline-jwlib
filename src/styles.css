@@ -952,7 +952,7 @@ body.image-viewer-active{overflow:hidden!important;overscroll-behavior:none}
 /* Anchored menus must never open under the keyboard or off the visible edge. */
 .reader-tools-menu{max-height:calc(var(--vvh,100dvh) - 76px - env(safe-area-inset-top))}
 .link-popover{max-height:min(62vh,calc(var(--vvh,100dvh) - 24px))}
-.link-popover-body{max-height:min(calc(62vh - 46px),calc(var(--vvh,100dvh) - 70px))}
+.link-popover-body{max-height:min(calc(62vh - 76px),calc(var(--vvh,100dvh) - 100px))}
 .annotations-panel{max-height:min(60vh,calc(var(--vvh,100dvh) - 150px))}
 .history-panel{max-height:calc(var(--vvh,100dvh) - 150px)}
 .vv-box>.modal-actions,.annotation-box>.modal-actions,.import-dialog-box>.modal-actions{position:sticky;bottom:0;background:#fff;padding-top:10px;z-index:1}
