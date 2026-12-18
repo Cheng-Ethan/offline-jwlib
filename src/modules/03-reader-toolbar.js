@@ -208,9 +208,24 @@ async function createHighlightFromRange(range,color){
   if(!quote)return;
   const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||getDefaultHighlightColor(),noteId:null,createdAt:Date.now()};
   if(segments.length>1)h.segments=segments;
-  try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
-  for(const run of runs)wrapTextRun(run,h.id,h.color);
+  // Replace the native tint with the permanent spans before saving, so the
+  // colour stays continuous instead of dropping for a frame while IndexedDB
+  // writes the record. Roll the paint back if the write fails.
+  let painted=0;for(const run of runs)if(wrapTextRun(run,h.id,h.color))painted++;
+  if(!painted)return null;
   hideHighlightToolbar();
   try{window.getSelection().removeAllRanges()}catch(e){}
+  try{await saveHighlight(h)}catch(e){
+    try{
+      const spans=[...content.querySelectorAll('.hl[data-hl-id="'+CSS.escape(String(h.id))+'"]')];
+      for(const span of spans){
+        const parent=span.parentNode;if(!parent)continue;
+        while(span.firstChild)parent.insertBefore(span.firstChild,span);
+        parent.removeChild(span);
+      }
+    }catch(err){}
+    say('保存失败',e&&e.message||String(e));
+    return null;
+  }
   return h;
 }

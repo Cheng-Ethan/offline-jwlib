@@ -176,7 +176,7 @@ button.settings-row:disabled{opacity:.5;cursor:not-allowed}
 @media(min-width:700px){main{padding-top:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}.reader-body{padding-top:42px}.reader-body article{font-size:var(--text-xl)}}
 
 .top-actions{display:flex;align-items:center;gap:3px;flex:none}.source-file{display:block;max-width:100%;overflow-wrap:anywhere;margin-top:4px;color:var(--muted)!important;font-size:var(--text-2xs)!important}
-ruby rt{display:none!important}rp{display:none!important}html.pinyin-on ruby rt{display:ruby-text!important}html.pinyin-on.pinyin-fallback ruby rt{display:inline!important}#article img,#linkPopoverBody img{max-width:100%;height:auto;object-fit:contain}#article picture{display:block;max-width:100%}#article{overflow-wrap:anywhere}
+ruby rt{display:none!important}rp{display:none!important}html:not(.pinyin-on) ruby,html:not(.pinyin-on) ruby rb,html:not(.pinyin-on) ruby rtc{display:inline}html.pinyin-on ruby rt{display:ruby-text!important}html.pinyin-on.pinyin-fallback ruby rt{display:inline!important}#article img,#linkPopoverBody img{max-width:100%;height:auto;object-fit:contain}#article picture{display:block;max-width:100%}#article{overflow-wrap:anywhere}
 @media(min-width:900px){.app{padding-bottom:0}main{max-width:1280px;padding-left:34px;padding-right:34px}.grid{grid-template-columns:repeat(auto-fill,minmax(205px,1fr))}.book{min-height:205px}.reader-head{padding:env(safe-area-inset-top) max(24px,calc((100vw - 1100px)/2)) 0}.reader-body{padding:28px 24px}.reader-body article{max-width:900px;margin:0 auto}}
 
 
@@ -347,9 +347,12 @@ html.pinyin-on.pinyin-fallback ruby rt{display:inline!important;font-size:.62em;
 /* Highlights and annotations */
 .hl{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone;cursor:pointer}
 /* Draw the native selection in the highlight colour while the range is still
-   being dragged, so the reader sees what will be coloured before releasing. */
-.publication-content ::selection,#article ::selection{background:var(--hl-selection-bg,#ffea8f);color:#1c2326}
-.publication-content::-moz-selection,#article::-moz-selection{background:var(--hl-selection-bg,#ffea8f);color:#1c2326}
+   being dragged, so the reader sees what will be coloured before releasing.
+   The injected #hlSelectionStyle rule carries the current default colour;
+   background-color is used because WebKit ignores the background shorthand in
+   ::selection. */
+.publication-content::selection,.publication-content ::selection,#article::selection,#article ::selection{background-color:#ffea8f;color:#1c2326}
+.publication-content::-moz-selection,.publication-content ::-moz-selection,#article::-moz-selection,#article ::-moz-selection{background-color:#ffea8f;color:#1c2326}
 .hl:active{outline:1px solid #0003}
 .annotation-editor{display:none;position:fixed;inset:0;z-index:36;background:#0006;align-items:flex-end;justify-content:center;padding:16px}
 .annotation-editor.show{display:flex}
@@ -2258,14 +2261,26 @@ function safeHighlightColor(c){const v=String(c||'').toLowerCase();if(HL_LEGACY_
 function getDefaultHighlightColor(){try{const v=safeHighlightColor(localStorage.getItem(HL_DEFAULT_KEY)||'');if(v!=='#d9d9d9')return v}catch(e){}return HL_PALETTE[0]}
 function hasDefaultHighlightColor(){try{const v=String(localStorage.getItem(HL_DEFAULT_KEY)||'').toLowerCase();return !!v&&v!=='#d9d9d9'&&HL_COLORS.has(v)}catch(e){return false}}
 function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}syncSelectionTint();return v}
+let hlSelectionStyle=null;
 // Paint the native selection with the colour that is about to be applied, so a
 // range becomes readable while the finger or mouse is still dragging instead
-// of appearing only after release.
+// of appearing only after release. WebKit ignores the `background` shorthand in
+// ::selection and may not resolve custom properties there, so write the actual
+// background-color rule directly whenever the default colour changes.
 function syncSelectionTint(){
   try{
-    const root=document.documentElement;
-    if(hasDefaultHighlightColor())root.style.setProperty('--hl-selection-bg',getDefaultHighlightColor());
-    else root.style.removeProperty('--hl-selection-bg');
+    if(!hlSelectionStyle||!hlSelectionStyle.parentNode){
+      hlSelectionStyle=document.getElementById('hlSelectionStyle');
+      if(!hlSelectionStyle){
+        hlSelectionStyle=document.createElement('style');
+        hlSelectionStyle.id='hlSelectionStyle';
+        (document.head||document.documentElement).appendChild(hlSelectionStyle);
+      }
+    }
+    const color=getDefaultHighlightColor();
+    hlSelectionStyle.textContent=
+      '.publication-content::selection,.publication-content ::selection,#article::selection,#article ::selection{background-color:'+color+'!important;color:#1c2326!important}'+
+      '.publication-content::-moz-selection,.publication-content ::-moz-selection,#article::-moz-selection,#article ::-moz-selection{background-color:'+color+';color:#1c2326}';
   }catch(e){}
 }
 syncSelectionTint();
@@ -12999,10 +13014,25 @@ async function createHighlightFromRange(range,color){
   if(!quote)return;
   const h={id:'hl-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),bookId:String(currentBook.id),docId:String(d.id),seriesKey:seriesKeyFor(currentBook),mepsDocId:String(d.mepsId||''),pid:first.pid,blockIndex:first.blockIndex,startOffset:first.startOffset,endOffset:last.endOffset,quote,color:color||getDefaultHighlightColor(),noteId:null,createdAt:Date.now()};
   if(segments.length>1)h.segments=segments;
-  try{await saveHighlight(h)}catch(e){say('保存失败',e&&e.message||String(e));return}
-  for(const run of runs)wrapTextRun(run,h.id,h.color);
+  // Replace the native tint with the permanent spans before saving, so the
+  // colour stays continuous instead of dropping for a frame while IndexedDB
+  // writes the record. Roll the paint back if the write fails.
+  let painted=0;for(const run of runs)if(wrapTextRun(run,h.id,h.color))painted++;
+  if(!painted)return null;
   hideHighlightToolbar();
   try{window.getSelection().removeAllRanges()}catch(e){}
+  try{await saveHighlight(h)}catch(e){
+    try{
+      const spans=[...content.querySelectorAll('.hl[data-hl-id="'+CSS.escape(String(h.id))+'"]')];
+      for(const span of spans){
+        const parent=span.parentNode;if(!parent)continue;
+        while(span.firstChild)parent.insertBefore(span.firstChild,span);
+        parent.removeChild(span);
+      }
+    }catch(err){}
+    say('保存失败',e&&e.message||String(e));
+    return null;
+  }
   return h;
 }
 

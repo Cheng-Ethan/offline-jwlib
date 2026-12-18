@@ -7,14 +7,26 @@ function safeHighlightColor(c){const v=String(c||'').toLowerCase();if(HL_LEGACY_
 function getDefaultHighlightColor(){try{const v=safeHighlightColor(localStorage.getItem(HL_DEFAULT_KEY)||'');if(v!=='#d9d9d9')return v}catch(e){}return HL_PALETTE[0]}
 function hasDefaultHighlightColor(){try{const v=String(localStorage.getItem(HL_DEFAULT_KEY)||'').toLowerCase();return !!v&&v!=='#d9d9d9'&&HL_COLORS.has(v)}catch(e){return false}}
 function setDefaultHighlightColor(c){const v=safeHighlightColor(c);try{localStorage.setItem(HL_DEFAULT_KEY,v)}catch(e){}syncSelectionTint();return v}
+let hlSelectionStyle=null;
 // Paint the native selection with the colour that is about to be applied, so a
 // range becomes readable while the finger or mouse is still dragging instead
-// of appearing only after release.
+// of appearing only after release. WebKit ignores the `background` shorthand in
+// ::selection and may not resolve custom properties there, so write the actual
+// background-color rule directly whenever the default colour changes.
 function syncSelectionTint(){
   try{
-    const root=document.documentElement;
-    if(hasDefaultHighlightColor())root.style.setProperty('--hl-selection-bg',getDefaultHighlightColor());
-    else root.style.removeProperty('--hl-selection-bg');
+    if(!hlSelectionStyle||!hlSelectionStyle.parentNode){
+      hlSelectionStyle=document.getElementById('hlSelectionStyle');
+      if(!hlSelectionStyle){
+        hlSelectionStyle=document.createElement('style');
+        hlSelectionStyle.id='hlSelectionStyle';
+        (document.head||document.documentElement).appendChild(hlSelectionStyle);
+      }
+    }
+    const color=getDefaultHighlightColor();
+    hlSelectionStyle.textContent=
+      '.publication-content::selection,.publication-content ::selection,#article::selection,#article ::selection{background-color:'+color+'!important;color:#1c2326!important}'+
+      '.publication-content::-moz-selection,.publication-content ::-moz-selection,#article::-moz-selection,#article ::-moz-selection{background-color:'+color+';color:#1c2326}';
   }catch(e){}
 }
 syncSelectionTint();
